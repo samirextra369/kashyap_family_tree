@@ -28,6 +28,8 @@ const FORBIDDEN_WHEN_DEPLOYED = ['USE_PG_MEM', 'ALLOW_IN_MEMORY_AUTH_FALLBACK', 
 
 const SECRET_MIN = 32;
 const NODE_ENVS = ['development', 'test', 'staging', 'production'] as const;
+/** Semantic version (major.minor.patch with optional pre-release/build metadata). */
+const SEMVER = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?(?:\+[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?$/;
 export type NodeEnv = (typeof NODE_ENVS)[number];
 
 const int = (min: number, max: number) =>
@@ -42,6 +44,8 @@ const schema = z.object({
     'must be false or a hop count from 0 to 5'),
   CORS_ORIGINS: z.string().optional().refine(v => v === undefined || v.split(',').map(s => s.trim()).filter(Boolean)
     .every(o => /^https?:\/\/[^/\s]+$/.test(o)), 'must be a comma-separated list of http(s) origins without paths'),
+  MIN_APP_VERSION: z.string().trim().optional().refine(v => v === undefined || SEMVER.test(v),
+    'must be a semantic version such as 1.4.0'),
   THROTTLE_LIMIT: int(1, 1_000_000).optional(),
   THROTTLE_TTL_MS: int(1_000, 3_600_000).optional(),
   DATABASE_URL: z.string().optional().refine(v => v === undefined || /^postgres(ql)?:\/\//.test(v),
@@ -59,6 +63,8 @@ export interface AppConfig {
   port: number;
   trustProxy: false | number;
   corsOrigins: string[] | undefined;
+  /** Lowest supported app version (ADR-0010); "0.0.0" means no forced upgrade. */
+  minAppVersion: string;
   throttle: { limit: number; ttlMs: number };
   devLoginEnabled: boolean;
   devHeuristicOnlyScan: boolean;
@@ -115,6 +121,7 @@ export function loadAppConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     port: data.PORT ?? 3000,
     trustProxy: data.TRUST_PROXY === undefined || data.TRUST_PROXY === 'false' ? false : Number(data.TRUST_PROXY),
     corsOrigins: data.CORS_ORIGINS?.split(',').map(s => s.trim()).filter(Boolean),
+    minAppVersion: data.MIN_APP_VERSION ?? '0.0.0',
     throttle: {
       // Tests drive many requests from one IP; keep them unthrottled unless a limit is set explicitly.
       limit: data.THROTTLE_LIMIT ?? (nodeEnv === 'test' ? 1_000_000 : 300),
