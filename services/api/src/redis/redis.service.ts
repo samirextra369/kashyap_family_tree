@@ -1,5 +1,6 @@
 import { Injectable, OnModuleInit, OnModuleDestroy, Logger } from '@nestjs/common';
 import Redis from 'ioredis';
+import { resolveRedisTarget } from './redis-connection';
 
 @Injectable()
 export class RedisService implements OnModuleInit, OnModuleDestroy {
@@ -8,18 +9,13 @@ export class RedisService implements OnModuleInit, OnModuleDestroy {
   private isConnected = false;
 
   async onModuleInit() {
-    const host = process.env.REDIS_HOST || '127.0.0.1';
-    const port = parseInt(process.env.REDIS_PORT || '6379', 10);
-    const password = process.env.REDIS_PASSWORD || undefined;
+    const target = resolveRedisTarget();
     const isTest = process.env.NODE_ENV === 'test';
 
-    this.logger.log(`Connecting to Redis at ${host}:${port}...`);
+    this.logger.log(`Connecting to Redis at ${target.display}...`);
 
-    this.client = new Redis({
-      host,
-      port,
-      password,
-      retryStrategy: (times) => {
+    const options = {
+      retryStrategy: (times: number) => {
         if (isTest && times > 3) {
           // In unit test mode without live Redis, stop retrying quickly
           return null;
@@ -29,11 +25,14 @@ export class RedisService implements OnModuleInit, OnModuleDestroy {
       lazyConnect: true,
       maxRetriesPerRequest: isTest ? 2 : 20,
       enableOfflineQueue: !isTest,
-    });
+    };
+    this.client = 'url' in target
+      ? new Redis(target.url, options)
+      : new Redis({ host: target.host, port: target.port, password: target.password, ...options });
 
     this.client.on('connect', () => {
       this.isConnected = true;
-      this.logger.log(`Connected to Redis successfully at ${host}:${port}.`);
+      this.logger.log(`Connected to Redis successfully at ${target.display}.`);
     });
 
     this.client.on('error', (err) => {

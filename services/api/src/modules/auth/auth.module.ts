@@ -25,6 +25,8 @@ import {
   JWT_AUDIENCE,
   JWT_ALGORITHM,
 } from './auth.constants';
+import { DevLoginController } from './dev/dev-login.controller';
+import { DevLoginService } from './dev/dev-login.service';
 
 const isProd = process.env.NODE_ENV === 'production';
 
@@ -49,9 +51,10 @@ const isProd = process.env.NODE_ENV === 'production';
       }),
     }),
   ],
-  controllers: [EmailAuthController, AuthController, MfaController, SessionManagementController],
+  controllers: [EmailAuthController, DevLoginController, AuthController, MfaController, SessionManagementController],
   providers: [
     EmailAuthService,
+    DevLoginService,
     { provide: EmailProvider, useClass: ['development', 'test'].includes(process.env.NODE_ENV || '') && process.env.EMAIL_PROVIDER === 'capture' ? CaptureEmailProvider : BrevoEmailProvider },
     SessionManagementService,
     AuthService,

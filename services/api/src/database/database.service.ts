@@ -1,6 +1,7 @@
 import { Injectable, OnModuleInit, OnModuleDestroy, Logger } from '@nestjs/common';
 import { Pool, PoolClient, QueryResult, QueryResultRow } from 'pg';
 import type { IMemoryDb } from 'pg-mem';
+import { databasePoolMax, databaseSsl } from './pool-config';
 
 // Preserve useful failure classes without echoing server messages, SQL, values or stacks.
 const DIAGNOSTIC_SQLSTATES = new Set(['23505','23503','23502','23514','40001','40P01','57014','53300','57P01','08006','08001','28P01','42P01','42703','42501']);
@@ -72,7 +73,8 @@ export class DatabaseService implements OnModuleInit, OnModuleDestroy {
       user: dbUser,
       password: dbPassword,
       database: dbName,
-      max: 20,
+      max: databasePoolMax(),
+      ssl: databaseSsl(),
       idleTimeoutMillis: 30000,
       connectionTimeoutMillis: 5000,
     });
