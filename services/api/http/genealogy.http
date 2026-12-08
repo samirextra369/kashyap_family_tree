@@ -1,0 +1,67 @@
+### Genealogy module — routes from src/modules/genealogy/genealogy.controller.ts
+@host = http://localhost:3000
+
+### Dev login (admin actions below need a role; this account is a seeded member)
+# @name login
+POST {{host}}/auth/dev/login
+Content-Type: application/json
+
+{
+  "email": "hari.fictional@example.test"
+}
+
+@token = {{login.response.body.accessToken}}
+
+### Bilingual search (public, privacy-filtered)
+GET {{host}}/genealogy/search?query=Adhikari&page=1&limit=20
+
+### List branches (public)
+GET {{host}}/genealogy/branches
+
+### Get one Person
+GET {{host}}/genealogy/people/{{personId}}
+Authorization: Bearer {{token}}
+
+### Family tree from a root Person
+GET {{host}}/genealogy/people/{{personId}}/tree?ancestorGenerations=2&descendantGenerations=2
+
+### Create a Person (SUPER_ADMIN / CENTRAL_ADMIN / BRANCH_ADMIN / BRANCH_VERIFIER)
+POST {{host}}/genealogy/people
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "names": [
+    {
+      "language": "en",
+      "firstName": "Test",
+      "lastName": "Person (Fictional)",
+      "fullName": "Test Person (Fictional)",
+      "isPrimary": true
+    }
+  ],
+  "gender": "UNKNOWN",
+  "livingStatus": "UNKNOWN",
+  "branchId": "{{branchId}}",
+  "generation": 3
+}
+
+### Link a parent to a child
+POST {{host}}/genealogy/people/{{childId}}/parents
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "parentId": "{{parentId}}",
+  "parentType": "BIOLOGICAL"
+}
+
+### Link spouses
+POST {{host}}/genealogy/people/{{personId}}/spouses
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "spouseId": "{{spouseId}}",
+  "status": "CURRENT"
+}

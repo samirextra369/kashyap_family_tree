@@ -1,0 +1,49 @@
+### Auth module — routes from src/modules/auth/auth.controller.ts and dev/dev-login.controller.ts
+### Dev login requires NODE_ENV=development (or test) AND AUTH_DEV_LOGIN_ENABLED=true.
+@host = http://localhost:3000
+
+### Password-less dev login (seeded account)
+# @name login
+POST {{host}}/auth/dev/login
+Content-Type: application/json
+
+{
+  "email": "hari.fictional@example.test"
+}
+
+### Access token returned by dev login
+@token = {{login.response.body.accessToken}}
+
+### Request a phone OTP
+POST {{host}}/auth/otp/request
+Content-Type: application/json
+
+{
+  "phoneNumber": "+9779800000001"
+}
+
+### Verify a phone OTP
+POST {{host}}/auth/otp/verify
+Content-Type: application/json
+
+{
+  "otpSessionId": "{{otpSessionId}}",
+  "code": "{{otpCode}}"
+}
+
+### Refresh (browser uses the HttpOnly cookie; native sends the token in the body)
+POST {{host}}/auth/refresh
+Content-Type: application/json
+
+{
+  "refreshToken": "{{refreshToken}}"
+}
+
+### Logout
+POST {{host}}/auth/logout
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "refreshToken": "{{refreshToken}}"
+}

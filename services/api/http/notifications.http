@@ -1,0 +1,53 @@
+### Notifications module — routes from src/modules/notifications/notifications.controller.ts
+@host = http://localhost:3000
+
+### Dev login (seeded account)
+# @name login
+POST {{host}}/auth/dev/login
+Content-Type: application/json
+
+{
+  "email": "hari.fictional@example.test"
+}
+
+@token = {{login.response.body.accessToken}}
+
+### Inbox (cursor pagination)
+GET {{host}}/notifications?limit=20
+Authorization: Bearer {{token}}
+
+### Preferences
+GET {{host}}/notifications/preferences
+Authorization: Bearer {{token}}
+
+### Update preferences
+PATCH {{host}}/notifications/preferences
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "pushEnabled": true,
+  "emailEnabled": true
+}
+
+### Mark all read
+POST {{host}}/notifications/read-all
+Authorization: Bearer {{token}}
+
+### Mark one read
+POST {{host}}/notifications/{{notificationId}}/read
+Authorization: Bearer {{token}}
+
+### Follows
+GET {{host}}/notifications/follows
+Authorization: Bearer {{token}}
+
+### Follow a Person
+POST {{host}}/notifications/follows
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "targetType": "PERSON",
+  "personId": "{{personId}}"
+}

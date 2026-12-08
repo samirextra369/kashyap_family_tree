@@ -1,0 +1,52 @@
+### Calendar module — routes from src/modules/calendar/calendar.controller.ts
+@host = http://localhost:3000
+
+### Dev login (seeded account)
+# @name login
+POST {{host}}/auth/dev/login
+Content-Type: application/json
+
+{
+  "email": "hari.fictional@example.test"
+}
+
+@token = {{login.response.body.accessToken}}
+
+### List events
+GET {{host}}/calendar/events?yearBs=2082&monthBs=1
+Authorization: Bearer {{token}}
+
+### Browse events
+GET {{host}}/calendar/browse?yearBs=2082&monthBs=1
+Authorization: Bearer {{token}}
+
+### Period view (BS source; supply a date you are testing, never an invented one)
+GET {{host}}/calendar/period?source=BS&view=month&date={{bsDate}}
+Authorization: Bearer {{token}}
+
+### Create an event (date comes from solarDate or Tithi fields; placeholders only)
+POST {{host}}/calendar/events
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "title": "Fictional Kul Puja",
+  "description": "Fictional calendar event",
+  "eventType": "KUL_PUJA",
+  "audienceScope": "FAMILY",
+  "isAllDay": true,
+  "solarDate": "{{solarDate}}"
+}
+
+### Get one event
+GET {{host}}/calendar/events/{{eventId}}
+Authorization: Bearer {{token}}
+
+### RSVP to an event
+POST {{host}}/calendar/events/{{eventId}}/rsvp
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "response": "GOING"
+}
