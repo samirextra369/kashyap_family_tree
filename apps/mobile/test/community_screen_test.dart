@@ -36,12 +36,60 @@ void main() {
     expect(find.byTooltip('Create post'), findsOneWidget);
   });
 
+  for (final serverOn in [true, false]) {
+    testWidgets('Reels chip follows the server capability, not a build define (server ${serverOn ? 'on' : 'off'})',
+        (tester) async {
+      final paths = <String>[];
+      final service = GenealogyApiService(
+        sessionStore: MemorySessionStore(),
+        client: MockClient((request) async {
+          paths.add(request.url.path);
+          if (request.url.path == '/capabilities') {
+            return http.Response(jsonEncode({'communityReels': serverOn, 'chatCalls': false}), 200);
+          }
+          return http.Response('[]', 200);
+        }),
+      );
+      service.setAuthToken('community-session');
+      addTearDown(service.dispose);
+      await tester.pumpWidget(MaterialApp(home: CommunityScreen(apiService: service)));
+      await tester.pumpAndSettle();
+      expect(paths, contains('/capabilities'));
+      expect(find.text('भिडियो (Reels)'), serverOn ? findsOneWidget : findsNothing);
+    });
+  }
+
+  testWidgets('A failed capability lookup hides Reels and is retried next time', (tester) async {
+    var lookups = 0;
+    final service = GenealogyApiService(
+      sessionStore: MemorySessionStore(),
+      client: MockClient((request) async {
+        if (request.url.path == '/capabilities') {
+          lookups++;
+          return lookups == 1
+              ? http.Response('{"message":"Temporary failure"}', 503)
+              : http.Response(jsonEncode({'communityReels': true, 'chatCalls': false}), 200);
+        }
+        return http.Response('[]', 200);
+      }),
+    );
+    service.setAuthToken('community-session');
+    addTearDown(service.dispose);
+    expect((await service.capabilities()).communityReels, isFalse);
+    expect((await service.capabilities()).communityReels, isTrue);
+    expect((await service.capabilities()).communityReels, isTrue);
+    expect(lookups, 2);
+  });
+
   testWidgets('Disabled Reels is distinct from an empty admitted feed',
       (tester) async {
     var enabled = false;
     final service = GenealogyApiService(
       sessionStore: MemorySessionStore(),
       client: MockClient((request) async {
+        if (request.url.path == '/capabilities') {
+          return http.Response(jsonEncode({'communityReels': enabled, 'chatCalls': false}), 200);
+        }
         expect(request.url.path, endsWith('/community/reels'));
         return enabled
             ? http.Response('[]', 200)

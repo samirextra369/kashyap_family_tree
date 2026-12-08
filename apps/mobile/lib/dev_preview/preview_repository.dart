@@ -230,6 +230,9 @@ class PreviewRepository extends http.BaseClient {
     final path = uri.path;
     final read = method == 'GET';
     if (path.startsWith('/auth/')) throw StateError(previewOnly);
+    if (path == '/capabilities' && read) {
+      return {'communityReels': true, 'chatCalls': true};
+    }
     if (path == '/genealogy/search' && read) {
       final q = (uri.queryParameters['query'] ?? '').toLowerCase();
       final rows = people

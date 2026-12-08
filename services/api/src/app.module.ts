@@ -21,6 +21,7 @@ import { ChatModule } from './modules/chat/chat.module';
 import { ProfileModule } from './modules/profile/profile.module';
 import { CalendarModule } from './modules/calendar/calendar.module';
 import { NotificationsModule } from './modules/notifications/notifications.module';
+import { CapabilitiesModule } from './modules/capabilities/capabilities.module';
 
 @Module({
   imports: [
@@ -54,6 +55,7 @@ import { NotificationsModule } from './modules/notifications/notifications.modul
     ApplicationSettingsModule,
     BranchAdministrationModule,
     GenealogyImportModule,
+    CapabilitiesModule,
   ],
 })
 export class AppModule {}

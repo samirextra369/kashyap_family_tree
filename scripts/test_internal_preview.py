@@ -67,6 +67,16 @@ class PushBuildTests(unittest.TestCase):
                 preview.android_firebase_defines({**env, 'KASHYAP_PREVIEW_FIREBASE_ANDROID_APP_ID': app_id})
 
 
+class FeaturePermitTests(unittest.TestCase):
+    def test_reels_permitted_by_default_so_the_server_capability_decides(self):
+        self.assertEqual(preview.feature_permit_defines({})['ENABLE_COMMUNITY_REELS'], 'true')
+        self.assertEqual(preview.feature_permit_defines({'KASHYAP_PREVIEW_REELS_ENABLED': ''})['ENABLE_COMMUNITY_REELS'], 'true')
+        self.assertEqual(preview.feature_permit_defines({'KASHYAP_PREVIEW_REELS_ENABLED': 'false'})['ENABLE_COMMUNITY_REELS'], 'false')
+
+    def test_calls_remain_compiled_out_of_the_preview(self):
+        self.assertEqual(preview.feature_permit_defines({'KASHYAP_PREVIEW_REELS_ENABLED': 'true'})['ENABLE_CHAT_CALL_SIGNALING'], 'false')
+
+
 class ReadinessTests(unittest.TestCase):
     def test_requires_direct_https_postgres_and_storage_readiness(self):
         good = b'{"status":"ok","database":"up","mediaStorage":"up","databaseType":"real-postgresql"}'

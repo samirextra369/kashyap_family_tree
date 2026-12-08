@@ -54,6 +54,15 @@ def validate(env):
     return endpoint.rstrip('/'), identity
 
 
+def feature_permit_defines(env):
+    """Build permits only (ADR-0010): the server capability decides what members see.
+    Reels stay permitted unless explicitly opted out. Calls stay compiled out until D-10."""
+    return {
+        'ENABLE_CHAT_CALL_SIGNALING': 'false',
+        'ENABLE_COMMUNITY_REELS': 'false' if env.get('KASHYAP_PREVIEW_REELS_ENABLED') == 'false' else 'true',
+    }
+
+
 def android_firebase_defines(env):
     names = ('API_KEY', 'ANDROID_APP_ID', 'MESSAGING_SENDER_ID', 'PROJECT_ID')
     values = {name: env.get('KASHYAP_PREVIEW_FIREBASE_' + name, '') for name in names}
@@ -111,10 +120,9 @@ def main():
         defines = Path(temp) / 'defines.json'
         defines.write_text(json.dumps({
             'API_BASE_URL': endpoint,
-            'ENABLE_CHAT_CALL_SIGNALING': 'false',
             'ENABLE_EMAIL_PILOT': 'true',
             **firebase,
-            'ENABLE_COMMUNITY_REELS': 'true' if env.get('KASHYAP_PREVIEW_REELS_ENABLED') == 'true' else 'false',
+            **feature_permit_defines(env),
         }))
         subprocess.run(['flutter', 'pub', 'get', '--enforce-lockfile'], cwd=mobile, env=env, check=True)
         subprocess.run(['flutter', 'build', 'apk', '--release', '--build-name=1.0.0',

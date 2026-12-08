@@ -67,6 +67,9 @@ void main() {
         client: MockClient((request) async {
           expect(request.method, 'GET');
           final requestPath = request.url.path;
+          if (requestPath == '/capabilities') {
+            return http.Response('{"communityReels":true,"chatCalls":false}', 200);
+          }
           requested.add(requestPath);
           if (requestPath.endsWith('/claims/mine')) {
             return http.Response(

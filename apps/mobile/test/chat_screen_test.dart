@@ -8,6 +8,7 @@ import 'package:http/testing.dart';
 import 'package:kashyap_mobile/screens/chat_screen.dart';
 import 'package:kashyap_mobile/services/chat_connection.dart';
 import 'package:kashyap_mobile/services/genealogy_api_service.dart';
+import 'package:kashyap_mobile/services/review_features.dart';
 import 'native_session_test.dart' show MemorySessionStore;
 import 'chat_outbox_test.dart' show MemoryChatOutboxStore, conversation;
 
@@ -28,8 +29,31 @@ class ChatTestApi extends GenealogyApiService {
   ChatTestApi(this.connection,http.Client client):super(client:client,sessionStore:MemorySessionStore(),chatOutboxStore:MemoryChatOutboxStore());
   @override
   Future<ChatConnection> openChatConnection()async=>connection;
+  /// Fixed capabilities keep request-recording tests deterministic; null asks the server.
+  Capabilities? caps=Capabilities.none;
+  @override
+  Future<Capabilities> capabilities()=>caps==null?super.capabilities():Future.value(caps!);
 }
 void main(){
+ for(final serverOn in [true,false]){
+  testWidgets('Call controls follow the server capability, not a build define (server ${serverOn?'on':'off'})',(tester)async{
+   final paths=<String>[];
+   final api=ChatTestApi(FakeChatConnection(),MockClient((request)async{
+    paths.add(request.url.path);
+    if(request.url.path=='/capabilities'){return http.Response(jsonEncode({'communityReels':false,'chatCalls':serverOn}),200);}
+    if(request.url.path.endsWith('/call')){return http.Response('{"call":null}',200);}
+    return http.Response('[]',200);
+   }))..caps=null;
+   api.setAuthToken('header.${base64Url.encode(utf8.encode(jsonEncode({'sub':'viewer'})))}.signature');addTearDown(api.dispose);
+   await tester.pumpWidget(MaterialApp(home:ChatConversationScreen(api:api,conversation:const {'id':conversation,'title':'Fictional family','type':'DIRECT','isParticipant':true},userId:'viewer')));
+   await tester.pump();await tester.pump();
+   expect(paths,contains('/capabilities'));
+   expect(find.byTooltip('Start voice call'),serverOn?findsOneWidget:findsNothing);
+   expect(find.byTooltip('Start video call'),serverOn?findsOneWidget:findsNothing);
+   expect(paths.any((p)=>p.endsWith('/call')),serverOn);
+   await tester.pumpWidget(const SizedBox.shrink());await tester.pump();
+  });
+ }
  testWidgets('Mocked chat transport preserves retry identity and renders server receipts without spoofing sender',(tester)async{
   final token='header.${base64Url.encode(utf8.encode(jsonEncode({'sub':'viewer'})))}.signature';
   final connection=FakeChatConnection();final requests=<Map<String,dynamic>>[];

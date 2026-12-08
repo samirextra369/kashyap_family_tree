@@ -1,3 +1,4 @@
+import { communityReelsEnabled } from '../capabilities/capabilities';
 import { BadRequestException, ConflictException, Injectable, NotFoundException, ServiceUnavailableException } from '@nestjs/common';
 import { execFile } from 'node:child_process';
 import { createHash, randomUUID } from 'node:crypto';
@@ -63,7 +64,7 @@ export class CommunityReelService {
   ) {}
 
   private enabled() {
-    if (process.env.COMMUNITY_REELS_ENABLED !== 'true') throw new NotFoundException('Reels unavailable');
+    if (!communityReelsEnabled()) throw new NotFoundException('Reels unavailable');
   }
 
   async upload(user: AuthenticatedUser, body: any, file?: { buffer: Buffer }) {

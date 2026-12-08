@@ -1,3 +1,4 @@
+import { chatCallsEnabled } from '../capabilities/capabilities';
 import { ChatMediaService } from './chat-media.service';
 import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { PoolClient } from 'pg';
@@ -42,7 +43,7 @@ export class ChatCallsService {
   }
 
   async manage(conversationId: string, user: AuthenticatedUser, body?: any) {
-    if (process.env.CHAT_CALLS_ENABLED !== 'true') throw new NotFoundException('Calls unavailable');
+    if (!chatCallsEnabled()) throw new NotFoundException('Calls unavailable');
     const action = body === undefined ? 'VIEW' : body?.action;
     if (body !== undefined) allowedFields(body, ['action', 'media', 'callId']);
     if (!['VIEW', 'START', 'JOIN', 'DECLINE', 'LEAVE', 'MEDIA'].includes(action) ||

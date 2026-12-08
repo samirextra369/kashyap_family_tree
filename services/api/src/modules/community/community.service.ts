@@ -1,3 +1,4 @@
+import { communityReelsEnabled } from '../capabilities/capabilities';
 import { communitySharing } from './community-privacy';
 import { PrivacyEngineService } from '../genealogy/privacy/privacy-engine.service';
 import { Injectable, NotFoundException, BadRequestException, ForbiddenException, ConflictException } from '@nestjs/common';
@@ -25,7 +26,7 @@ export class CommunityService {
 
   async listPosts(user: AuthenticatedUser, options: { branchId?: string; queue?: boolean; page?: number; reels?: boolean } = {}) {
     member(user);
-    const reelsEnabled = process.env.COMMUNITY_REELS_ENABLED === 'true';
+    const reelsEnabled = communityReelsEnabled();
     if (options.reels && !reelsEnabled) throw new NotFoundException('Reels unavailable');
     if (options.branchId) branchAccess(user, uuid(options.branchId, 'branch'));
     const page = options.page ?? 1;

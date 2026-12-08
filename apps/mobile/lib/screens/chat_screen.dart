@@ -450,14 +450,23 @@ class _ChatConversationState extends State<ChatConversationScreen> with WidgetsB
   int _attempt=0,_epoch=0,_lastTyping=0;
   String get _path=>'/chat/conversations/${widget.conversation['id']}';
   @override
-  void initState(){super.initState();WidgetsBinding.instance.addObserver(this);_outboxSubscription=widget.api.chatOutbox.changes.listen((_)=>unawaited(_loadPending()));unawaited(_loadPending());widget.api.chatOutbox.start();_connect();_startCallPolling();}
-  bool get _callsEnabled => (offlineReview || const bool.fromEnvironment('ENABLE_CHAT_CALL_SIGNALING')) &&
+  void initState(){super.initState();WidgetsBinding.instance.addObserver(this);_outboxSubscription=widget.api.chatOutbox.changes.listen((_)=>unawaited(_loadPending()));unawaited(_loadPending());widget.api.chatOutbox.start();_connect();unawaited(_loadCallCapability());}
+  bool _callsCapability = false;
+  bool get _callsEnabled => _callsCapability &&
       widget.conversation['isParticipant'] == true &&
       const ['DIRECT', 'GROUP', 'FAMILY_BRANCH'].contains(widget.conversation['type']);
   Timer? _callPoll;
   Map? _call;
   bool _callBusy = false;
   String? _callError;
+
+  Future<void> _loadCallCapability() async {
+    final session = widget.api.pushSessionGeneration;
+    final caps = await widget.api.capabilities();
+    if (!mounted || widget.api.pushSessionGeneration != session || !caps.chatCalls) return;
+    setState(() => _callsCapability = true);
+    _startCallPolling();
+  }
 
   void _startCallPolling() {
     if (!_callsEnabled) return;

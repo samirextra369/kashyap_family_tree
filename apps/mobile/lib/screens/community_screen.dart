@@ -1,4 +1,4 @@
-import '../services/review_features.dart';
+import 'dart:async';
 import 'comment_cases_screen.dart';
 import 'social_membership.dart';
 import '../localization/launch_copy.dart';
@@ -27,7 +27,7 @@ class CommunityScreen extends StatefulWidget {
 class _CommunityScreenState extends State<CommunityScreen> {
   List<dynamic> _posts = [];
   bool _reels = false;
-  static const _reelsEnabled = communityReelsEnabled;
+  bool _reelsEnabled = false;
   bool _loading = true, _busy = false, _queue = false;
   String? _error, _notice;
   bool _canCompose = false, _canModerate = true;
@@ -41,7 +41,15 @@ class _CommunityScreenState extends State<CommunityScreen> {
     _session = widget.apiService.pushSessionGeneration;
     widget.apiService.sessionChanges.addListener(_sessionChanged);
     _reels = widget.reelsOnly;
+    unawaited(_loadCapabilities());
     _load();
+  }
+
+  Future<void> _loadCapabilities() async {
+    final caps = await widget.apiService.capabilities();
+    if (_current && caps.communityReels != _reelsEnabled) {
+      setState(() => _reelsEnabled = caps.communityReels);
+    }
   }
 
   void _sessionChanged() {

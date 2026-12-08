@@ -1,3 +1,4 @@
+import 'review_features.dart';
 import 'dart:convert';
 import 'dart:math';
 import 'package:flutter/foundation.dart';
@@ -397,6 +398,26 @@ class GenealogyApiService {
     } else {
       throw Exception('OTP प्रमाणीकरण असफल भयो (${response.statusCode})');
     }
+  }
+
+  Future<Capabilities>? _capabilities;
+  int _capabilitiesGeneration = -1;
+
+  /// Server-driven capabilities for the current session (ADR-0010). Cached per
+  /// session; a failed lookup reports everything off and is retried next time.
+  Future<Capabilities> capabilities() {
+    if (authToken == null) return Future.value(Capabilities.none);
+    final generation = _sessionGeneration;
+    final cached = _capabilities;
+    if (cached != null && _capabilitiesGeneration == generation) return cached;
+    _capabilitiesGeneration = generation;
+    final request = requestJson('/capabilities')
+        .then(Capabilities.fromServer)
+        .catchError((Object _) {
+      if (_capabilitiesGeneration == generation) _capabilities = null;
+      return Capabilities.none;
+    });
+    return _capabilities = request;
   }
 
   Future<dynamic> requestJson(String path, {String method = 'GET', Map<String, dynamic>? data, String? boundAccountId}) async {

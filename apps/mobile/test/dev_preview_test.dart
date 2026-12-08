@@ -26,6 +26,8 @@ void main() {
   test('offline reels and isolated direct and group call simulations', () async {
     final api = PreviewApiService(PreviewRepository(previewPersonas.first));
     addTearDown(api.dispose);
+    final caps = await api.capabilities();
+    expect([caps.communityReels, caps.chatCalls], [true, true]);
     final reels = await api.requestJson('/community/reels') as List;
     expect(reels.single['reel']['durationSeconds'], 18);
     final bytes = await api.downloadCommunityReel('preview-reel', api.chatAccountId!);
