@@ -1,0 +1,562 @@
+frozen_id,kind,summary,new_module,phase,test_layer,acceptance_or_notes
+AUTH-FR-001,functional,The system shall allow registration using a mobile number in supported country format.,IAM,R1 (D-01; email OTP in R0),integration,Valid number is accepted; invalid format is rejected with localized guidance.
+AUTH-FR-002,functional,The system shall issue a one-time password through the configured OTP provider.,IAM,R0,integration,"OTP request is rate-limited, logged and provider delivery status is tracked."
+AUTH-FR-003,functional,The system shall verify OTP within a configurable expiry period and attempt limit.,IAM,R0,integration,Correct unexpired OTP authenticates; invalid/expired OTP does not.
+AUTH-FR-004,functional,The system shall support OTP resend with cooldown and anti-abuse limits.,IAM,R0,integration,Resend is unavailable during cooldown; abuse thresholds cause temporary restriction.
+AUTH-FR-005,functional,The system shall create a secure authenticated session after successful verification.,IAM,R0,integration,Session/token is issued and bound to account status.
+AUTH-FR-006,functional,The system shall renew eligible sessions without repeating OTP.,IAM,R0,integration,Valid refresh credential renews; revoked/expired credential fails.
+AUTH-FR-007,functional,The system shall allow logout from the current device.,IAM,R0,integration,Current session is revoked server-side.
+AUTH-FR-008,functional,The system shall allow logout from all devices.,IAM,R0,integration,All active sessions are revoked.
+AUTH-FR-009,functional,The system shall maintain device metadata and push tokens for active sessions.,IAM,R0,integration,User/admin can identify active devices; stale tokens are removed.
+AUTH-FR-010,functional,"Disabled, suspended, deleted or blocked accounts shall not authenticate.",IAM,R0,integration,Restricted account receives correct state response and no protected session.
+AUTH-FR-011,functional,Security-relevant authentication events shall be auditable.,IAM,R0,integration,"OTP request/failure, login, logout, revocation and restriction events are recorded."
+AUTH-FR-012,functional,Admin authentication shall support stronger privileged-session controls and MFA readiness.,IAM,R0,integration,Privileged session policy can enforce shorter expiry and second-factor capability.
+PROF-FR-001,functional,User Account and genealogy Person shall remain separate lifecycle entities.,PRF,R0,integration,Separate IDs and states exist in data model and API.
+PROF-FR-002,functional,An approved member shall view and edit permitted profile fields.,PRF,R0,integration,Editable fields update; governed genealogy fields route to change request.
+PROF-FR-003,functional,"The system shall support profile photo upload, crop/compression and secure storage.",PRF,R0,integration,Valid image is processed and displayed according to privacy rules.
+PROF-FR-004,functional,"The profile shall support contact, location, occupation, work, education, achievements, publications and approved descriptive fields.",PRF,R0,integration,Configured fields persist with validation and visibility metadata.
+PROF-FR-005,functional,The system shall support field-level or grouped visibility settings.,PRF,R0,integration,Server removes hidden fields from unauthorized responses.
+PROF-FR-006,functional,"The user shall manage language, notification and privacy preferences.",PRF,R0,integration,Preferences persist across sessions/devices.
+PROF-FR-007,functional,The user shall view active devices/sessions and revoke selected sessions.,PRF,R0,integration,Revoked session loses access immediately or within token-revocation SLA.
+PROF-FR-008,functional,The member profile shall show claim/verification state.,PRF,R0,integration,"Pending, correction, rejected and approved states are visible with next action."
+PROF-FR-009,functional,Governed profile changes shall retain history.,PRF,R0,integration,Authorized history view shows prior values and source request.
+PROF-FR-010,functional,The system shall support account deactivation/deletion request.,PRF,R1,integration,"Workflow records request, re-authentication/confirmation and final outcome."
+PROF-FR-011,functional,Account deletion shall de-link/deactivate authentication separately from genealogy retention.,PRF,R1,integration,Person may remain as historical/unclaimed record according to approved policy.
+PROF-FR-012,functional,Minor Person records shall receive restrictive privacy defaults.,PRF,R1,integration,Sensitive contact/address/school/precise location is not exposed by default.
+GEN-FR-001,functional,Every genealogy Person shall receive an immutable unique Person ID.,GEN,R0,integration,"ID is unique, permanent and never reused."
+GEN-FR-002,functional,"The system shall support living, deceased, child, non-user and historical ancestor Person records.",GEN,R0,integration,All types can exist without a User Account.
+GEN-FR-003,functional,"The system shall support Nepali/English name variants, aliases and former spellings.",GEN,R0,integration,Search resolves normalized names while original spellings remain preserved.
+GEN-FR-004,functional,"A Person shall support known/unknown birth, death, birthplace, residence, branch, generation and other approved facts.",GEN,R0,integration,Partial/unknown facts are accepted without invented values.
+GEN-FR-005,functional,The system shall store verified parent-to-child direct links.,GEN,R0,integration,Approved/imported parent link is visible in trusted genealogy.
+GEN-FR-006,functional,The system shall store verified spouse/approved union direct links.,GEN,R0,integration,Approved union connects both People without duplicate inverse records.
+GEN-FR-007,functional,The system shall reject self-links.,GEN,R0,integration,"Person cannot be own parent, child or spouse."
+GEN-FR-008,functional,The system shall detect and reject parent-child ancestry cycles.,GEN,R0,integration,Mutation that creates a cycle returns a validation error.
+GEN-FR-009,functional,"The tree shall display navigable parents, grandparents, spouses, children, siblings, descendants and extended relatives.",GEN,R0,integration,User can traverse connected permitted People.
+GEN-FR-010,functional,The family tree shall use progressive expansion/lazy loading for large genealogy networks.,GEN,R0,integration,Initial view remains responsive without loading the full graph.
+GEN-FR-011,functional,The system shall support family branches and generations.,GEN,R1,integration,People can be assigned/derived and searched by branch/generation.
+GEN-FR-012,functional,"Verified branches shall be connectable through approved shared ancestry, marriage or supported connection.",GEN,R1,integration,Cross-branch link is visible only after authorized approval and audit.
+GEN-FR-013,functional,Genealogy facts shall retain source/provenance metadata.,GEN,R0,integration,Authorized user can identify import/request/admin source of governed fact.
+GEN-FR-014,functional,A member shall be able to request recording a death.,GEN,R1,integration,Request enters approval flow and official status does not change before approval.
+GEN-FR-015,functional,Approved death record shall update life status and trigger dependent calendar/Jutho workflows.,GEN,R1,integration,Dependent jobs run only after official commit.
+GEN-FR-016,functional,Authorized administrators shall create/edit Person records directly only with justification and full audit.,GEN,R0,integration,Privileged direct mutation requires reason and audit record.
+GEN-FR-017,functional,Erroneous Person records shall be archived/deactivated rather than casually hard-deleted.,GEN,R0,integration,Archived Person is excluded from normal views but remains traceable.
+GEN-FR-018,functional,Authorized governance roles shall export genealogy data subject to privacy filtering.,GEN,R1,integration,Export is permission-controlled and audited.
+SRCH-FR-001,functional,Search shall find People by Nepali/English name and normalized spelling variants.,SRCH,R0,integration,Relevant matches return within performance target.
+SRCH-FR-002,functional,"Person search shall support branch, generation, location and life-status filters.",SRCH,R0,integration,Filters constrain result set correctly.
+SRCH-FR-003,functional,Search responses shall contain only viewer-permitted data.,SRCH,R0,integration,Hidden contact/location/private fields never leak into result payloads.
+SRCH-FR-004,functional,Search shall identify possible existing People during claim/new-Person flows.,SRCH,R0,integration,Candidate matches are shown or flagged before new record creation.
+SRCH-FR-005,functional,"Search shall support cultural content, events and community content in their respective modules.",SRCH,R1,integration,Results are categorized and deep-link correctly.
+SRCH-FR-006,functional,Search shall support transliteration/alias normalization without altering source names.,SRCH,R0,integration,Configured search keys improve recall.
+SRCH-FR-007,functional,Search APIs shall paginate and sort deterministically.,SRCH,R0,integration,Large sets paginate without duplicate or missing records.
+SRCH-FR-008,functional,Admin search shall support exact Person/User/Request ID lookup.,SRCH,R0,integration,Authorized exact-ID lookup resolves directly.
+CLAIM-FR-001,functional,A registered member shall search the genealogy before requesting a new Person.,GEN,R0,integration,New-Person flow presents possible matches first.
+CLAIM-FR-002,functional,A member shall submit a claim for an existing Person.,GEN,R0,integration,"Claim captures user, Person, context/evidence and timestamp."
+CLAIM-FR-003,functional,The member shall attach approved supporting evidence or family context.,GEN,R0,integration,Valid evidence is securely stored and linked to claim.
+CLAIM-FR-004,functional,Submitted claim shall enter a governed review workflow.,GEN,R0,integration,"Claim receives state, reviewer scope and queue placement."
+CLAIM-FR-005,functional,Authorized verifier shall approve a valid claim within assigned scope.,GEN,R0,integration,Approval links User Account to Person and records decision.
+CLAIM-FR-006,functional,Authorized verifier shall reject a claim with reason.,GEN,R0,integration,Person remains unlinked; member receives feedback.
+CLAIM-FR-007,functional,Verifier shall request correction/additional evidence.,GEN,R0,integration,Claim enters correction-requested state and member can resubmit.
+CLAIM-FR-008,functional,Out-of-scope/disputed claim shall be escalatable to Super Admin.,GEN,R0,integration,Escalation preserves full history and evidence.
+CLAIM-FR-009,functional,The system shall detect conflicting active claims.,GEN,R0,integration,Conflict is blocked or routed for resolution according to policy.
+CLAIM-FR-010,functional,Member shall see claim status and reviewer feedback.,GEN,R0,integration,Current state and available next action are visible.
+CLAIM-FR-011,functional,Claim decisions shall trigger in-app/push notification according to preference.,GEN,R0,integration,Member receives approved/rejected/correction update.
+CLAIM-FR-012,functional,Every claim transition shall be auditable.,GEN,R0,integration,"Actor, timestamp, state change, reason and evidence references are recorded."
+CHG-FR-001,functional,Member shall request adding a parent.,GEN,R0,integration,Request enters review; trusted graph remains unchanged before approval.
+CHG-FR-002,functional,Member shall request adding a spouse.,GEN,R0,integration,Request enters review; trusted graph remains unchanged before approval.
+CHG-FR-003,functional,Member shall request adding a child.,GEN,R0,integration,Request enters review; trusted graph remains unchanged before approval.
+CHG-FR-004,functional,Member shall request another supported family connection.,GEN,R0,integration,Relationship context and proposed Person/link are captured.
+CHG-FR-005,functional,Member shall request correcting Person information.,GEN,R0,integration,Existing and proposed values are captured.
+CHG-FR-006,functional,Member shall request recording a death.,GEN,R1,integration,Death facts/evidence are captured for review.
+CHG-FR-007,functional,Member shall attach evidence to a genealogy request.,GEN,R0,integration,"Files validate, scan and remain private to authorized roles."
+CHG-FR-008,functional,Verifier shall see before/after and graph-impact preview.,GEN,R0,integration,Review UI shows affected People/links and proposed change.
+CHG-FR-009,functional,"Verifier shall approve, reject or request correction.",GEN,R0,integration,State transition validates authority and requires reason where appropriate.
+CHG-FR-010,functional,Approved genealogy change shall apply atomically.,GEN,R0,integration,All intended mutations commit together or none commit.
+CHG-FR-011,functional,Rejected/correction-requested changes shall not mutate trusted genealogy.,GEN,R0,integration,Official graph remains unchanged.
+CHG-FR-012,functional,"Sensitive, cross-branch or duplicate-related requests shall route to Super Admin when required.",GEN,R0,integration,Unauthorized verifier cannot decide.
+CHG-FR-013,functional,Member shall see history and status of own requests.,GEN,R0,integration,"Requests list states, dates and reviewer feedback."
+CHG-FR-014,functional,Approved change may notify affected followers according to policy/preferences.,GEN,R1,integration,"Notification is emitted after commit, never before."
+CHG-FR-015,functional,Every genealogy request and decision shall retain full audit history and evidence references.,GEN,R0,integration,Authorized admin can reconstruct the workflow.
+DUP-FR-001,functional,The system shall evaluate duplicate candidates before manual or imported Person creation.,GEN,R0,integration,Candidate list/score is produced before commit.
+DUP-FR-002,functional,"Duplicate scoring shall consider names/aliases, parents, spouse, dates, branch, generation and location where available.",GEN,R0,integration,Score includes deterministic evidence/signals.
+DUP-FR-003,functional,Potential duplicates shall enter an administrative review queue.,GEN,R0,integration,Candidate pair/group is reviewable side by side.
+DUP-FR-004,functional,Authorized admin shall mark candidates as not duplicates.,GEN,R1,integration,Candidate closes without Person mutation.
+DUP-FR-005,functional,Authorized admin shall merge confirmed duplicates into a canonical Person.,GEN,R1,integration,Merge transaction commits atomically.
+DUP-FR-006,functional,"Merge shall preserve direct relationships, provenance, source references and prior IDs.",GEN,R1,integration,No approved genealogy fact is silently lost.
+DUP-FR-007,functional,Conflicting fields shall require explicit resolution before merge commit.,GEN,R1,integration,Merge cannot commit while required conflicts remain unresolved.
+DUP-FR-008,functional,Merged source IDs shall remain administratively traceable to canonical Person.,GEN,R1,integration,Old ID resolves/redirects in authorized contexts.
+DUP-FR-009,functional,Merge action shall be fully audited.,GEN,R1,integration,"Canonical/merged IDs, actor, decisions and time are recorded."
+REL-FR-001,functional,The system shall derive indirect relationships from verified direct links only.,KIN,R0,unit+shared-fixture,Unverified links do not participate in official results.
+REL-FR-002,functional,"The engine shall calculate parent, child, sibling, grandparent and grandchild relationships.",KIN,R0,unit+shared-fixture,Signed reference cases pass.
+REL-FR-003,functional,The engine shall calculate cousin degree/removal from common-ancestor paths where applicable.,KIN,R0,unit+shared-fixture,Results match genealogical-distance rules.
+REL-FR-004,functional,The engine shall calculate spouse/affinal relationship paths.,KIN,R0,unit+shared-fixture,Approved affinal paths resolve without being mislabeled as blood relationships.
+REL-FR-005,functional,Relationship shall be displayed relative to the logged-in or selected Person.,KIN,R0,unit+shared-fixture,Profile/tree shows “Your …” only when resolvable.
+REL-FR-006,functional,The engine shall support approved Nepali Nata/Saino terminology.,KIN,R0,unit+shared-fixture,Versioned rule maps verified path to approved term.
+REL-FR-007,functional,The engine shall provide English relationship terminology.,KIN,R0,unit+shared-fixture,English label is available for supported paths.
+REL-FR-008,functional,The system shall expose a relationship-path explanation where permitted.,KIN,R1,unit+shared-fixture,User can see connecting chain without private-field leakage.
+REL-FR-009,functional,Multiple valid paths shall produce a deterministic canonical display while retaining alternatives for administrative review.,KIN,R1,unit+shared-fixture,Same graph produces stable result.
+REL-FR-010,functional,Interactive relationship search shall enforce maximum traversal depth and resource limits.,KIN,R0,unit+shared-fixture,Query cannot cause unbounded traversal.
+REL-FR-011,functional,Relationship caches/results shall invalidate when relevant verified links change.,KIN,R0,unit+shared-fixture,No stale result remains after genealogy mutation.
+REL-FR-012,functional,Unsupported path shall not receive invented cultural terminology.,KIN,R0,unit+shared-fixture,Neutral path/unmapped state is displayed.
+REL-FR-013,functional,Relationship-rule versions shall require approval and effective-date metadata.,KIN,R0,unit+shared-fixture,Only approved effective version produces authoritative Nata/Saino.
+CUL-FR-001,functional,"The application shall provide authoritative sections for Kashyap Rishi, Bindabasini Devi, Adhikari history, Goth Puja, Dewali/Devali, Shraddha and other approved traditions.",CMS,R1,integration,Published sections are navigable in both supported languages where translations exist.
+CUL-FR-002,functional,Cultural content shall be managed from the administration portal and shall not require a mobile-app release for normal content updates.,CMS,R1,integration,Published revision becomes available through content APIs.
+CUL-FR-003,functional,"Content shall support draft, review, approved, published, archived and superseded lifecycle states.",CMS,R1,integration,Invalid state transitions are rejected.
+CUL-FR-004,functional,Authoritative religious/cultural content shall require approval by an assigned Community/Religious Representative before publication.,CMS,R1,integration,Unapproved authoritative revision cannot be published.
+CUL-FR-005,functional,"Content shall support structured headings, rich text, images, references, attachments and related-content links.",CMS,R1,integration,Valid content renders consistently on mobile and admin preview.
+CUL-FR-006,functional,"Every published revision shall retain version, author, reviewer, approval, publish date and provenance.",CMS,R1,integration,Admin can reconstruct publication history.
+CUL-FR-007,functional,Published content shall support Nepali and English variants linked to the same content concept.,CMS,R1,integration,Language switch preserves article context when translation exists.
+CUL-FR-008,functional,Superseding a cultural rule/article shall not silently overwrite historical revisions.,CMS,R1,integration,Prior revision remains auditable.
+CUL-FR-009,functional,"Content search shall index title, approved keywords and body text subject to publication state.",CMS,R1,integration,Published relevant content is searchable.
+CUL-FR-010,functional,Removed or unpublished content shall stop appearing in member surfaces while remaining available to authorized audit users.,CMS,R1,integration,Member API returns no unpublished revision.
+CAL-FR-001,functional,"The system shall support Gregorian (AD), Bikram Sambat (BS) and Tithi-based date representations required by the business.",CAL,R0,unit+shared-fixture,Approved reference dates render correctly.
+CAL-FR-002,functional,"Date storage shall preserve source calendar, source value, conversion metadata and confidence/provenance where applicable.",CAL,R0,unit+shared-fixture,Original source date is never lost through conversion.
+CAL-FR-003,functional,"Members shall view a family/community calendar with birthday, death/Shraddha, 84 Puja, marriage, Bratabandha, Dewali/Goth Puja, family gathering and community-event categories.",CAL,R0,unit+shared-fixture,Each supported event type appears with permission-respecting details.
+CAL-FR-004,functional,Authorized users shall create and manage family/community events.,CAL,R0,unit+shared-fixture,"Event validates title, date model, visibility and organizer authority."
+CAL-FR-005,functional,The system shall derive approved recurring family reminders from verified Person/event data.,CAL,R1,unit+shared-fixture,Reference recurrence cases produce expected occurrence dates.
+CAL-FR-006,functional,"Tithi calculation/integration shall use an approved, versioned calendar rule/source.",CAL,R0,unit+shared-fixture,Only approved rule/source can produce authoritative Tithi.
+CAL-FR-007,functional,Tithi results shall store the rule/source version used for reproducibility.,CAL,R0,unit+shared-fixture,Historic calculation can be traced to its rule version.
+CAL-FR-008,functional,"When an authoritative Tithi cannot be calculated, the system shall display a clear unavailable/pending state rather than inventing a date.",CAL,R0,unit+shared-fixture,No fabricated Tithi is shown.
+CAL-FR-009,functional,Members shall switch calendar display between supported representations without changing the underlying event.,CAL,R0,unit+shared-fixture,Switching representation preserves event identity.
+CAL-FR-010,functional,"Calendar shall support day, month and agenda views appropriate to mobile.",CAL,R0,unit+shared-fixture,Navigation returns correct events for selected range.
+CAL-FR-011,functional,"Event visibility shall honor family, branch, invitee, community and administrative access rules.",CAL,R0,unit+shared-fixture,Unauthorized events are not disclosed.
+CAL-FR-012,functional,Event changes/cancellations shall notify affected invitees/followers according to preference and policy.,CAL,R0,unit+shared-fixture,Relevant notification is generated after committed change.
+CAL-FR-013,functional,Calendar conversions and recurrence logic shall be covered by signed reference-case tests.,CAL,R0,unit+shared-fixture,All approved reference cases pass before release.
+JUT-FR-001,functional,The Release 1.0 product shall implement Jutho determination from a verified deceased Person to a viewing/selected Person using approved relationship rules.,RIT,R1-flag,unit+shared-fixture,Signed reference cases return the approved result.
+JUT-FR-002,functional,Jutho rules shall be stored as versioned configuration/rule data rather than embedded as unreviewable application logic.,RIT,R1-flag,unit+shared-fixture,Active result records reference rule-set version.
+JUT-FR-003,functional,Only an approved and effective Jutho rule set may be used for authoritative member guidance.,RIT,R1-flag,unit+shared-fixture,Draft rule sets cannot drive production results.
+JUT-FR-004,functional,"The system shall support the documented indication classes: 13 days, 5 days, 3 days, 1 day and not applicable, with final relationship mapping signed by designated representatives.",RIT,R1-flag,unit+shared-fixture,Every approved mapped relationship returns exactly one applicable class.
+JUT-FR-005,functional,"The member interface shall present Jutho duration, approved indication/color, relationship basis and a cultural-guidance disclaimer/context supplied by authorized content managers.",RIT,R1-flag,unit+shared-fixture,Result page explains basis without exposing unauthorized genealogy.
+JUT-FR-006,functional,Exceptions shall be expressible in the approved rule catalogue with priority and applicability criteria.,RIT,R1-flag,unit+shared-fixture,Exception reference tests override general rule deterministically.
+JUT-FR-007,functional,"If genealogy is incomplete, disputed or unverified, the system shall state that Jutho cannot yet be determined authoritatively.",RIT,R1-flag,unit+shared-fixture,No authoritative result is generated from unverified path.
+JUT-FR-008,functional,Changes to genealogy or active Jutho rules shall invalidate affected cached determinations.,RIT,R1-flag,unit+shared-fixture,Recalculation uses current approved facts/rules.
+JUT-FR-009,functional,Jutho rule changes and calculations used for material notifications shall be auditable.,RIT,R1-flag,unit+shared-fixture,Admin can identify rule version and relationship path used.
+NOT-FR-001,functional,"Members shall follow selected People, immediate-family scopes, branches, generations and supported relationship groups.",NTF,R1,integration(virtual-clock),Follow target is saved only if member has permission to reference it.
+NOT-FR-002,functional,Members shall unfollow any self-selected follow target.,NTF,R1,integration(virtual-clock),Future non-mandatory notifications for that target stop.
+NOT-FR-003,functional,"The system shall generate relevant reminders/updates for birthdays, 84 Puja, death/Shraddha, marriage, Bratabandha, puja, gatherings, approved genealogy changes and community announcements.",NTF,R0,integration(virtual-clock),Eligible events create notification records.
+NOT-FR-004,functional,Members shall configure notification categories independently.,NTF,R0,integration(virtual-clock),Disabled category is suppressed except legally/security-mandatory notices.
+NOT-FR-005,functional,Members shall configure push and in-app delivery preferences where supported.,NTF,R0,integration(virtual-clock),Preference is honored by dispatch service.
+NOT-FR-006,functional,Notification payloads displayed on a locked device shall minimize sensitive family information.,NTF,R0,integration(virtual-clock),Push preview follows configured privacy-safe template.
+NOT-FR-007,functional,Notifications shall deep-link to an authorized application destination.,NTF,R0,integration(virtual-clock),Tap opens intended accessible screen or safe fallback.
+NOT-FR-008,functional,The system shall avoid duplicate notifications for the same event/user/channel through idempotency keys.,NTF,R0,integration(virtual-clock),Retry does not create duplicate user-visible notification.
+NOT-FR-009,functional,Members shall view notification history and mark items read/unread.,NTF,R0,integration(virtual-clock),State persists across devices.
+NOT-FR-010,functional,"Administrative broadcast notices shall support target scopes such as all members, branch, generation or defined audience.",NTF,R1,integration(virtual-clock),Only authorized scope is selectable and delivery is audited.
+NOT-FR-011,functional,Notification delivery failures shall be logged/retried according to provider policy without blocking primary business transactions.,NTF,R0,integration(virtual-clock),Core transaction succeeds even when provider is temporarily unavailable.
+INV-FR-001,functional,"Authorized members shall create invitations for marriage, Bratabandha, 84 Puja, puja, family gathering and approved event types.",EVT,R0,integration(virtual-clock),"Invitation validates organizer, event type, date, venue and audience."
+INV-FR-002,functional,"Invitation shall include card/presentation, title, details, date/time, venue and map location where provided.",EVT,R0,integration(virtual-clock),Invitee sees complete approved invitation detail.
+INV-FR-003,functional,Creator shall select individual invitees from permitted genealogy records.,EVT,R0,integration(virtual-clock),Selection resolves to valid Person/User recipients without exposing private data.
+INV-FR-004,functional,"Creator shall select genealogy-derived audiences including approved relationship groups, descendants of an ancestor, branch and generation.",EVT,R0,integration(virtual-clock),Recipient preview accurately resolves against verified graph.
+INV-FR-005,functional,"Before send, the system shall show recipient count and a preview to reduce accidental mass sends.",EVT,R0,integration(virtual-clock),Send action requires explicit confirmation.
+INV-FR-006,functional,Registered invitees shall receive in-app/push invitation notification according to delivery policy.,EVT,R0,integration(virtual-clock),Invitation appears in invitee inbox/history.
+INV-FR-007,functional,"Invitees shall respond Attending, Not Attending or Maybe where the event enables RSVP.",EVT,R0,integration(virtual-clock),Latest valid response is visible to invitee and organizer.
+INV-FR-008,functional,Organizer shall see RSVP summary and permitted attendee responses.,EVT,R0,integration(virtual-clock),Counts match current recipient-response records.
+INV-FR-009,functional,Invitation updates/cancellations shall be versioned and notify affected invitees.,EVT,R0,integration(virtual-clock),Invitee sees current state and update notice.
+INV-FR-010,functional,Genealogy-based recipient resolution shall be reproducible using the verified graph snapshot/query context used at send time.,EVT,R0,integration(virtual-clock),Audit can reconstruct selection basis.
+INV-FR-011,functional,Invitation visibility shall not grant unrelated access to private Person data.,EVT,R0,integration(virtual-clock),Recipient list/detail follows privacy policy.
+INV-FR-012,functional,"Invitation send, resend, cancellation and audience-changing actions shall be rate-limited and audited.",EVT,R0,integration(virtual-clock),Abuse controls and audit entries are present.
+COM-FR-001,functional,"Verified members shall create community-relevant posts in approved categories including announcements, missing-person notices, property/room availability, assistance requests and community programs.",COM,R1,integration,Valid post is created with category and visibility.
+COM-FR-002,functional,"Posts shall support text, approved images/media, location and contact information subject to privacy controls.",COM,R1,integration,File/field validation and visibility rules are applied.
+COM-FR-003,functional,Release 1.0 shall implement a configurable moderation policy by post category and risk level.,COM,R1,integration,Each category has explicit pre-publication or post-publication rule.
+COM-FR-004,functional,Official announcements shall require an authorized publishing role.,COM,R1,integration,Normal member cannot impersonate official announcement.
+COM-FR-005,functional,Members shall report posts/users using configured reason categories and explanatory detail.,COM,R1,integration,Report is recorded and enters moderation queue.
+COM-FR-006,functional,Members shall block another user.,COM,R1,integration,Block affects permitted social/contact surfaces according to policy.
+COM-FR-007,functional,"Moderators shall review reports with content, reporter context, prior actions and applicable policy.",COM,R1,integration,Review screen contains required evidence without excessive private data.
+COM-FR-008,functional,"Moderators shall keep, restrict, remove, restore or escalate content according to authority.",COM,R1,integration,"Action validates state, authority and reason."
+COM-FR-009,functional,Moderation actions shall notify affected author where policy permits and provide reason/appeal path when applicable.,COM,R1,integration,User receives appropriate status communication.
+COM-FR-010,functional,Posts shall support edit history; materially edited moderated content may re-enter review according to policy.,COM,R1,integration,Revision history is retained.
+COM-FR-011,functional,Deleted/removed community content shall be soft-deleted/retained according to retention and legal policy rather than silently destroyed.,COM,R1,integration,Authorized audit can inspect retained record within policy.
+COM-FR-012,functional,"Feed shall support pagination, category filters, search and deterministic ordering.",COM,R1,integration,Results paginate without gaps/duplicates.
+COM-FR-013,functional,"Community interactions shall be protected by rate limits, file scanning and anti-abuse controls.",COM,R1,integration,Repeated abuse attempts are throttled/logged.
+COM-FR-014,functional,"Community moderation policy, actions and administrator overrides shall be auditable.",COM,R1,integration,"Audit identifies actor, target, reason, previous/new state and timestamp."
+MAP-FR-001,functional,Release 1.0 shall provide a map view of households/approved community locations.,MAP,R2,integration,Map loads only locations authorized for viewer.
+MAP-FR-002,functional,Household location shall be a distinct governed entity and shall not expose a member’s precise location by default.,MAP,R2,integration,Profile privacy and map payload use approved precision level.
+MAP-FR-003,functional,Authorized household representatives/admins shall propose or manage household location information according to policy.,MAP,R2,integration,Changes follow validation/approval rule.
+MAP-FR-004,functional,Map shall support search/filter by branch and permitted geographic attributes.,MAP,R2,integration,Filter returns only permitted map points.
+MAP-FR-005,functional,Sensitive exact coordinates/addresses shall be field-level protected and may be generalized to locality/district for broader viewers.,MAP,R2,integration,Unauthorized viewer receives no precise coordinate.
+MAP-FR-006,functional,Invitation/event venues may use map/location services independently of household residence privacy.,MAP,R0,integration,Venue selection does not alter household location.
+MAP-FR-007,functional,Location access and administrative edits shall be auditable where sensitivity requires it.,MAP,R2,integration,Audit captures authorized changes/access events defined by policy.
+CHAT-FR-001,functional,Registered members shall start one-to-one conversations with other eligible registered members.,MSG,R0,integration+ws,Conversation respects block/privacy policy.
+CHAT-FR-002,functional,Release 1.0 shall support group conversations with membership and group-information management.,MSG,R0,integration+ws,Authorized creator can create group and manage permitted members.
+CHAT-FR-003,functional,Members shall send and receive text messages in near real time.,MSG,R0,integration+ws,Sent message reaches connected recipient within performance target.
+CHAT-FR-004,functional,Messages shall support approved images and files subject to size/type/security policy.,MSG,R1,integration+ws,Unsafe/unapproved media is rejected or quarantined.
+CHAT-FR-005,functional,Messaging shall provide sent/delivered/read state where privacy/product policy enables it.,MSG,R0,integration+ws,State changes are consistent across devices.
+CHAT-FR-006,functional,Conversation history shall synchronize across authenticated devices subject to retention policy.,MSG,R0,integration+ws,Re-login restores authorized retained history.
+CHAT-FR-007,functional,Offline/temporarily disconnected clients shall queue/retry outgoing messages without unintended duplicates.,MSG,R0,integration+ws,Idempotency prevents duplicate committed messages.
+CHAT-FR-008,functional,Members shall block another member and blocked-user behavior shall apply immediately to new direct communication.,MSG,R0,integration+ws,New blocked direct messages are prevented.
+CHAT-FR-009,functional,Members shall report messages/conversations/users to moderators with selected context.,MSG,R1,integration+ws,Report captures permitted message references and enters queue.
+CHAT-FR-010,functional,Group roles shall support at least owner/admin/member with controlled member and group-setting actions.,MSG,R0,integration+ws,Unauthorized member cannot alter restricted group settings.
+CHAT-FR-011,functional,Push notification previews shall not reveal sensitive message content when member privacy setting suppresses previews.,MSG,R0,integration+ws,Notification template follows preference.
+CHAT-FR-012,functional,Message/media deletion behavior shall follow documented retention and participant visibility rules.,MSG,R1,integration+ws,UI state matches server retention model.
+CHAT-FR-013,functional,"Messaging endpoints shall enforce rate limits, authorization and abuse controls.",MSG,R1,integration+ws,Non-participant cannot read/send; abuse is throttled.
+CHAT-FR-014,functional,"Administrative access to message content, if legally/policy permitted at all, shall be exceptional, role-restricted and auditable.",MSG,R1,integration+ws,No routine admin browsing of private messages.
+ADM-FR-001,functional,Authorized administrators shall authenticate separately into the web administration portal with stronger session controls.,ADM,R0,integration+authz-matrix,Unauthorized member credentials do not grant admin access.
+ADM-FR-002,functional,Dashboard shall show role-appropriate operational queues and key health/workload indicators.,ADM,R0,integration+authz-matrix,Each role sees only permitted widgets/data.
+ADM-FR-003,functional,Verifiers shall review profile claims and genealogy change requests within assigned authority.,ADM,R0,integration+authz-matrix,Branch/scope enforcement is server-side.
+ADM-FR-004,functional,Admins shall search and inspect Person records and direct family links according to role.,ADM,R0,integration+authz-matrix,Search and detail respect privilege.
+ADM-FR-005,functional,Authorized admins shall create/correct direct genealogy facts through governed workflows.,ADM,R0,integration+authz-matrix,Mutations validate invariants and audit.
+ADM-FR-006,functional,Super Admin/delegated authority shall resolve duplicate Person records.,ADM,R1,integration+authz-matrix,Merge console enforces conflict resolution and audit.
+ADM-FR-007,functional,"Super Admin shall manage branches, generations and cross-branch connections.",ADM,R1,integration+authz-matrix,Changes are validated and auditable.
+ADM-FR-008,functional,"Super Admin shall manage user status, roles, permissions and verifier assignments.",ADM,R0,integration+authz-matrix,Permission changes take effect predictably and are audited.
+ADM-FR-009,functional,Content managers and designated approvers shall manage cultural/historical content lifecycle.,ADM,R1,integration+authz-matrix,Draft-review-publish rules are enforced.
+ADM-FR-010,functional,"Authorized users shall manage events, invitations and broadcasts within assigned authority.",ADM,R0,integration+authz-matrix,Audience and send actions are permission checked.
+ADM-FR-011,functional,Moderators shall manage reports and community-content moderation.,ADM,R0,integration+authz-matrix,Moderation queue and decisions are auditable.
+ADM-FR-012,functional,"Authorized domain administrators shall manage versioned Nata/Saino, Jutho and calendar/Tithi rule sets with approval workflow.",ADM,R1,integration+authz-matrix,Only approved effective versions are active.
+ADM-FR-013,functional,Admin portal shall provide import/dry-run/reconciliation tooling for genealogy migration.,ADM,R1,integration+authz-matrix,Import cannot commit without validation summary and authorization.
+ADM-FR-014,functional,"Authorized administrators shall inspect audit history using filters for actor, action, entity, date and correlation/request ID.",ADM,R0,integration+authz-matrix,Search returns immutable audit records in scope.
+ADM-FR-015,functional,"System configuration shall be managed through typed, permissioned settings with change history.",ADM,R0,integration+authz-matrix,Invalid configuration is rejected; prior value is recorded.
+ADM-FR-016,functional,Operational administration shall expose integration/queue/import status without exposing secrets.,ADM,R0,integration+authz-matrix,Health visibility exists while credentials remain secret.
+AUD-FR-001,functional,"Material genealogy, identity, role, moderation, rule, import and configuration changes shall generate append-only audit events.",AUD,R0,integration,Required event classes are present for reference workflows.
+AUD-FR-002,functional,"Audit event shall capture actor, action, target, timestamp, correlation ID, decision/reason and safe before/after metadata where applicable.",AUD,R0,integration,Audit schema contains required fields.
+AUD-FR-003,functional,Audit records shall be tamper-resistant to normal application/admin users.,AUD,R0,integration,No normal API exists to update/delete audit events.
+AUD-FR-004,functional,"Evidence files shall retain provenance, checksum, access metadata and relationship to governing request/decision.",AUD,R0,integration,Evidence can be traced without exposing it broadly.
+AUD-FR-005,functional,Audit/evidence access shall itself be permission-controlled and logged where required.,AUD,R0,integration,Unauthorized users cannot access audit/evidence.
+PRIV-FR-001,functional,Profile and genealogy fields shall be classified by visibility/sensitivity and enforced server-side.,PRIV,R0,authz-matrix,Direct API requests cannot bypass visibility.
+PRIV-FR-002,functional,Members shall manage allowed visibility for configurable personal fields within policy bounds.,PRIV,R0,authz-matrix,Saved setting changes subsequent responses.
+PRIV-FR-003,functional,The product shall provide a privacy-safe treatment for children/minors and non-user Person records.,PRIV,R1,authz-matrix,Restricted fields are not broadly exposed.
+PRIV-FR-004,functional,Precise household/location data shall require explicit authorized collection and controlled visibility.,PRIV,R0,authz-matrix,Location is not collected merely to browse the application.
+PRIV-FR-005,functional,"Members shall be able to request correction, deactivation/de-linking and account deletion handling according to governing data policy while preserving necessary genealogy/audit integrity.",PRIV,R1,authz-matrix,Account action does not improperly erase shared historical genealogy.
+PRIV-FR-006,functional,Consent/policy acknowledgements required by the product shall be versioned with user acceptance timestamp.,PRIV,R0,authz-matrix,Current acceptance can be proven.
+PRIV-FR-007,functional,"Data exports or administrative reports containing personal information shall be role-limited, minimized and auditable.",PRIV,R1,authz-matrix,Export cannot exceed role scope.
+PRIV-FR-008,functional,Privacy settings shall be understandable in Nepali and English with safe defaults.,PRIV,R0,authz-matrix,New account starts with approved default visibility configuration.
+MEDIA-FR-001,functional,"Media uploads shall use authenticated, short-lived upload authorization and private-by-default storage.",MED,R0,integration(testcontainers),Unauthorized object cannot be uploaded/read.
+MEDIA-FR-002,functional,"Server shall validate allowed file type, content type, extension, size and checksum.",MED,R0,integration(testcontainers),Invalid file is rejected.
+MEDIA-FR-003,functional,Uploaded files shall be scanned/validated before public/community/message availability according to security policy.,MED,R0,integration(testcontainers),Unsafe file remains quarantined or rejected.
+MEDIA-FR-004,functional,Images shall support safe derivative generation (thumbnail/display size) without overwriting source.,MED,R0,integration(testcontainers),Original and derivative provenance is retained.
+MEDIA-FR-005,functional,Media access shall use authorization or time-limited delivery URLs appropriate to visibility.,MED,R0,integration(testcontainers),Copying a private object URL does not grant indefinite access.
+MEDIA-FR-006,functional,Retention/deletion of media shall follow owning entity’s retention policy and legal/audit constraints.,MED,R1,integration(testcontainers),Lifecycle job behavior matches documented policy.
+NFR-PERF-001,non-functional,"Normal cached/simple read endpoints p95 <= 500 ms at target load, excluding third-party latency.",PLATFORM,R1,Load test/APM,
+NFR-PERF-002,non-functional,"Normal transactional writes p95 <= 800 ms at target load, excluding OTP/map/calendar providers.",PLATFORM,R1,Load test/APM,
+NFR-PERF-003,non-functional,Person search first page p95 <= 1.0 s for production-scale test dataset.,PLATFORM,R1,Load test,
+NFR-PERF-004,non-functional,Initial visible tree context p95 <= 2.0 s on supported network profile; deeper graph loads incrementally.,PLATFORM,R1,Mobile/API test,
+NFR-PERF-005,non-functional,Connected message send-to-receive p95 <= 2 s under target real-time load.,PLATFORM,R1,Real-time load test,
+NFR-SCALE-001,non-functional,"Architecture shall support at least 1,000,000 Person records without redesign of the core domain model.",PLATFORM,R1,Scale test/review,
+NFR-SCALE-002,non-functional,"Architecture baseline shall support at least 100,000 registered users and 10,000 concurrent real-time connections with horizontal scaling.",PLATFORM,R1,Capacity test/review,
+NFR-AVL-001,non-functional,Core production APIs target >= 99.9% monthly availability excluding approved maintenance windows.,PLATFORM,R1,Monitoring/SLO report,
+NFR-REL-001,non-functional,Business mutations shall be transactional/idempotent where retries can occur.,PLATFORM,R0,Integration tests,
+NFR-REL-002,non-functional,Notification/integration failures shall not corrupt committed genealogy/business data.,PLATFORM,R0,Fault-injection tests,
+NFR-DATA-001,non-functional,"Genealogy invariants, FK/unique constraints and application validation shall prevent invalid trusted graph states.",PLATFORM,R0,DB/integration tests,
+NFR-DATA-002,non-functional,"Approved genealogy, audit and identity records shall use durable managed database storage with backup/PITR.",PLATFORM,R0,Operations review,
+NFR-SEC-001,non-functional,External and service-to-service sensitive traffic shall use TLS 1.2+ with TLS 1.3 preferred where supported.,PLATFORM,R0,Security scan/config review,
+NFR-SEC-002,non-functional,Secrets shall be stored in managed secret storage; never committed to source control/mobile bundle.,PLATFORM,R0,CI scan/review,
+NFR-SEC-003,non-functional,Refresh/auth secrets shall use Android Keystore/iOS Keychain-backed secure storage.,PLATFORM,R0,Mobile security test,
+NFR-SEC-004,non-functional,"Admin portal/API shall implement OWASP-aligned controls for authentication, authorization, input validation, CSRF/XSS/SSRF/SQLi and secure headers.",PLATFORM,R0,SAST/DAST/penetration test,
+NFR-SEC-005,non-functional,"OTP, search, messaging, posts, invitations and sensitive admin endpoints shall be rate-limited.",PLATFORM,R0,Security/integration test,
+NFR-PRIV-001,non-functional,APIs shall minimize returned personal data and enforce field-level/relationship-aware visibility server-side.,PLATFORM,R0,Privacy test,
+NFR-PRIV-002,non-functional,"Logs/telemetry shall not contain OTPs, access tokens, raw passwords/secrets or unnecessary sensitive personal data.",PLATFORM,R0,Log audit,
+NFR-COMP-001,non-functional,Support policy shall cover current mainstream Android/iOS versions selected before implementation and documented in release matrix.,PLATFORM,R1,Device matrix,
+NFR-OBS-001,non-functional,"Every production request/job shall have correlation/trace identifiers with structured logs, metrics and error reporting.",PLATFORM,R0,Operations review,
+NFR-OBS-002,non-functional,"Availability, error rate, queue lag, DB saturation, integration failures and backup failures shall alert operations.",PLATFORM,R1,Alert drill,
+NFR-DR-001,non-functional,Target Recovery Point Objective for critical database data <= 15 minutes.,PLATFORM,R1,DR test,
+NFR-DR-002,non-functional,Target Recovery Time Objective for critical service <= 4 hours.,PLATFORM,R1,DR test,
+NFR-DR-003,non-functional,A production-like restore rehearsal shall be completed at least quarterly after launch.,PLATFORM,R1,Restore report,
+NFR-MAINT-001,non-functional,"Automated linting, unit/integration tests, API contract checks and migration checks shall gate merges.",PLATFORM,R0,CI evidence,
+NFR-PORT-001,non-functional,Services shall be containerized or packaged in reproducible deployable units with infrastructure as code.,PLATFORM,R1,Deployment review,
+NFR-NET-001,non-functional,"Mobile shall degrade gracefully on slow/intermittent networks: cached safe reads where feasible, retry state, explicit sync/error feedback.",PLATFORM,R1,Network-condition tests,
+NFR-COST-001,non-functional,"Storage, notifications, maps, OTP and compute usage shall expose measurable consumption and budget alerts.",PLATFORM,R1,Cloud billing/alerts,
+BAC-001,business-acceptance,"A new member can authenticate by mobile OTP, locate an existing genealogy Person, submit a claim and receive a governed decision.",,R1,e2e,
+BAC-002,business-acceptance,"A Person may exist in genealogy without any user account, including deceased people, children and historical ancestors.",,R1,e2e,
+BAC-003,business-acceptance,Normal members cannot directly modify trusted genealogy facts.,,R1,e2e,
+BAC-004,business-acceptance,"Authorized verifiers can approve, reject or return claims/change requests within assigned scope, and Super Admin can resolve escalations.",,R1,e2e,
+BAC-005,business-acceptance,Every material genealogy change and decision is traceable through audit history.,,R1,e2e,
+BAC-006,business-acceptance,Duplicate detection runs before Person creation/import and authorized administrators can merge confirmed duplicates without losing provenance/history.,,R1,e2e,
+BAC-007,business-acceptance,Family tree navigation displays verified parent/spouse facts and automatically derived relationships.,,R1,e2e,
+BAC-008,business-acceptance,Nepali Nata/Saino terms are driven by an approved rule set and unsupported paths are not guessed.,,R1,e2e,
+BAC-009,business-acceptance,"Cultural/history content can be governed, approved, translated and published without a mobile release.",,R1,e2e,
+BAC-010,business-acceptance,"Calendar handles required AD, BS and approved Tithi behavior with reproducible rule/source versions.",,R1,e2e,
+BAC-011,business-acceptance,Jutho is calculated from verified relationships using the signed rule catalogue and displays the approved duration/indication.,,R1,e2e,
+BAC-012,business-acceptance,Members can follow relevant people/groups and manage notification preferences.,,R1,e2e,
+BAC-013,business-acceptance,"Members can create digital invitations, select individual and genealogy-derived audiences, send them and receive RSVP responses.",,R1,e2e,
+BAC-014,business-acceptance,"Community posts support required categories, reporting, blocking and configurable moderation with audit.",,R1,e2e,
+BAC-015,business-acceptance,Household/community map respects location privacy and never exposes precise residence data outside authorized visibility.,,R1,e2e,
+BAC-016,business-acceptance,"One-to-one and group communication work with media, notifications, blocking, reporting and retention controls.",,R1,e2e,
+BAC-017,business-acceptance,"The administration portal supports claims, change requests, genealogy, duplicates, roles, content, events, moderation, domain rules, imports, configuration and audit.",,R1,e2e,
+BAC-018,business-acceptance,Nepali and English are complete across Release 1.0 member functionality and critical administration workflows.,,R1,e2e,
+BAC-019,business-acceptance,"Production release passes security, performance, accessibility, migration, backup/restore and UAT gates.",,R1,e2e,
+BAC-020,business-acceptance,No feature listed in the approved master scope is intentionally deferred beyond Release 1.0.,,R1,e2e,
+E2E-001,e2e-journey,New user -> OTP -> finds existing Person -> submits claim -> verifier approves.,,R0,e2e-api+mobile-e2e,"Account is linked once, audit exists, member sees full permitted profile/tree."
+E2E-002,e2e-journey,New user finds no Person -> requests new Person -> duplicate candidate is found -> admin resolves to existing Person.,,R0,e2e-api+mobile-e2e,No duplicate is created; member can claim canonical Person.
+E2E-003,e2e-journey,Member proposes child -> verifier approves.,,R0,e2e-api+mobile-e2e,Trusted parent link appears only after approval; derived relationships update.
+E2E-004,e2e-journey,Member proposes correction -> verifier asks for evidence -> member resubmits -> approval.,,R0,e2e-api+mobile-e2e,Full state history retained; final value updated atomically.
+E2E-005,e2e-journey,Admin merges two true duplicate Persons with conflicting names/links.,,R1,e2e-api+mobile-e2e,One canonical Person remains; relationships/provenance/old IDs preserved; audit complete.
+E2E-006,e2e-journey,Member views distant relative.,,R0,e2e-api+mobile-e2e,Approved English and Nepali Nata/Saino resolve from verified path; path explanation is privacy-safe.
+E2E-007,e2e-journey,Death is approved for a Person.,,R1,e2e-api+mobile-e2e,Relevant event/reminder is generated; Jutho calculation uses approved relationship/rule set; incomplete paths show unavailable rather than guessed result.
+E2E-008,e2e-journey,Content manager edits ritual article -> religious representative approves -> publisher publishes Nepali/English revision.,,R1,e2e-api+mobile-e2e,Only approved revision appears to members; history remains auditable.
+E2E-009,e2e-journey,Organizer creates marriage event -> selects descendants/branch/cousin audience -> previews -> sends -> invitees RSVP.,,R0,e2e-api+mobile-e2e,Recipient snapshot is correct; notifications delivered; RSVP summary matches.
+E2E-010,e2e-journey,Member posts sensitive community notice -> policy routes to moderation -> moderator approves; another user reports it later.,,R1,e2e-api+mobile-e2e,States/actions/notifications/audit follow moderation policy.
+E2E-011,e2e-journey,Member opens household map with restricted privacy.,,R2,e2e-api+mobile-e2e,Only approved generalized locations appear; precise hidden address/coordinates do not leak through API.
+E2E-012,e2e-journey,Member sends direct chat media -> recipient blocks sender -> subsequent direct send.,,R0,e2e-api+mobile-e2e,Existing retained history follows policy; new blocked communication is prevented; report path works.
+E2E-013,e2e-journey,Member creates group -> admins members -> users exchange messages while one client loses connectivity.,,R0,e2e-api+mobile-e2e,Membership permissions hold; offline retry is idempotent; history syncs after reconnect.
+E2E-014,e2e-journey,Member requests account deletion/deactivation.,,R1,e2e-api+mobile-e2e,Sessions revoked and account lifecycle applied without destroying shared verified genealogy/audit that policy requires retained.
+E2E-015,e2e-journey,Full genealogy import dry run -> reconciliation -> commit.,,R1,e2e-api+mobile-e2e,Counts match approved report; invalid/duplicate cases handled; import batch fully traceable.
+E2E-016,e2e-journey,Restore latest production-like backup into isolated environment.,,R1,e2e-api+mobile-e2e,RPO/RTO targets are measured and restored genealogy/audit/media references pass validation.
+RG-01,release-gate,Master requirements signed; no undocumented feature deferral.,,see 09 §6,gate,Product/Business Owner
+RG-02,release-gate,"Nata/Saino, Jutho, Tithi/Shraddha reference rule sets approved and tests signed.",,see 09 §6,gate,Community/Religious Representative
+RG-03,release-gate,"Production migration dry run, duplicate reconciliation and import acceptance completed.",,see 09 §6,gate,Data Steward/Super Admin
+RG-04,release-gate,All mandatory functional requirements implemented with passing traceability evidence.,,see 09 §6,gate,Engineering/QA
+RG-05,release-gate,"Threat model closed, critical/high findings resolved per policy, penetration-test sign-off.",,see 09 §6,gate,Security/Tech Lead
+RG-06,release-gate,Performance/capacity tests meet approved SLO targets or accepted exceptions.,,see 09 §6,gate,Engineering/Operations
+RG-07,release-gate,"Field visibility, minors/location/evidence/export controls and notices reviewed/accepted.",,see 09 §6,gate,Product/Privacy/Legal
+RG-08,release-gate,Nepali/English and accessibility acceptance suite passes.,,see 09 §6,gate,UX/QA
+RG-09,release-gate,"Monitoring, alerts, runbooks, backups, successful restore, incident/on-call ownership ready.",,see 09 §6,gate,Operations
+RG-10,release-gate,"Android/iOS signing, privacy disclosures, screenshots, support links and store checks complete.",,see 09 §6,gate,Release/Product
+RG-11,release-gate,Stakeholder/community representatives accept critical journeys.,,see 09 §6,gate,Business Owner/UAT group
+RG-12,release-gate,"Production checklist, rollback plan and named incident command approved.",,see 09 §6,gate,Release Manager/Super Admin
+EC-0001,edge-case,Unsupported OS version → Block installation/use and show minimum supported version; do not attempt an unsafe partial start.,PLATFORM,R0,mobile-e2e,Installation & Compatibility
+EC-0002,edge-case,Required permission denied → Continue only with features that do not need the permission; explain impact and provide settings route.,PLATFORM,R0,mobile-e2e,Installation & Compatibility
+EC-0003,edge-case,Optional permission denied → Keep core application usable and request permission only at point of need.,PLATFORM,R0,mobile-e2e,Installation & Compatibility
+EC-0004,edge-case,App update available → Allow normal use for compatible optional update; show non-blocking release information.,PLATFORM,R0,mobile-e2e,Installation & Compatibility
+EC-0005,edge-case,Minimum supported version retired → Require upgrade before authenticated use; preserve unsent local drafts where safe.,PLATFORM,R0,mobile-e2e,Installation & Compatibility
+EC-0006,edge-case,"Corrupted local cache after upgrade → Discard rebuildable cache, retain protected drafts, resynchronize from server and report diagnostics.",PLATFORM,R0,mobile-e2e,Installation & Compatibility
+EC-0007,edge-case,Device clock incorrect → Use server time for security and authoritative timestamps; warn when calendar display may be unreliable.,PLATFORM,R0,mobile-e2e,Installation & Compatibility
+EC-0008,edge-case,"Device storage exhausted → Stop download/upload safely, retain server state, identify storage problem and permit retry.",PLATFORM,R0,mobile-e2e,Installation & Compatibility
+EC-0009,edge-case,"Rooted or compromised device detected → Apply risk policy, protect secrets and privileged actions, and log a security signal without exposing detection logic.",PLATFORM,R0,mobile-e2e,Installation & Compatibility
+EC-0010,edge-case,"Deep link opened before authentication → Preserve validated destination, authenticate, then authorize destination; never reveal content before access check.",PLATFORM,R0,mobile-e2e,Installation & Compatibility
+EC-0011,edge-case,Invalid phone format → Reject locally and server-side using normalized Nepal/international format; create no account.,IAM,R0,integration,"Registration, OTP & Sessions"
+EC-0012,edge-case,"OTP requested repeatedly → Rate-limit by phone, device, network and risk; return generic cooldown without confirming account existence.",IAM,R0,integration,"Registration, OTP & Sessions"
+EC-0013,edge-case,Older OTP entered after newer OTP → Reject older code even if within original expiry; only newest challenge is valid.,IAM,R0,integration,"Registration, OTP & Sessions"
+EC-0014,edge-case,OTP arrives after expiry → Reject and offer a new challenge after cooldown; never extend expiry client-side.,IAM,R0,integration,"Registration, OTP & Sessions"
+EC-0015,edge-case,Correct OTP entered after maximum attempts → Challenge remains locked/invalid; require a fresh OTP.,IAM,R0,integration,"Registration, OTP & Sessions"
+EC-0016,edge-case,SMS provider timeout → Return pending/retry-safe state; do not create duplicate challenges or charge uncontrolled retries.,IAM,R0,integration,"Registration, OTP & Sessions"
+EC-0017,edge-case,Same phone already registered → Route to sign-in/account recovery without disclosing sensitive profile data.,IAM,R0,integration,"Registration, OTP & Sessions"
+EC-0018,edge-case,Phone number recycled → Require enhanced identity recovery and genealogy-claim review; do not grant prior owner access automatically.,IAM,R0,integration,"Registration, OTP & Sessions"
+EC-0019,edge-case,"Session revoked on another device → Reject next protected request, clear local secrets and return to sign-in with explanation.",IAM,R0,integration,"Registration, OTP & Sessions"
+EC-0020,edge-case,"Refresh token replay → Revoke token family, record security event and require reauthentication.",IAM,R0,integration,"Registration, OTP & Sessions"
+EC-0021,edge-case,Multiple active devices → Show device sessions and permit selective/all-session revocation according to policy.,IAM,R0,integration,"Registration, OTP & Sessions"
+EC-0022,edge-case,User offline during OTP verification → Do not claim success; retain phone input only and retry challenge status when connectivity returns.,IAM,R0,integration,"Registration, OTP & Sessions"
+EC-0023,edge-case,Account exists without genealogy Person → Allow account completion and guided search/create request; never fabricate a Person link.,PRF,R0,integration+authz-matrix,"Profiles, Claims & Privacy"
+EC-0024,edge-case,Person exists without account → Keep genealogy record valid; allow controlled claim workflow.,PRF,R0,integration+authz-matrix,"Profiles, Claims & Privacy"
+EC-0025,edge-case,Two accounts claim same Person → Place later/conflicting claims in review; do not auto-link either if conflict exists.,PRF,R0,integration+authz-matrix,"Profiles, Claims & Privacy"
+EC-0026,edge-case,One account claims multiple Persons → Block or route exceptional representation/guardian workflow; preserve audit.,PRF,R0,integration+authz-matrix,"Profiles, Claims & Privacy"
+EC-0027,edge-case,Claimant details partially match → Require additional evidence and verifier review; display no hidden Person fields.,PRF,R0,integration+authz-matrix,"Profiles, Claims & Privacy"
+EC-0028,edge-case,"Claim rejected → Keep account active, provide reason category and appeal/correction route without exposing reviewer notes.",PRF,R0,integration+authz-matrix,"Profiles, Claims & Privacy"
+EC-0029,edge-case,"Profile field hidden from requester → Return field omitted/redacted, not a misleading empty value; log privileged access only where required.",PRF,R0,integration+authz-matrix,"Profiles, Claims & Privacy"
+EC-0030,edge-case,Minor reaches age threshold → Trigger consent/visibility review and transfer of controls according to approved policy.,PRF,R0,integration+authz-matrix,"Profiles, Claims & Privacy"
+EC-0031,edge-case,Guardian authority expires or is disputed → Suspend guardian-only actions pending review; preserve the minor record.,PRF,R0,integration+authz-matrix,"Profiles, Claims & Privacy"
+EC-0032,edge-case,User withdraws optional consent → Stop future optional processing and update visibility; retain only legally/operationally justified records.,PRF,R0,integration+authz-matrix,"Profiles, Claims & Privacy"
+EC-0033,edge-case,Account deletion requested with pending claim → Complete account-deletion workflow while preserving genealogy Person and governed claim evidence as policy permits.,PRF,R0,integration+authz-matrix,"Profiles, Claims & Privacy"
+EC-0034,edge-case,Deceased Person has active account → Revoke access after verified death workflow; retain genealogy and memorial/privacy state under policy.,PRF,R0,integration+authz-matrix,"Profiles, Claims & Privacy"
+EC-0035,edge-case,Self-parent or self-spouse link → Reject synchronously; create no edge and audit repeated malicious attempts.,GEN,R0,integration(concurrency),Genealogy Person & Relationships
+EC-0036,edge-case,Relationship creates ancestry cycle → Reject proposal before approval and show the conflicting path to authorized verifier.,GEN,R0,integration(concurrency),Genealogy Person & Relationships
+EC-0037,edge-case,More than allowed biological parents → Route as conflict; do not overwrite existing parents or silently convert relationship type.,GEN,R0,integration(concurrency),Genealogy Person & Relationships
+EC-0038,edge-case,Same persons linked as sibling and parent-child → Flag structural contradiction and prevent authoritative publication until resolved.,GEN,R0,integration(concurrency),Genealogy Person & Relationships
+EC-0039,edge-case,Parent birth date after child birth → Flag temporal impossibility/uncertainty; permit evidence-backed exception only through authority workflow.,GEN,R0,integration(concurrency),Genealogy Person & Relationships
+EC-0040,edge-case,Child predates parent beyond plausible threshold → Flag for review using configurable non-authoritative plausibility rule.,GEN,R0,integration(concurrency),Genealogy Person & Relationships
+EC-0041,edge-case,Unknown parent → Represent explicitly as unknown; do not create placeholder identity that can be mistaken for a real Person.,GEN,R0,integration(concurrency),Genealogy Person & Relationships
+EC-0042,edge-case,"Adopted, step or guardian relationship → Store distinct typed edge and privacy/evidence rules; never silently treat as biological.",GEN,R0,integration(concurrency),Genealogy Person & Relationships
+EC-0043,edge-case,Half-sibling relationship → Derive only from shared verified parent or approved explicit edge; label descriptively until approved terminology.,GEN,R0,integration(concurrency),Genealogy Person & Relationships
+EC-0044,edge-case,Former spouse after divorce → Preserve historical union dates/status and relevant child paths; do not present current spouse status.,GEN,R0,integration(concurrency),Genealogy Person & Relationships
+EC-0045,edge-case,Multiple concurrent spouses → Represent evidence-backed unions without moral inference; apply visibility and cultural-rule approval.,GEN,R0,integration(concurrency),Genealogy Person & Relationships
+EC-0046,edge-case,"Person has uncertain name or date → Preserve original text, normalized value, certainty flag and source; do not invent precision.",GEN,R0,integration(concurrency),Genealogy Person & Relationships
+EC-0047,edge-case,Relationship proposal duplicates existing edge → Return existing/pending status idempotently; do not create a second edge.,GEN,R0,integration(concurrency),Genealogy Person & Relationships
+EC-0048,edge-case,Record edited while approval pending → Version the new proposal or require withdrawal; reviewer decision must target immutable submitted version.,GEN,R0,integration(concurrency),Genealogy Person & Relationships
+EC-0049,edge-case,"Approved edge later disputed → Keep prior history, mark disputed according to policy and restrict sensitive calculation/publication if necessary.",GEN,R0,integration(concurrency),Genealogy Person & Relationships
+EC-0050,edge-case,"Person split after incorrect merge → Use governed compensating workflow restoring identities, edges, sources, claims and audit; never delete history.",GEN,R0,integration(concurrency),Genealogy Person & Relationships
+EC-0051,edge-case,Exact duplicate candidate → Suggest merge but require authorized review unless approved deterministic import rule applies.,GEN,R1,integration,Duplicate Detection & Merge
+EC-0052,edge-case,Fuzzy name match only → Do not merge; use as low-confidence candidate with privacy-safe comparison.,GEN,R1,integration,Duplicate Detection & Merge
+EC-0053,edge-case,"Same name and birth date, different branches → Require evidence; avoid cross-branch false merge.",GEN,R1,integration,Duplicate Detection & Merge
+EC-0054,edge-case,Both duplicates have active claims → Suspend merge until claim ownership and account links are resolved.,GEN,R1,integration,Duplicate Detection & Merge
+EC-0055,edge-case,One record disputed → Block automatic merge and escalate to independent authority.,GEN,R1,integration,Duplicate Detection & Merge
+EC-0056,edge-case,Conflicting parents or spouses → Present conflicts explicitly; approver chooses canonical facts or preserves unresolved state.,GEN,R1,integration,Duplicate Detection & Merge
+EC-0057,edge-case,Merge requested twice → Return existing merge case/result idempotently.,GEN,R1,integration,Duplicate Detection & Merge
+EC-0058,edge-case,Merge partially fails → Rollback transaction or enter recoverable failed state; never leave dangling edges/indexes.,GEN,R1,integration,Duplicate Detection & Merge
+EC-0059,edge-case,Search index stale after merge → Authoritative reads use canonical redirect; rebuild index and monitor lag.,GEN,R1,integration,Duplicate Detection & Merge
+EC-0060,edge-case,Notification references retired Person ID → Resolve through canonical redirect while preserving historical link.,GEN,R1,integration,Duplicate Detection & Merge
+EC-0061,edge-case,Undo requested after downstream edits → Require impact analysis and controlled split/compensation; do not simple-restore snapshot blindly.,GEN,R1,integration,Duplicate Detection & Merge
+EC-0062,edge-case,Approver related to affected Person → Require recusal and reassignment before decision.,GEN,R1,integration,Duplicate Detection & Merge
+EC-0063,edge-case,No search result → Show helpful empty state and create/request path without implying person absence.,SRCH/KIN,R0,integration,"Search, Tree & Relationship Paths"
+EC-0064,edge-case,Many identical names → Use privacy-safe disambiguators; never expose hidden contact or precise location.,SRCH/KIN,R0,integration,"Search, Tree & Relationship Paths"
+EC-0065,edge-case,Typographical/variant spelling → Return ranked aliases/transliterations while retaining exact-match distinction.,SRCH/KIN,R0,integration,"Search, Tree & Relationship Paths"
+EC-0066,edge-case,Very large tree branch → Paginate/lazy-load with stable anchors; avoid loading the complete graph on device.,SRCH/KIN,R0,integration,"Search, Tree & Relationship Paths"
+EC-0067,edge-case,Private intermediary in path → Calculate only when authorized; hide identity/details while explaining restricted path.,SRCH/KIN,R0,integration,"Search, Tree & Relationship Paths"
+EC-0068,edge-case,Multiple shortest paths → Apply approved deterministic priority and expose alternative valid paths.,SRCH/KIN,R0,integration,"Search, Tree & Relationship Paths"
+EC-0069,edge-case,Graph disconnected → Return not determinable and explain missing connection; never guess.,SRCH/KIN,R0,integration,"Search, Tree & Relationship Paths"
+EC-0070,edge-case,"Cycle reaches legacy/import data → Stop traversal, flag integrity incident and prevent misleading relationship result.",SRCH/KIN,R0,integration,"Search, Tree & Relationship Paths"
+EC-0071,edge-case,Search index unavailable → Use approved degraded search or clear unavailable response; never treat outage as no data.,SRCH/KIN,R0,integration,"Search, Tree & Relationship Paths"
+EC-0072,edge-case,Person merged during tree view → Redirect/refetch canonical record and preserve user context.,SRCH/KIN,R0,integration,"Search, Tree & Relationship Paths"
+EC-0073,edge-case,Concurrent tree corrections → Use version checks and show refreshed conflict rather than last-write-wins.,SRCH/KIN,R0,integration,"Search, Tree & Relationship Paths"
+EC-0074,edge-case,Export/print requested with hidden fields → Apply field-level privacy to generated output exactly as screen access.,SRCH/KIN,R0,integration,"Search, Tree & Relationship Paths"
+EC-0075,edge-case,Rule catalogue not approved → Disable authoritative term and show verified neutral relationship path.,KIN,R0,unit+shared-fixture,Nata/Saino Engine
+EC-0076,edge-case,Path has no approved term → Show neutral path plus “terminology awaiting approval”; do not estimate.,KIN,R0,unit+shared-fixture,Nata/Saino Engine
+EC-0077,edge-case,Multiple valid terms by region → Show standard primary term and expandable sourced variants.,KIN,R0,unit+shared-fixture,Nata/Saino Engine
+EC-0078,edge-case,Age order unknown → Use non-age-specific approved fallback or neutral path; do not infer older/younger.,KIN,R0,unit+shared-fixture,Nata/Saino Engine
+EC-0079,edge-case,Gender unknown/restricted → Use approved neutral wording or path description without forcing a value.,KIN,R0,unit+shared-fixture,Nata/Saino Engine
+EC-0080,edge-case,Adoptive/step/half path → Keep relationship type explicit and apply only approved rule.,KIN,R0,unit+shared-fixture,Nata/Saino Engine
+EC-0081,edge-case,Marriage path includes former spouse → Apply temporal/status rule; do not label current in-law relationship automatically.,KIN,R0,unit+shared-fixture,Nata/Saino Engine
+EC-0082,edge-case,"Rule version changes → Recalculate derived display, retain prior version/result evidence and notify administrators of material impact.",KIN,R0,unit+shared-fixture,Nata/Saino Engine
+EC-0083,edge-case,Path exceeds supported depth → Return unsupported/not determinable with path depth; do not time out silently.,KIN,R0,unit+shared-fixture,Nata/Saino Engine
+EC-0084,edge-case,Two rules have equal priority → Treat catalogue as invalid configuration and block publication until resolved.,KIN,R0,unit+shared-fixture,Nata/Saino Engine
+EC-0085,edge-case,Intermediate record disputed → Display qualified/pending result or withhold according to approved policy.,KIN,R0,unit+shared-fixture,Nata/Saino Engine
+EC-0086,edge-case,Reciprocal term mismatch → Fail reference test and block rule version activation.,KIN,R0,unit+shared-fixture,Nata/Saino Engine
+EC-0087,edge-case,Calendar provider unavailable → Use cached approved data only within validity; otherwise mark calculation unavailable.,CAL/RIT,R0 calendar / R1 ritual,unit+shared-fixture,"Calendar, Tithi, Jutho & Shraddha"
+EC-0088,edge-case,BS/Gregorian conversion conflict → Preserve original input and provider/version; require correction rather than silent conversion.,CAL/RIT,R0 calendar / R1 ritual,unit+shared-fixture,"Calendar, Tithi, Jutho & Shraddha"
+EC-0089,edge-case,Death time unknown → Use approved uncertainty workflow; never invent exact tithi or Jutho boundary.,CAL/RIT,R0 calendar / R1 ritual,unit+shared-fixture,"Calendar, Tithi, Jutho & Shraddha"
+EC-0090,edge-case,Death near Nepal midnight → Calculate with Asia/Kathmandu timezone and approved boundary rule.,CAL/RIT,R0 calendar / R1 ritual,unit+shared-fixture,"Calendar, Tithi, Jutho & Shraddha"
+EC-0091,edge-case,Tithi spans civil dates → Show source/calculation explanation and approved applicable date.,CAL/RIT,R0 calendar / R1 ritual,unit+shared-fixture,"Calendar, Tithi, Jutho & Shraddha"
+EC-0092,edge-case,Adhik Maas or exceptional month → Apply only approved versioned rule; otherwise withhold result.,CAL/RIT,R0 calendar / R1 ritual,unit+shared-fixture,"Calendar, Tithi, Jutho & Shraddha"
+EC-0093,edge-case,Relationship is disputed → Do not issue authoritative ritual consequence until relationship status permits.,CAL/RIT,R0 calendar / R1 ritual,unit+shared-fixture,"Calendar, Tithi, Jutho & Shraddha"
+EC-0094,edge-case,Multiple deaths overlap Jutho periods → Apply approved combination/precedence table; show explanation and sources.,CAL/RIT,R0 calendar / R1 ritual,unit+shared-fixture,"Calendar, Tithi, Jutho & Shraddha"
+EC-0095,edge-case,"Rule corrected after notification sent → Recalculate, retain history and issue governed correction notice where material.",CAL/RIT,R0 calendar / R1 ritual,unit+shared-fixture,"Calendar, Tithi, Jutho & Shraddha"
+EC-0096,edge-case,User device timezone differs → Display Nepal-authoritative calculation and optionally local viewing time clearly labelled.,CAL/RIT,R0 calendar / R1 ritual,unit+shared-fixture,"Calendar, Tithi, Jutho & Shraddha"
+EC-0097,edge-case,"Manual authority override → Require reason, evidence, dual approval, effective scope and audit; preserve computed value.",CAL/RIT,R0 calendar / R1 ritual,unit+shared-fixture,"Calendar, Tithi, Jutho & Shraddha"
+EC-0098,edge-case,Rule table incomplete → Activation validation fails; existing approved version remains active.,CAL/RIT,R0 calendar / R1 ritual,unit+shared-fixture,"Calendar, Tithi, Jutho & Shraddha"
+EC-0099,edge-case,Draft published without second approval → Block publication and audit attempted bypass.,CMS,R1,integration+golden,"Content, Rituals & Localization"
+EC-0100,edge-case,Citation missing or broken → Prevent authoritative cultural publication or mark non-authoritative content according to policy.,CMS,R1,integration+golden,"Content, Rituals & Localization"
+EC-0101,edge-case,Nepali and English versions diverge → Flag translation mismatch; identify governing source language and block affected publication if material.,CMS,R1,integration+golden,"Content, Rituals & Localization"
+EC-0102,edge-case,Content updated while under review → Create new version; reviewer decision applies only to reviewed version.,CMS,R1,integration+golden,"Content, Rituals & Localization"
+EC-0103,edge-case,"Published content withdrawn → Remove from normal display, preserve archive/audit and issue correction if required.",CMS,R1,integration+golden,"Content, Rituals & Localization"
+EC-0104,edge-case,Unsupported Unicode/font rendering → Use tested fallback font and report; never replace characters with misleading text.,CMS,R1,integration+golden,"Content, Rituals & Localization"
+EC-0105,edge-case,Very long translated label → Wrap/reflow without truncating meaning; test dynamic text sizing/accessibility.,CMS,R1,integration+golden,"Content, Rituals & Localization"
+EC-0106,edge-case,Regional ritual variation submitted → Store as sourced proposal with applicability; do not replace standard content automatically.,CMS,R1,integration+golden,"Content, Rituals & Localization"
+EC-0107,edge-case,Search finds restricted draft → Return no content to unauthorized users; do not leak title/snippet.,CMS,R1,integration+golden,"Content, Rituals & Localization"
+EC-0108,edge-case,"External link unsafe/unavailable → Validate scheme, warn/disable unsafe link and keep cited metadata.",CMS,R1,integration+golden,"Content, Rituals & Localization"
+EC-0109,edge-case,Event end precedes start → Reject and retain draft input for correction.,EVT,R0,integration(virtual-clock),"Events, Invitations & RSVP"
+EC-0110,edge-case,Event timezone omitted → Default only to documented Nepal timezone and display it explicitly.,EVT,R0,integration(virtual-clock),"Events, Invitations & RSVP"
+EC-0111,edge-case,Audience genealogy changes after send → Freeze sent audience snapshot; new invitations require governed resend/update decision.,EVT,R0,integration(virtual-clock),"Events, Invitations & RSVP"
+EC-0112,edge-case,Invitee has no account → Create privacy-safe invitation token/notification route without creating an account.,EVT,R0,integration(virtual-clock),"Events, Invitations & RSVP"
+EC-0113,edge-case,Invitation link forwarded → Validate intended audience/claim and avoid revealing private event details before authorization.,EVT,R0,integration(virtual-clock),"Events, Invitations & RSVP"
+EC-0114,edge-case,RSVP submitted repeatedly → Process idempotently and retain latest permitted status with audit.,EVT,R0,integration(virtual-clock),"Events, Invitations & RSVP"
+EC-0115,edge-case,Capacity reached concurrently → Use atomic capacity rule; waitlist/reject deterministically without overbooking.,EVT,R0,integration(virtual-clock),"Events, Invitations & RSVP"
+EC-0116,edge-case,Event cancelled after reminders queued → Cancel pending reminders and send cancellation once.,EVT,R0,integration(virtual-clock),"Events, Invitations & RSVP"
+EC-0117,edge-case,Organizer loses authority → Suspend edits/sends and transfer through approved admin workflow.,EVT,R0,integration(virtual-clock),"Events, Invitations & RSVP"
+EC-0118,edge-case,Group chat tied to event expires → Apply approved lifecycle and retention; preserve required audit/evidence.,EVT,R0,integration(virtual-clock),"Events, Invitations & RSVP"
+EC-0119,edge-case,"Invitation delivery fails → Record per-recipient failure, retry policy and organizer summary without exposing other recipients.",EVT,R0,integration(virtual-clock),"Events, Invitations & RSVP"
+EC-0120,edge-case,Minor invited → Apply guardian/privacy and visibility rules before delivery.,EVT,R0,integration(virtual-clock),"Events, Invitations & RSVP"
+EC-0121,edge-case,Post contains prohibited file → Reject/quarantine before publication and provide safe reason.,COM,R1,integration,Community Posts & Moderation
+EC-0122,edge-case,Post edited after report → Preserve reported version and review evidence; display only permitted current state.,COM,R1,integration,Community Posts & Moderation
+EC-0123,edge-case,Author deletes reported post → Hide from members but retain moderation/legal evidence per policy.,COM,R1,integration,Community Posts & Moderation
+EC-0124,edge-case,Duplicate emergency announcement → Detect/flag duplicate; authorized moderator decides consolidation.,COM,R1,integration,Community Posts & Moderation
+EC-0125,edge-case,Reporter blocks author → Apply block immediately to member interaction while moderation proceeds independently.,COM,R1,integration,Community Posts & Moderation
+EC-0126,edge-case,Moderator reviews own/direct-family case → Require recusal and reassignment.,COM,R1,integration,Community Posts & Moderation
+EC-0127,edge-case,Mass reporting attack → Rate-limit and detect abuse without automatically punishing target solely by report count.,COM,R1,integration,Community Posts & Moderation
+EC-0128,edge-case,"Appeal filed after action → Create independent review with original content, decision and reason preserved.",COM,R1,integration,Community Posts & Moderation
+EC-0129,edge-case,Location/contact in public post → Warn/redact/block according to privacy and safety rules.,COM,R1,integration,Community Posts & Moderation
+EC-0130,edge-case,Scheduled post publisher loses authority → Cancel/pause scheduled publication pending reassignment.,COM,R1,integration,Community Posts & Moderation
+EC-0131,edge-case,Comment arrives as post is locked → Reject atomically and preserve client draft for user.,COM,R1,integration,Community Posts & Moderation
+EC-0132,edge-case,Legal hold applies → Prevent destructive deletion while restricting normal visibility and auditing access.,COM,R1,integration,Community Posts & Moderation
+EC-0133,edge-case,Precise location not consented → Store/show approved approximate locality only.,MAP,R2,integration+authz-matrix,Map & Location
+EC-0134,edge-case,Location permission denied → Permit manual locality selection; keep map core optional.,MAP,R2,integration+authz-matrix,Map & Location
+EC-0135,edge-case,Household members choose different visibility → Apply most restrictive applicable household/person rule without exposing dissent.,MAP,R2,integration+authz-matrix,Map & Location
+EC-0136,edge-case,Coordinates outside Nepal → Allow evidence-backed residence where scope permits; flag invalid/geocoding anomalies.,MAP,R2,integration+authz-matrix,Map & Location
+EC-0137,edge-case,Geocoder returns multiple matches → Require user selection; never silently choose precise address.,MAP,R2,integration+authz-matrix,Map & Location
+EC-0138,edge-case,Map provider unavailable → Show list/degraded view and clear unavailable state.,MAP,R2,integration+authz-matrix,Map & Location
+EC-0139,edge-case,Restricted person appears in cluster count → Apply approved aggregation threshold so count does not enable re-identification.,MAP,R2,integration+authz-matrix,Map & Location
+EC-0140,edge-case,User screenshots map → Display privacy warning where appropriate; server still enforces minimum detail.,MAP,R2,integration+authz-matrix,Map & Location
+EC-0141,edge-case,Household moved → Version residence history and update current map without erasing provenance.,MAP,R2,integration+authz-matrix,Map & Location
+EC-0142,edge-case,Location deletion requested → Remove/restrict derived map data and rebuild indexes/caches according to retention policy.,MAP,R2,integration+authz-matrix,Map & Location
+EC-0143,edge-case,Message sent twice after retry → Use client/idempotency key and show one message.,MSG,R0,integration+ws,"Chat, Groups & Presence"
+EC-0144,edge-case,Message saved but push fails → Keep message delivered state independent; retry notification without duplicating message.,MSG,R0,integration+ws,"Chat, Groups & Presence"
+EC-0145,edge-case,Attachment upload succeeds but message fails → Expire/delete orphan asset or attach on safe retry according to lifecycle.,MSG,R0,integration+ws,"Chat, Groups & Presence"
+EC-0146,edge-case,Recipient blocks sender during send → Enforce current server-side block; do not deliver newly unauthorized message.,MSG,R0,integration+ws,"Chat, Groups & Presence"
+EC-0147,edge-case,User removed from group while offline → Deny later synchronization beyond authorized history/retention policy.,MSG,R0,integration+ws,"Chat, Groups & Presence"
+EC-0148,edge-case,Admin deletes member account → Preserve conversation integrity with anonymized/deleted-member representation as policy requires.,MSG,R0,integration+ws,"Chat, Groups & Presence"
+EC-0149,edge-case,Message edited after quoted/replied → Preserve version semantics and indicate edit without altering quoted historical meaning.,MSG,R0,integration+ws,"Chat, Groups & Presence"
+EC-0150,edge-case,"Clock skew changes ordering → Use server sequence/timestamp, not device time.",MSG,R0,integration+ws,"Chat, Groups & Presence"
+EC-0151,edge-case,Two admins change group membership → Use atomic/versioned membership and deterministic conflict response.,MSG,R0,integration+ws,"Chat, Groups & Presence"
+EC-0152,edge-case,Media scan pending → Do not make file downloadable until approved scan state.,MSG,R0,integration+ws,"Chat, Groups & Presence"
+EC-0153,edge-case,Unsupported attachment type → Reject before upload or quarantine; explain allowed types/size.,MSG,R0,integration+ws,"Chat, Groups & Presence"
+EC-0154,edge-case,Connection drops mid-upload → Resume only with validated session/chunks; otherwise clean partial upload.,MSG,R0,integration+ws,"Chat, Groups & Presence"
+EC-0155,edge-case,Read receipt disabled → Do not emit or infer receipt; preserve sender-neutral state.,MSG,R0,integration+ws,"Chat, Groups & Presence"
+EC-0156,edge-case,Group reaches size limit → Reject add atomically and show limit/administrative options.,MSG,R0,integration+ws,"Chat, Groups & Presence"
+EC-0157,edge-case,"Message retention expires → Delete/transform according to policy across primary, indexes and caches; retain only justified audit metadata.",MSG,R0,integration+ws,"Chat, Groups & Presence"
+EC-0158,edge-case,Abuse report on encrypted/private content → Collect minimum report evidence explicitly submitted by reporter; do not expose unrelated messages.,MSG,R0,integration+ws,"Chat, Groups & Presence"
+EC-0159,edge-case,Push token invalid → Deactivate token and continue other channels/devices.,NTF,R0,integration(virtual-clock),Notifications & Background Jobs
+EC-0160,edge-case,Same event triggers duplicate job → Deduplicate using event/idempotency identity.,NTF,R0,integration(virtual-clock),Notifications & Background Jobs
+EC-0161,edge-case,Notification permission denied → Keep in-app notification center and preferences; do not repeatedly nag.,NTF,R0,integration(virtual-clock),Notifications & Background Jobs
+EC-0162,edge-case,Recipient preference changes while queued → Re-evaluate at send time where required; honor mandatory safety notices separately.,NTF,R0,integration(virtual-clock),Notifications & Background Jobs
+EC-0163,edge-case,Quiet hours cross timezone/date → Apply documented user/Nepal policy and delay non-urgent delivery.,NTF,R0,integration(virtual-clock),Notifications & Background Jobs
+EC-0164,edge-case,Bulk announcement partially fails → Retry failed recipients only; reconcile totals and expose admin report.,NTF,R0,integration(virtual-clock),Notifications & Background Jobs
+EC-0165,edge-case,Job exceeds retry limit → Move to dead-letter/exception queue with alert and safe replay control.,NTF,R0,integration(virtual-clock),Notifications & Background Jobs
+EC-0166,edge-case,Template missing translation → Use approved fallback language or block campaign; never send raw key.,NTF,R0,integration(virtual-clock),Notifications & Background Jobs
+EC-0167,edge-case,Deep link target deleted/restricted → Open safe fallback and do not reveal removed content.,NTF,R0,integration(virtual-clock),Notifications & Background Jobs
+EC-0168,edge-case,Provider reports success but device never receives → Treat provider acceptance separately from actual/open metrics; avoid false delivery claim.,NTF,R0,integration(virtual-clock),Notifications & Background Jobs
+EC-0169,edge-case,File extension differs from content → Use content inspection; reject/quarantine mismatch.,MED,R0,integration(testcontainers),Media & Files
+EC-0170,edge-case,File exceeds size/dimension → Reject before or during controlled upload with clear limit.,MED,R0,integration(testcontainers),Media & Files
+EC-0171,edge-case,Malware scan unavailable → Keep quarantined; never publish by default.,MED,R0,integration(testcontainers),Media & Files
+EC-0172,edge-case,EXIF contains precise location → Strip sensitive metadata unless explicitly required and consented.,MED,R0,integration(testcontainers),Media & Files
+EC-0173,edge-case,Duplicate upload → Reuse/deduplicate only when privacy and ownership boundaries permit.,MED,R0,integration(testcontainers),Media & Files
+EC-0174,edge-case,Thumbnail generation fails → Keep original restricted and show safe placeholder; retry job.,MED,R0,integration(testcontainers),Media & Files
+EC-0175,edge-case,User deletes referenced media → Remove display references consistently and apply retention/legal-hold rules.,MED,R0,integration(testcontainers),Media & Files
+EC-0176,edge-case,Signed URL forwarded or expired → Require authorization and short-lived URL; expired URL reveals nothing.,MED,R0,integration(testcontainers),Media & Files
+EC-0177,edge-case,Copyright/consent disputed → Restrict media pending moderation/legal decision and preserve evidence.,MED,R0,integration(testcontainers),Media & Files
+EC-0178,edge-case,"Storage object missing → Show unavailable state, alert integrity process and avoid broken metadata claims.",MED,R0,integration(testcontainers),Media & Files
+EC-0179,edge-case,Role assignment lacks second approval → Keep pending; grant no privilege.,ADM,R0,integration+authz-matrix,"Administration, Roles & Audit"
+EC-0180,edge-case,Branch scope omitted → Deny scoped privilege by default.,ADM,R0,integration+authz-matrix,"Administration, Roles & Audit"
+EC-0181,edge-case,Privilege expires during active session → Reauthorize next action and remove access immediately.,ADM,R0,integration+authz-matrix,"Administration, Roles & Audit"
+EC-0182,edge-case,Administrator acts on own family case → Block/require recusal and reassign.,ADM,R0,integration+authz-matrix,"Administration, Roles & Audit"
+EC-0183,edge-case,Last critical administrator removed → Require successor/deputy or break-glass governance before change.,ADM,R0,integration+authz-matrix,"Administration, Roles & Audit"
+EC-0184,edge-case,"Break-glass access used → Require incident/reason, short expiry, enhanced monitoring and independent review.",ADM,R0,integration+authz-matrix,"Administration, Roles & Audit"
+EC-0185,edge-case,Audit store unavailable → Fail closed for high-risk mutations or queue only under approved durable design.,ADM,R0,integration+authz-matrix,"Administration, Roles & Audit"
+EC-0186,edge-case,"Audit event contains sensitive value → Store safe delta/reference, not unnecessary secret/content.",ADM,R0,integration+authz-matrix,"Administration, Roles & Audit"
+EC-0187,edge-case,Bulk action includes unauthorized rows → Reject unauthorized items and report per-row outcomes without partial hidden bypass.,ADM,R0,integration+authz-matrix,"Administration, Roles & Audit"
+EC-0188,edge-case,Configuration changed during release → Version and gate change; production candidate references immutable configuration set.,ADM,R0,integration+authz-matrix,"Administration, Roles & Audit"
+EC-0189,edge-case,Cultural rule proposer attempts approval → Block self-approval.,ADM,R0,integration+authz-matrix,"Administration, Roles & Audit"
+EC-0190,edge-case,Delegation ends with pending tasks → Remove access and reassign tasks explicitly; do not keep implicit authority.,ADM,R0,integration+authz-matrix,"Administration, Roles & Audit"
+EC-0191,edge-case,Same record edited on two devices → Use version conflict; show comparison/reload and never silent last-write-wins for governed data.,PLATFORM,R0,mobile-e2e+integration,"Offline, Sync & Concurrency"
+EC-0192,edge-case,"Offline draft references deleted record → Keep draft, explain target change and require user resolution before submit.",PLATFORM,R0,mobile-e2e+integration,"Offline, Sync & Concurrency"
+EC-0193,edge-case,Queued action authorization revoked → Reject during server replay and notify user safely.,PLATFORM,R0,mobile-e2e+integration,"Offline, Sync & Concurrency"
+EC-0194,edge-case,Network response lost after server success → Client retry is idempotent and retrieves existing result.,PLATFORM,R0,mobile-e2e+integration,"Offline, Sync & Concurrency"
+EC-0195,edge-case,Connectivity flaps repeatedly → Use bounded exponential backoff with jitter and visible state.,PLATFORM,R0,mobile-e2e+integration,"Offline, Sync & Concurrency"
+EC-0196,edge-case,"Device local database migration fails → Protect local data, attempt safe recovery and require re-sync; no false success.",PLATFORM,R0,mobile-e2e+integration,"Offline, Sync & Concurrency"
+EC-0197,edge-case,Offline message exceeds retention window → Require explicit resend rather than unexpected late delivery.,PLATFORM,R0,mobile-e2e+integration,"Offline, Sync & Concurrency"
+EC-0198,edge-case,Stale privacy cache → Server authorization prevails; purge/refetch affected cached content.,PLATFORM,R0,mobile-e2e+integration,"Offline, Sync & Concurrency"
+EC-0199,edge-case,Background sync interrupted by OS → Resume from durable cursor/checkpoint without duplicating mutations.,PLATFORM,R0,mobile-e2e+integration,"Offline, Sync & Concurrency"
+EC-0200,edge-case,Conflict resolution itself conflicts → Require fresh version and authorized review; preserve both proposals.,PLATFORM,R0,mobile-e2e+integration,"Offline, Sync & Concurrency"
+EC-0201,edge-case,Malformed request → Return stable validation code and field errors; make no state change.,PLATFORM,R0,contract,"API, Integrations & Errors"
+EC-0202,edge-case,Unsupported API version → Return upgrade-required contract; do not reinterpret payload.,PLATFORM,R0,contract,"API, Integrations & Errors"
+EC-0203,edge-case,Dependency timeout → Apply bounded timeout/retry/circuit breaker according to idempotency.,PLATFORM,R0,contract,"API, Integrations & Errors"
+EC-0204,edge-case,Partial multi-service success → Compensate or persist recoverable state with correlation; never report complete success.,PLATFORM,R0,contract,"API, Integrations & Errors"
+EC-0205,edge-case,"Unknown webhook signature → Reject, record security signal and disclose no processing detail.",PLATFORM,R0,contract,"API, Integrations & Errors"
+EC-0206,edge-case,"Webhook duplicated/out of order → Verify signature, deduplicate and apply version/order rules.",PLATFORM,R0,contract,"API, Integrations & Errors"
+EC-0207,edge-case,Rate limit exceeded → Return retry guidance without leaking threshold internals.,PLATFORM,R0,contract,"API, Integrations & Errors"
+EC-0208,edge-case,Response serialization fails after commit → Retry/read by idempotency key; avoid duplicate mutation.,PLATFORM,R0,contract,"API, Integrations & Errors"
+EC-0209,edge-case,Database deadlock/transient conflict → Retry bounded safe transaction or return conflict; never lose audit.,PLATFORM,R0,contract,"API, Integrations & Errors"
+EC-0210,edge-case,External identifier changes → Maintain mapping/version history and reconcile before updating authoritative references.,PLATFORM,R0,contract,"API, Integrations & Errors"
+EC-0211,edge-case,Provider returns invalid data → Quarantine/reject and alert; do not propagate into authoritative state.,PLATFORM,R0,contract,"API, Integrations & Errors"
+EC-0212,edge-case,Correlation ID supplied maliciously → Validate/replace unsafe value while maintaining internal traceability.,PLATFORM,R0,contract,"API, Integrations & Errors"
+EC-0213,edge-case,Required source column absent → Fail preflight before any import mutation.,GEN,R1,integration,Migration & Import
+EC-0214,edge-case,Unknown controlled value → Place row in exception queue; do not coerce silently.,GEN,R1,integration,Migration & Import
+EC-0215,edge-case,Duplicate source identifier → Reject/flag batch according to mapping contract.,GEN,R1,integration,Migration & Import
+EC-0216,edge-case,Import creates genealogy cycle → Reject affected relationship and continue/stop according to atomic batch policy.,GEN,R1,integration,Migration & Import
+EC-0217,edge-case,Date cannot be converted → Preserve original and uncertainty; do not invent converted date.,GEN,R1,integration,Migration & Import
+EC-0218,edge-case,"Batch partially commits → Use checkpointed atomic units, reconciliation and safe resume/rollback.",GEN,R1,integration,Migration & Import
+EC-0219,edge-case,Same batch submitted again → Detect batch hash/idempotency key and return prior outcome.,GEN,R1,integration,Migration & Import
+EC-0220,edge-case,Source changes after dry run → Invalidate approval and rerun comparison before production import.,GEN,R1,integration,Migration & Import
+EC-0221,edge-case,Authority sample fails threshold → Block production import and return to cleansing.,GEN,R1,integration,Migration & Import
+EC-0222,edge-case,Media file missing for metadata row → Import controlled metadata exception; do not create broken public reference.,GEN,R1,integration,Migration & Import
+EC-0223,edge-case,Import user lacks branch scope → Reject unauthorized rows/batch and audit.,GEN,R1,integration,Migration & Import
+EC-0224,edge-case,Post-import totals differ → Fail reconciliation gate and restrict release until explained/approved.,GEN,R1,integration,Migration & Import
+EC-0225,edge-case,Credential stuffing/OTP enumeration → Rate-limit and use generic responses; alert on risk pattern.,SEC,R0,security+authz-matrix,"Security, Abuse & Privacy Incidents"
+EC-0226,edge-case,IDOR/object identifier manipulation → Server denies by object/field scope and records security signal.,SEC,R0,security+authz-matrix,"Security, Abuse & Privacy Incidents"
+EC-0227,edge-case,Malicious file or script content → Reject/quarantine and render user content safely.,SEC,R0,security+authz-matrix,"Security, Abuse & Privacy Incidents"
+EC-0228,edge-case,"Sensitive data in logs → Redact/prevent at source, restrict incident copy and remediate historical exposure.",SEC,R0,security+authz-matrix,"Security, Abuse & Privacy Incidents"
+EC-0229,edge-case,Mass scraping pattern → Throttle/block by risk while preserving legitimate accessibility/search.,SEC,R0,security+authz-matrix,"Security, Abuse & Privacy Incidents"
+EC-0230,edge-case,"Privilege escalation attempt → Deny, alert and review session/account.",SEC,R0,security+authz-matrix,"Security, Abuse & Privacy Incidents"
+EC-0231,edge-case,"Lost administrator device → Revoke sessions/keys, review activity and rotate affected credentials.",SEC,R0,security+authz-matrix,"Security, Abuse & Privacy Incidents"
+EC-0232,edge-case,"Data export unusually large → Require enhanced authorization, purpose, approval and monitored delivery.",SEC,R0,security+authz-matrix,"Security, Abuse & Privacy Incidents"
+EC-0233,edge-case,"Suspected breach → Activate incident command, containment, evidence preservation and privacy/legal assessment.",SEC,R0,security+authz-matrix,"Security, Abuse & Privacy Incidents"
+EC-0234,edge-case,"Minor safety complaint → Prioritize safeguarding, restrict exposure and route to trained authority.",SEC,R0,security+authz-matrix,"Security, Abuse & Privacy Incidents"
+EC-0235,edge-case,"Deletion request during legal hold → Restrict normal use, explain limitation and retain only held scope.",SEC,R0,security+authz-matrix,"Security, Abuse & Privacy Incidents"
+EC-0236,edge-case,Backup contains data past retention → Apply approved backup expiry/restore-deletion procedure and document limitation.,SEC,R0,security+authz-matrix,"Security, Abuse & Privacy Incidents"
+EC-0237,edge-case,Health check green but business journey fails → Use synthetic business checks; treat as incident despite infrastructure health.,OPS,R1,ops-drill,"Operations, Release & Retirement"
+EC-0238,edge-case,Database backup succeeds but restore fails → Fail recovery control and remediate before release/retention claim.,OPS,R1,ops-drill,"Operations, Release & Retirement"
+EC-0239,edge-case,Deployment migration fails → Stop rollout and execute tested rollback/forward-fix without data loss.,OPS,R1,ops-drill,"Operations, Release & Retirement"
+EC-0240,edge-case,Canary metrics degrade → Pause/rollback before broad rollout.,OPS,R1,ops-drill,"Operations, Release & Retirement"
+EC-0241,edge-case,Monitoring alert has no owner → Treat operational readiness gate as failed.,OPS,R1,ops-drill,"Operations, Release & Retirement"
+EC-0242,edge-case,"Third-party cost spikes → Trigger budget alert, abuse check and controlled throttling/reforecast.",OPS,R1,ops-drill,"Operations, Release & Retirement"
+EC-0243,edge-case,Certificate/domain/signing key nearing expiry → Alert with sufficient lead time and tested rotation.,OPS,R1,ops-drill,"Operations, Release & Retirement"
+EC-0244,edge-case,App store rejects release → Correct compliance issue without bypassing frozen requirements; retain candidate evidence.,OPS,R1,ops-drill,"Operations, Release & Retirement"
+EC-0245,edge-case,"Critical defect found after launch → Incident/hotfix process with regression, audit and post-review.",OPS,R1,ops-drill,"Operations, Release & Retirement"
+EC-0246,edge-case,Vendor contract terminates → Execute exit/handover plan using Jyphra-controlled assets and replacement adapters.,OPS,R1,ops-drill,"Operations, Release & Retirement"
+EC-0247,edge-case,"Feature/system retirement proposed → Require change approval, user notice, export/retention/deletion plan and dependency removal.",OPS,R1,ops-drill,"Operations, Release & Retirement"
+EC-0248,edge-case,"Final shutdown → Revoke access, archive required evidence, delete data per policy, verify backups/keys/vendors and issue closure record.",OPS,R1,ops-drill,"Operations, Release & Retirement"
+EC-0249,edge-case,Screen reader label missing → Fail accessibility acceptance; provide semantic label and test.,UX,R0,widget+golden+manual,Accessibility & User Experience
+EC-0250,edge-case,Large text causes clipping → Reflow/scroll without loss of action or meaning.,UX,R0,widget+golden+manual,Accessibility & User Experience
+EC-0251,edge-case,Color-only status indicator → Add text/icon semantics and contrast-compliant presentation.,UX,R0,widget+golden+manual,Accessibility & User Experience
+EC-0252,edge-case,Keyboard focus trapped in admin dialog → Correct focus order/escape and block release of affected critical flow.,UX,R0,widget+golden+manual,Accessibility & User Experience
+EC-0253,edge-case,Nepali text expansion breaks control → Resize/wrap and test both languages at supported text scales.,UX,R0,widget+golden+manual,Accessibility & User Experience
+EC-0254,edge-case,Loading never completes → Timeout to actionable error/retry state; no indefinite spinner.,UX,R0,widget+golden+manual,Accessibility & User Experience
+EC-0255,edge-case,"Empty state confused with error → Use distinct message, action and telemetry.",UX,R0,widget+golden+manual,Accessibility & User Experience
+EC-0256,edge-case,Destructive action accidental → Require clear confirmation and reversible/compensating path where feasible.,UX,R0,widget+golden+manual,Accessibility & User Experience
+EC-0257,edge-case,Form loses data after validation error → Preserve safe fields and focus first error; never retain OTP/password values.,UX,R0,widget+golden+manual,Accessibility & User Experience
+EC-0258,edge-case,User double taps submit → Disable/reconcile using idempotency; show one result.,UX,R0,widget+golden+manual,Accessibility & User Experience
+EC-0259,edge-case,"Session expires mid-form → Preserve non-sensitive draft, reauthenticate and revalidate authorization before submit.",UX,R0,widget+golden+manual,Accessibility & User Experience
+EC-0260,edge-case,RTL/unsupported locale selected → Use supported Nepali/English fallback without corrupting stored preference.,UX,R0,widget+golden+manual,Accessibility & User Experience
