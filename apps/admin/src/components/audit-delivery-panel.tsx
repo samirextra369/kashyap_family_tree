@@ -34,7 +34,7 @@ interface NotificationWorkerStatus {scope:string;lifecycle:string;inFlight:boole
 function notificationWorker(value:unknown):NotificationWorkerStatus|null {
   if (!value || typeof value!=='object') return null;
   const data=value as Record<string,unknown>;
-  if (data.scope!=='THIS_API_PROCESS' || !['STARTING','RUNNING','TEST_DISABLED','STOPPED'].includes(data.lifecycle as string) ||
+  if (data.scope!=='THIS_API_PROCESS' || !['STARTING','RUNNING','TEST_DISABLED','STOPPED','IN_WORKER_PROCESS'].includes(data.lifecycle as string) ||
     typeof data.inFlight!=='boolean' || !['lastCompletedAt','lastFailureAt'].every(key=>data[key]===null ||
       (typeof data[key]==='string' && Number.isFinite(Date.parse(data[key] as string)))) ||
     !Array.isArray(data.lastFailureCodes) || data.lastFailureCodes.length>3 || data.lastFailureCodes.some(code=>

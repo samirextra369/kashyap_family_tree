@@ -5,11 +5,12 @@ import { PoolClient } from 'pg';
 import { DatabaseService } from '../database/database.service';
 import { MediaStorageService } from './media-storage.service';
 import { ImageProcessorService, ImageCrop } from './image-processor.service';
+import { runsBackgroundJobs } from '../platform/runtime/process-role';
 @Injectable()
 export class ImageDerivativesService implements OnModuleInit,OnModuleDestroy {
  private timer?:NodeJS.Timeout;private running?:Promise<number>;
  constructor(private readonly db:DatabaseService,private readonly storage:MediaStorageService,private readonly processor:ImageProcessorService,private readonly audit:AuditOutboxRepository){}
- onModuleInit(){if(process.env.NODE_ENV!=='test'||process.env.RUN_IMAGE_WORKER==='true'){this.timer=setInterval(()=>{if(!this.running)this.running=this.processPending().catch(()=>0).finally(()=>{this.running=undefined;});},5000);this.timer.unref();}}
+ onModuleInit(){if((process.env.NODE_ENV!=='test'||process.env.RUN_IMAGE_WORKER==='true')&&runsBackgroundJobs()){this.timer=setInterval(()=>{if(!this.running)this.running=this.processPending().catch(()=>0).finally(()=>{this.running=undefined;});},5000);this.timer.unref();}}
  async onModuleDestroy(){if(this.timer)clearInterval(this.timer);await this.running;}
  async enqueue(client:PoolClient,sourceId:string,crop:ImageCrop|null=null){await client.query('INSERT INTO media_image_jobs(source_asset_id,crop) VALUES($1,$2) ON CONFLICT DO NOTHING',[sourceId,crop?JSON.stringify(crop):null]);}
  async status(sourceId:string){const row=(await this.db.query('SELECT status,attempts,error_code,next_attempt_at FROM media_image_jobs WHERE source_asset_id=$1',[sourceId])).rows[0];return row?{status:row.status,attempts:row.attempts,errorCode:row.error_code,nextAttemptAt:row.next_attempt_at}:{status:'NOT_SCHEDULED'};}

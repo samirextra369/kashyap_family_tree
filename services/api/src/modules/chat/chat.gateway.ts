@@ -17,6 +17,8 @@ export class ChatGateway implements OnApplicationBootstrap, OnModuleDestroy {
  constructor(private readonly adapter:HttpAdapterHost,private readonly jwt:JwtService,
   private readonly strategy:JwtStrategy,private readonly chat:ChatService,private readonly redis:RedisService){}
  onApplicationBootstrap(){
+  // A worker process (application context) has no HTTP server to attach the socket to.
+  if(!this.adapter.httpAdapter)return;
   this.httpServer=this.adapter.httpAdapter.getHttpServer();
   this.server=new WebSocketServer({noServer:true,maxPayload:16384,perMessageDeflate:false});
   this.upgrade=(req:any,socket:any,head:any)=>{

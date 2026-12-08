@@ -5,10 +5,14 @@ import { cookieOriginMiddleware } from './security/cookie-origin.middleware';
 import { ValidationPipe, Logger } from '@nestjs/common';
 import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
 import { loadAppConfig } from './platform/config/app-config';
+import { processRole } from './platform/runtime/process-role';
 import { applyHttpSecurity } from './platform/security/http-security';
 
 async function bootstrap() {
   const logger = new Logger('Bootstrap');
+  if (processRole() === 'worker') {
+    throw new Error('ROLE=worker must start main.worker.js, not the HTTP server');
+  }
   const app = await NestFactory.create<NestExpressApplication>(AppModule);
   const appConfig = loadAppConfig();
   applyHttpSecurity(app, appConfig);
@@ -73,6 +77,6 @@ async function bootstrap() {
 
   const port = appConfig.port;
   await app.listen(port);
-  logger.log(`🚀 Nepali Bansawali API running on port ${port} (Swagger docs at /api/docs)`);
+  logger.log(`🚀 Nepali Bansawali API running on port ${port} (role=${appConfig.role}; Swagger docs at /api/docs)`);
 }
 bootstrap();

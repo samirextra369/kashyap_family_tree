@@ -3,6 +3,7 @@ import { resolveRedisTarget } from '../../redis/redis-connection';
 import { databasePoolMax } from '../../database/pool-config';
 import { devLoginEnabled } from '../../modules/auth/dev/dev-login.policy';
 import { devHeuristicOnlyScan } from '../../modules/profile/malware-scan.policy';
+import { ProcessRole, processRole } from '../runtime/process-role';
 
 /**
  * Typed, validated application config (backlog E0-2, review A-6).
@@ -61,6 +62,8 @@ export interface AppConfig {
   throttle: { limit: number; ttlMs: number };
   devLoginEnabled: boolean;
   devHeuristicOnlyScan: boolean;
+  /** api | worker | all (default). See platform/runtime/process-role.ts. */
+  role: ProcessRole;
 }
 
 export class ConfigValidationError extends Error {
@@ -101,6 +104,7 @@ export function loadAppConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
   check(() => databasePoolMax(env), 20);
   const devLogin = check(() => devLoginEnabled(env), false);
   const devScan = check(() => devHeuristicOnlyScan(env), false);
+  const role = check(() => processRole(env), 'all' as ProcessRole);
 
   if (problems.length) throw new ConfigValidationError(problems);
 
@@ -118,6 +122,7 @@ export function loadAppConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     },
     devLoginEnabled: devLogin,
     devHeuristicOnlyScan: devScan,
+    role,
   });
 }
 

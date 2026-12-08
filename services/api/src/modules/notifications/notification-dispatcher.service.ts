@@ -14,6 +14,7 @@ import { PushTokensService } from './push-tokens.service';
 import { PushDeliveryService } from './push-delivery.service';
 import { MigrationService } from '../../database/migration.service';
 import { directParticipantsEligible } from '../chat/direct-chat-safety';
+import { IN_WORKER_PROCESS, runsBackgroundJobs } from '../../platform/runtime/process-role';
 
 // Never persist/log external exception text: providers may echo credentials or private payloads.
 const DELIVERY_FAILURE = 'NOTIFICATION_DELIVERY_UNAVAILABLE';
@@ -37,7 +38,7 @@ export class NotificationDispatcherService implements OnModuleInit, OnModuleDest
   private workerCycle: Promise<void> | null = null;
   private stopped = false;
   private initialization?: Promise<void>;
-  private lifecycle: 'STARTING'|'RUNNING'|'TEST_DISABLED'|'STOPPED' = 'STARTING';
+  private lifecycle: 'STARTING'|'RUNNING'|'TEST_DISABLED'|'STOPPED'|typeof IN_WORKER_PROCESS = 'STARTING';
   private lastStartedAt: string|null = null;
   private lastCompletedAt: string|null = null;
   private lastFailureAt: string|null = null;
@@ -58,6 +59,7 @@ export class NotificationDispatcherService implements OnModuleInit, OnModuleDest
   onModuleInit(): Promise<void> {
     if (this.stopped) return Promise.resolve();
     if (process.env.NODE_ENV === 'test') {this.lifecycle='TEST_DISABLED';return Promise.resolve();}
+    if (!runsBackgroundJobs()) {this.lifecycle=IN_WORKER_PROCESS;return Promise.resolve();}
     if (this.initialization) return this.initialization;
     this.initialization=(async()=>{
       await this.migrations?.runMigrations();

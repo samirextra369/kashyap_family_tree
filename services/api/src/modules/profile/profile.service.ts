@@ -35,6 +35,7 @@ import {
 import * as crypto from 'crypto';
 import { MediaStorageService } from '../../media/media-storage.service';
 import { attachedEvidenceAccess } from '../../media/evidence-access.policy';
+import { runsBackgroundJobs } from '../../platform/runtime/process-role';
 
 const defaultAccountPrivacy = 'PRIVATE';
 
@@ -63,7 +64,7 @@ export class ProfileService implements OnModuleInit, OnModuleDestroy {
   private deletionTimer?: NodeJS.Timeout;
   private deletionWork?: Promise<number>;
   onModuleInit() {
-    if (process.env.NODE_ENV !== 'test') {
+    if (process.env.NODE_ENV !== 'test' && runsBackgroundJobs()) {
       this.deletionTimer = setInterval(() => {
         if (!this.deletionWork) this.deletionWork = this.processMediaDeletionQueue().finally(() => { this.deletionWork = undefined; });
       }, 60000);

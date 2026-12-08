@@ -2,6 +2,7 @@ import { Injectable, Logger, OnModuleInit, OnModuleDestroy } from '@nestjs/commo
 import { DatabaseService } from '../../database/database.service';
 import { AuditOutboxRepository } from '../../database/repositories/audit-outbox.repository';
 import { eventVisibility } from './calendar-eligibility';
+import { runsBackgroundJobs } from '../../platform/runtime/process-role';
 
 @Injectable()
 export class CalendarDeliveryService implements OnModuleInit, OnModuleDestroy {
@@ -10,7 +11,7 @@ export class CalendarDeliveryService implements OnModuleInit, OnModuleDestroy {
   private readonly logger=new Logger(CalendarDeliveryService.name);
   constructor(private readonly db:DatabaseService,private readonly audit:AuditOutboxRepository){}
   onModuleInit(){
-    if(process.env.NODE_ENV!=='test')this.timer=setInterval(async()=>{
+    if(process.env.NODE_ENV!=='test'&&runsBackgroundJobs())this.timer=setInterval(async()=>{
       if(this.busy)return;this.busy=true;
       try{await this.emitDueReminders();await this.emitDueEventDayReminders();}catch{this.logger.error('Calendar reminder transaction failed; pending reminders will retry');}
       finally{this.busy=false;}

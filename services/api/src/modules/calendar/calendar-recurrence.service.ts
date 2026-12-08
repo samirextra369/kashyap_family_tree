@@ -5,13 +5,14 @@ import { allowedFields, textField, uuid } from '../../common/validation/request-
 import { annualOccurrence, ANNUAL_RULE_VERSION } from './annual-occurrence';
 import { CalendarDeliveryService } from './calendar-delivery.service';
 import { verifiedCalendarIdentity } from './calendar-eligibility';
+import { runsBackgroundJobs } from '../../platform/runtime/process-role';
 
 @Injectable()
 export class CalendarRecurrenceService implements OnModuleInit, OnModuleDestroy {
  private timer?:NodeJS.Timeout; private busy=false;
  private readonly logger=new Logger(CalendarRecurrenceService.name);
  constructor(private readonly db:DatabaseService,private readonly audit:AuditOutboxRepository,private readonly delivery:CalendarDeliveryService){}
- onModuleInit(){if(process.env.NODE_ENV!=='test')this.timer=setInterval(async()=>{
+ onModuleInit(){if(process.env.NODE_ENV!=='test'&&runsBackgroundJobs())this.timer=setInterval(async()=>{
   if(this.busy)return;this.busy=true;try{await this.materializeDue();}catch{this.logger.error('Annual recurrence transaction failed; work remains pending');}finally{this.busy=false;}
  },60000);}
  onModuleDestroy(){if(this.timer)clearInterval(this.timer);}

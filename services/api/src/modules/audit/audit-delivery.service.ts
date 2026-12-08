@@ -3,6 +3,7 @@ import { NotificationDispatcherService } from '../notifications/notification-dis
 import { MigrationService } from '../../database/migration.service';
 import { AuditRepository } from '../../database/repositories/audit.repository';
 import { AuditOutboxRepository } from '../../database/repositories/audit-outbox.repository';
+import { IN_WORKER_PROCESS, runsBackgroundJobs } from '../../platform/runtime/process-role';
 
 @Injectable()
 export class AuditDeliveryService implements OnModuleInit,OnModuleDestroy {
@@ -10,7 +11,7 @@ export class AuditDeliveryService implements OnModuleInit,OnModuleDestroy {
  private timer?:ReturnType<typeof setInterval>;
  private running?:Promise<{processed:number;failed:number}>;
  private stopped=false;
- private lifecycle:'STARTING'|'RUNNING'|'TEST_DISABLED'|'STOPPED'='STARTING';
+ private lifecycle:'STARTING'|'RUNNING'|'TEST_DISABLED'|'STOPPED'|typeof IN_WORKER_PROCESS='STARTING';
  private lastStartedAt:string|null=null;
  private lastCompletedAt:string|null=null;
  private lastFailureAt:string|null=null;
@@ -19,6 +20,7 @@ export class AuditDeliveryService implements OnModuleInit,OnModuleDestroy {
   @Optional() private readonly notifications?:NotificationDispatcherService){}
  async onModuleInit(){
   if(process.env.NODE_ENV==='test'){this.lifecycle='TEST_DISABLED';return;}
+  if(!runsBackgroundJobs()){this.lifecycle=IN_WORKER_PROCESS;return;}
   await this.migrations.runMigrations();
   if(this.stopped)return;
   this.timer=setInterval(()=>{void this.tick().catch(()=>this.logger.error('Audit delivery cycle unavailable; retained evidence will be retried'));},5000);
