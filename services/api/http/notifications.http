@@ -20,14 +20,14 @@ Authorization: Bearer {{token}}
 GET {{host}}/notifications/preferences
 Authorization: Bearer {{token}}
 
-### Update preferences
+### Update preferences (boolean keys; verified community membership required)
 PATCH {{host}}/notifications/preferences
 Authorization: Bearer {{token}}
 Content-Type: application/json
 
 {
-  "pushEnabled": true,
-  "emailEnabled": true
+  "inAppEnabled": true,
+  "familyEventsEnabled": true
 }
 
 ### Mark all read
