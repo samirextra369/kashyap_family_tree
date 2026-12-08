@@ -2,9 +2,11 @@ import { MediaStorageService } from '../media/media-storage.service';
 import { Controller, Get, Res, HttpStatus } from '@nestjs/common';
 import { ApiTags, ApiOperation, ApiResponse } from '@nestjs/swagger';
 import { Response } from 'express';
+import { SkipThrottle } from '@nestjs/throttler';
 import { DatabaseService } from '../database/database.service';
 
 @ApiTags('System Health')
+@SkipThrottle() // load-balancer probes must never be rate limited
 @Controller('health')
 export class HealthController {
   constructor(private readonly db: DatabaseService, private readonly storage: MediaStorageService) {}

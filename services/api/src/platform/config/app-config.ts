@@ -1,0 +1,130 @@
+import { z } from 'zod';
+import { resolveRedisTarget } from '../../redis/redis-connection';
+import { databasePoolMax } from '../../database/pool-config';
+import { devLoginEnabled } from '../../modules/auth/dev/dev-login.policy';
+import { devHeuristicOnlyScan } from '../../modules/profile/malware-scan.policy';
+
+/**
+ * Typed, validated application config (backlog E0-2, review A-6).
+ *
+ * - Validated once at boot; any problem stops startup with a list of variable names.
+ * - Error messages never echo values, so secrets cannot leak into logs.
+ * - New code reads config through `loadAppConfig()` / the APP_CONFIG provider.
+ *   Existing `process.env` readers migrate gradually; their variables are still
+ *   validated here so typos and unsafe combinations fail at boot.
+ */
+
+const BOOLEAN_FLAGS = [
+  'AUTH_DEV_LOGIN_ENABLED', 'MALWARE_SCAN_DEV_HEURISTIC_ONLY', 'USE_PG_MEM', 'USE_REAL_POSTGRES',
+  'SEED_ADMINS', 'RUN_ORPHAN_WORKER', 'RUN_LEGACY_MEDIA_WORKER', 'RUN_IMAGE_WORKER', 'CHAT_MEDIA_ENABLED',
+  'COMMUNITY_REELS_ENABLED', 'CHAT_CALLS_ENABLED', 'AUTH_EMAIL_PILOT_ENABLED', 'ALLOW_SIMULATED_NOTIFICATIONS',
+  'ALLOW_IN_MEMORY_AUTH_FALLBACK', 'MEDIA_S3_FORCE_PATH_STYLE', 'MEDIA_REQUIRE_BUCKET_VERSIONING',
+  'SIMULATE_SCANNER_FAILURE', 'USE_SPARROW_SMS',
+] as const;
+
+/** Flags that must never be on in a deployed environment. */
+const FORBIDDEN_WHEN_DEPLOYED = ['USE_PG_MEM', 'ALLOW_IN_MEMORY_AUTH_FALLBACK', 'SIMULATE_SCANNER_FAILURE'] as const;
+
+const SECRET_MIN = 32;
+const NODE_ENVS = ['development', 'test', 'staging', 'production'] as const;
+export type NodeEnv = (typeof NODE_ENVS)[number];
+
+const int = (min: number, max: number) =>
+  z.string().trim().regex(/^\d+$/, 'must be a whole number').transform(Number)
+    .refine(n => n >= min && n <= max, `must be between ${min} and ${max}`);
+
+const schema = z.object({
+  NODE_ENV: z.string().optional().refine(v => v === undefined || (NODE_ENVS as readonly string[]).includes(v),
+    `must be one of ${NODE_ENVS.join(', ')}`),
+  PORT: int(1, 65535).optional(),
+  TRUST_PROXY: z.string().optional().refine(v => v === undefined || v === 'false' || /^[0-5]$/.test(v),
+    'must be false or a hop count from 0 to 5'),
+  CORS_ORIGINS: z.string().optional().refine(v => v === undefined || v.split(',').map(s => s.trim()).filter(Boolean)
+    .every(o => /^https?:\/\/[^/\s]+$/.test(o)), 'must be a comma-separated list of http(s) origins without paths'),
+  THROTTLE_LIMIT: int(1, 1_000_000).optional(),
+  THROTTLE_TTL_MS: int(1_000, 3_600_000).optional(),
+  DATABASE_URL: z.string().optional().refine(v => v === undefined || /^postgres(ql)?:\/\//.test(v),
+    'must start with postgres:// or postgresql://'),
+  JWT_SECRET: z.string().optional(),
+  EMAIL_OTP_HASH_KEY: z.string().optional(),
+  MEDIA_HMAC_SECRET: z.string().optional(),
+  MFA_ENCRYPTION_KEY: z.string().optional(),
+}).passthrough();
+
+export interface AppConfig {
+  nodeEnv: NodeEnv;
+  /** staging or production: real users or real-like data; strictest rules apply. */
+  deployed: boolean;
+  port: number;
+  trustProxy: false | number;
+  corsOrigins: string[] | undefined;
+  throttle: { limit: number; ttlMs: number };
+  devLoginEnabled: boolean;
+  devHeuristicOnlyScan: boolean;
+}
+
+export class ConfigValidationError extends Error {
+  constructor(readonly problems: string[]) {
+    super(`Invalid configuration:\n  - ${problems.join('\n  - ')}`);
+    this.name = 'ConfigValidationError';
+  }
+}
+
+export function loadAppConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
+  const problems: string[] = [];
+  const parsed = schema.safeParse(env);
+  if (!parsed.success) {
+    for (const issue of parsed.error.issues) problems.push(`${issue.path.join('.')} ${issue.message}`);
+  }
+  const nodeEnv = ((NODE_ENVS as readonly string[]).includes(env.NODE_ENV || '') ? env.NODE_ENV : 'development') as NodeEnv;
+  const deployed = nodeEnv === 'staging' || nodeEnv === 'production';
+
+  for (const flag of BOOLEAN_FLAGS) {
+    const v = env[flag];
+    if (v !== undefined && v !== '' && v !== 'true' && v !== 'false') problems.push(`${flag} must be true or false`);
+  }
+
+  if (deployed) {
+    if ((env.JWT_SECRET || '').trim().length < SECRET_MIN) problems.push(`JWT_SECRET is required in ${nodeEnv} and must be at least ${SECRET_MIN} characters`);
+    for (const key of ['EMAIL_OTP_HASH_KEY', 'MEDIA_HMAC_SECRET', 'MFA_ENCRYPTION_KEY'] as const) {
+      if (env[key] !== undefined && env[key]!.trim().length < SECRET_MIN) problems.push(`${key} must be at least ${SECRET_MIN} characters in ${nodeEnv}`);
+    }
+    for (const flag of FORBIDDEN_WHEN_DEPLOYED) if (env[flag] === 'true') problems.push(`${flag} is not allowed in ${nodeEnv}`);
+    if (!env.DATABASE_URL && !(env.DB_HOST && env.DB_USER && env.DB_PASSWORD && env.DB_NAME)) {
+      problems.push(`DATABASE_URL (or DB_HOST, DB_USER, DB_PASSWORD, DB_NAME) is required in ${nodeEnv}`);
+    }
+  }
+
+  // Reuse the existing single-purpose validators so the rules live in one place.
+  const check = <T>(fn: () => T, fallback: T): T => { try { return fn(); } catch (e) { problems.push((e as Error).message); return fallback; } };
+  check(() => resolveRedisTarget(env), undefined);
+  check(() => databasePoolMax(env), 20);
+  const devLogin = check(() => devLoginEnabled(env), false);
+  const devScan = check(() => devHeuristicOnlyScan(env), false);
+
+  if (problems.length) throw new ConfigValidationError(problems);
+
+  const data = parsed.success ? parsed.data : ({} as z.infer<typeof schema>);
+  return Object.freeze({
+    nodeEnv,
+    deployed,
+    port: data.PORT ?? 3000,
+    trustProxy: data.TRUST_PROXY === undefined || data.TRUST_PROXY === 'false' ? false : Number(data.TRUST_PROXY),
+    corsOrigins: data.CORS_ORIGINS?.split(',').map(s => s.trim()).filter(Boolean),
+    throttle: {
+      // Tests drive many requests from one IP; keep them unthrottled unless a limit is set explicitly.
+      limit: data.THROTTLE_LIMIT ?? (nodeEnv === 'test' ? 1_000_000 : 300),
+      ttlMs: data.THROTTLE_TTL_MS ?? 60_000,
+    },
+    devLoginEnabled: devLogin,
+    devHeuristicOnlyScan: devScan,
+  });
+}
+
+/** ConfigModule `validate` hook: fail boot on invalid config, keep raw values for legacy readers. */
+export function validateEnvironment(env: Record<string, unknown>): Record<string, unknown> {
+  loadAppConfig(env as NodeJS.ProcessEnv);
+  return env;
+}
+
+export const APP_CONFIG = Symbol('APP_CONFIG');

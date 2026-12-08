@@ -6,6 +6,10 @@ import { MediaStorageModule } from './media/media-storage.module';
 import { Module } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
 import { ThrottlerModule } from '@nestjs/throttler';
+import { APP_GUARD } from '@nestjs/core';
+import { AppConfig, APP_CONFIG, validateEnvironment } from './platform/config/app-config';
+import { AppConfigModule } from './platform/config/app-config.module';
+import { AppThrottlerGuard } from './platform/security/app-throttler.guard';
 import { DatabaseModule } from './database/database.module';
 import { RedisModule } from './redis/redis.module';
 import { HealthModule } from './health/health.module';
@@ -28,13 +32,15 @@ import { CapabilitiesModule } from './modules/capabilities/capabilities.module';
     ConfigModule.forRoot({
       isGlobal: true,
       envFilePath: ['.env.local', '.env'],
+      // Tests must be hermetic: never pick up a developer's local .env.
+      ignoreEnvFile: process.env.NODE_ENV === 'test',
+      validate: validateEnvironment,
     }),
-    ThrottlerModule.forRoot([
-      {
-        ttl: 60000,
-        limit: 100,
-      },
-    ]),
+    AppConfigModule,
+    ThrottlerModule.forRootAsync({
+      inject: [APP_CONFIG],
+      useFactory: (config: AppConfig) => [{ ttl: config.throttle.ttlMs, limit: config.throttle.limit }],
+    }),
     DatabaseModule,
     MediaStorageModule,
     RedisModule,
@@ -57,5 +63,6 @@ import { CapabilitiesModule } from './modules/capabilities/capabilities.module';
     GenealogyImportModule,
     CapabilitiesModule,
   ],
+  providers: [{ provide: APP_GUARD, useClass: AppThrottlerGuard }],
 })
 export class AppModule {}

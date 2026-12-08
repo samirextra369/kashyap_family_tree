@@ -1,12 +1,12 @@
 import { Body, Controller, Get, Header, Param, Post, UseGuards } from '@nestjs/common';
-import { Throttle, ThrottlerGuard } from '@nestjs/throttler';
+import { Throttle } from '@nestjs/throttler';
 import { IssuePersonInvitationDto, RedeemPersonInvitationDto } from '@kashyap/contracts';
 import { AuthenticatedUser, CurrentUser } from '../auth/decorators/current-user.decorator';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { PersonInvitationsService } from './person-invitations.service';
 
 @Controller('person-invitations')
-@UseGuards(JwtAuthGuard, ThrottlerGuard)
+@UseGuards(JwtAuthGuard) // rate limit: global AppThrottlerGuard + @Throttle below
 export class PersonInvitationsController {
   constructor(private readonly invitations: PersonInvitationsService) {}
   @Get('person/:personId')

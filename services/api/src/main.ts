@@ -4,10 +4,14 @@ import { AppModule } from './app.module';
 import { cookieOriginMiddleware } from './security/cookie-origin.middleware';
 import { ValidationPipe, Logger } from '@nestjs/common';
 import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
+import { loadAppConfig } from './platform/config/app-config';
+import { applyHttpSecurity } from './platform/security/http-security';
 
 async function bootstrap() {
   const logger = new Logger('Bootstrap');
   const app = await NestFactory.create<NestExpressApplication>(AppModule);
+  const appConfig = loadAppConfig();
+  applyHttpSecurity(app, appConfig);
   app.enableShutdownHooks(['SIGINT', 'SIGTERM']);
   app.useBodyParser('json', { limit: '16mb' });
 
@@ -20,9 +24,7 @@ async function bootstrap() {
     'http://127.0.0.1:3002',
   ];
 
-  const allowedOrigins = process.env.CORS_ORIGINS
-    ? process.env.CORS_ORIGINS.split(',').map((o) => o.trim()).filter(Boolean)
-    : defaultOrigins;
+  const allowedOrigins = appConfig.corsOrigins ?? defaultOrigins;
 
   const isOriginAllowed = (origin: string | undefined): boolean => {
     if (!origin) return true; // Non-browser / server-to-server
@@ -69,7 +71,7 @@ async function bootstrap() {
   const document = SwaggerModule.createDocument(app, config);
   SwaggerModule.setup('api/docs', app, document);
 
-  const port = process.env.PORT || 3000;
+  const port = appConfig.port;
   await app.listen(port);
   logger.log(`🚀 Nepali Bansawali API running on port ${port} (Swagger docs at /api/docs)`);
 }
