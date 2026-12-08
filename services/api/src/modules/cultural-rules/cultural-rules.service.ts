@@ -1,7 +1,7 @@
 import { PRIVILEGED_SESSION_MAX_AGE_MS } from '../auth/privileged-session.policy';
 import { AuditOutboxRepository } from '../../database/repositories/audit-outbox.repository';
 import { AuthenticatedUser } from '../auth/decorators/current-user.decorator';
-import { allowedFields, textField, uuid } from '../community/community-policy';
+import { allowedFields, textField, uuid } from '../../common/validation/request-fields';
 import {
   Injectable,
   BadRequestException,

@@ -1,5 +1,5 @@
 import { BadRequestException } from '@nestjs/common';
-import { allowedFields, textField } from './community-policy';
+import { allowedFields, textField } from '../../common/validation/request-fields';
 export function communitySharing(body:any){
  allowedFields(body,['version','reason','locality','localityVisibility','contactVisibility','contactConsent']);
  if(!Number.isSafeInteger(body.version)||body.version<1)throw new BadRequestException('Invalid version');

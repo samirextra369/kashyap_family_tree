@@ -3,7 +3,7 @@ import { Injectable, BadRequestException, ForbiddenException, ConflictException 
 import { createHash } from 'crypto';
 import { DatabaseService } from '../../database/database.service';
 import { AuditOutboxRepository } from '../../database/repositories/audit-outbox.repository';
-import { allowedFields, uuid } from '../community/community-policy';
+import { allowedFields, uuid } from '../../common/validation/request-fields';
 import { EventAudienceScope, GenealogyAudienceSelection } from '@kashyap/contracts';
 import { verifiedCalendarIdentity } from './calendar-eligibility';
 

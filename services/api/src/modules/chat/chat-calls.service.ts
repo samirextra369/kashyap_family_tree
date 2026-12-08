@@ -4,7 +4,7 @@ import { BadRequestException, ConflictException, ForbiddenException, Injectable,
 import { PoolClient } from 'pg';
 import { DatabaseService } from '../../database/database.service';
 import { AuthenticatedUser } from '../auth/decorators/current-user.decorator';
-import { allowedFields, uuid } from '../community/community-policy';
+import { allowedFields, uuid } from '../../common/validation/request-fields';
 import { ChatService } from './chat.service';
 import { directParticipantsEligible } from './direct-chat-safety';
 

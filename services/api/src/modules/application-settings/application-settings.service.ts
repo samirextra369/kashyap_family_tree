@@ -2,7 +2,7 @@ import {Injectable,ForbiddenException,BadRequestException,ConflictException} fro
 import {ApplicationSettingDto,ApplicationSettingHistoryDto} from '@kashyap/contracts';
 import {DatabaseService} from '../../database/database.service';
 import {AuditOutboxRepository} from '../../database/repositories/audit-outbox.repository';
-import {allowedFields,textField} from '../community/community-policy';
+import { allowedFields, textField } from '../../common/validation/request-fields';
 import {settingCatalog,settingDefinition,settingValue} from './application-settings.catalog';
 
 @Injectable()

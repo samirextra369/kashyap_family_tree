@@ -1,5 +1,5 @@
 import { EmailProvider } from '../auth/email/email-provider';
-import { allowedFields, uuid } from '../community/community-policy';
+import { allowedFields, uuid } from '../../common/validation/request-fields';
 import { getMediaHmacSecret } from '../../common/utils/media-hmac.config';
 import { ImageDerivativesService } from '../../media/image-derivatives.service';
 import { ImageProcessorService, validateImageCrop } from '../../media/image-processor.service';

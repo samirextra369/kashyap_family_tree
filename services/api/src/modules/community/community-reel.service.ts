@@ -11,7 +11,8 @@ import { AuditOutboxRepository } from '../../database/repositories/audit-outbox.
 import { MediaStorageService } from '../../media/media-storage.service';
 import { AuthenticatedUser } from '../auth/decorators/current-user.decorator';
 import { MalwareScannerService } from '../profile/malware-scanner.service';
-import { allowedFields, branchAccess, textField, uuid } from './community-policy';
+import { allowedFields, textField, uuid } from '../../common/validation/request-fields';
+import { branchAccess } from '../auth/membership.policy';
 import { CommunityService } from './community.service';
 
 export const REEL_MAX_BYTES = 20 * 1024 * 1024;

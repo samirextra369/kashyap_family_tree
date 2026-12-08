@@ -1,6 +1,6 @@
 import { BadRequestException, ServiceUnavailableException } from '@nestjs/common';
 import { CompletePersonalProfileDto } from '@kashyap/contracts';
-import { allowedFields, textField } from '../community/community-policy';
+import { allowedFields, textField } from '../../common/validation/request-fields';
 
 /** Self-reported account details only; this never proves a genealogy identity. */
 export function validatePersonalProfile(body: unknown, now: Date = new Date()): CompletePersonalProfileDto {

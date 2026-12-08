@@ -8,7 +8,8 @@ import { DatabaseService } from '../../database/database.service';
 import { ChatService } from './chat.service';
 import { MalwareScannerService, ScanResultStatus } from '../profile/malware-scanner.service';
 import { AuthenticatedUser } from '../auth/decorators/current-user.decorator';
-import { allowedFields, canModerate, member, textField, uuid } from '../community/community-policy';
+import { allowedFields, textField, uuid } from '../../common/validation/request-fields';
+import { canModerate, member } from '../auth/membership.policy';
 
 const MAX_BYTES=5*1024*1024;
 export function decodeChatAttachment(body:any){

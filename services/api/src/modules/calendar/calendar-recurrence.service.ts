@@ -1,7 +1,7 @@
 import { BadRequestException, ConflictException, ForbiddenException, Injectable, Logger, NotFoundException, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
 import { DatabaseService } from '../../database/database.service';
 import { AuditOutboxRepository } from '../../database/repositories/audit-outbox.repository';
-import { allowedFields, textField, uuid } from '../community/community-policy';
+import { allowedFields, textField, uuid } from '../../common/validation/request-fields';
 import { annualOccurrence, ANNUAL_RULE_VERSION } from './annual-occurrence';
 import { CalendarDeliveryService } from './calendar-delivery.service';
 import { verifiedCalendarIdentity } from './calendar-eligibility';

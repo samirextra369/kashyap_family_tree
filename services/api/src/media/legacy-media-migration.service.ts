@@ -5,7 +5,7 @@ import { PoolClient } from 'pg';
 import { DatabaseService } from '../database/database.service';
 import { AuditOutboxRepository } from '../database/repositories/audit-outbox.repository';
 import { AuthenticatedUser } from '../modules/auth/decorators/current-user.decorator';
-import { uuid, textField } from '../modules/community/community-policy';
+import { uuid, textField } from '../common/validation/request-fields';
 import { MediaStorageService } from './media-storage.service';
 
 @Injectable()

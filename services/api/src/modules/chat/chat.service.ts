@@ -6,7 +6,8 @@ import { PrivacyEngineService } from '../genealogy/privacy/privacy-engine.servic
 import { PoolClient } from 'pg';
 import { GenealogyService } from '../genealogy/genealogy.service';
 import { AuthenticatedUser } from '../auth/decorators/current-user.decorator';
-import { allowedFields, branchAccess, canModerate, globalAdmin, member, textField, uuid } from '../community/community-policy';
+import { allowedFields, textField, uuid } from '../../common/validation/request-fields';
+import { branchAccess, canModerate, globalAdmin, member } from '../auth/membership.policy';
 import { directParticipantsEligible, eligibleDirectConversationIds } from './direct-chat-safety';
 import { eventVisibility } from '../calendar/calendar-eligibility';
 

@@ -9,7 +9,8 @@ import { MalwareScannerService } from '../profile/malware-scanner.service';
 import { AuthenticatedUser } from '../auth/decorators/current-user.decorator';
 import { decodeChatAttachment } from '../chat/chat-attachments.service';
 import { CommunityService } from './community.service';
-import { allowedFields, canModerate, textField, uuid } from './community-policy';
+import { allowedFields, textField, uuid } from '../../common/validation/request-fields';
+import { canModerate } from '../auth/membership.policy';
 
 @Injectable()
 export class CommunityMediaService {

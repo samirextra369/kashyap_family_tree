@@ -1,5 +1,5 @@
 import { CommunityService } from '../src/modules/community/community.service';
-import { canModerate, branchAccess } from '../src/modules/community/community-policy';
+import { canModerate, branchAccess } from '../src/modules/auth/membership.policy';
 import { Role } from '@kashyap/contracts';
 import { AuthenticatedUser } from '../src/modules/auth/decorators/current-user.decorator';
 const member:AuthenticatedUser={id:'member',personId:undefined,phoneNumber:'',sessionId:'session',roles:[Role.VERIFIED_MEMBER],branchIds:['branch-a'],roleAssignments:[{role:Role.VERIFIED_MEMBER,branchId:'branch-a'}]};

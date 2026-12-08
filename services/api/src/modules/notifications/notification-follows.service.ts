@@ -3,7 +3,8 @@ import { Role } from '@kashyap/contracts';
 import { DatabaseService } from '../../database/database.service';
 import { GenealogyService } from '../genealogy/genealogy.service';
 import { AuthenticatedUser } from '../auth/decorators/current-user.decorator';
-import { member, uuid, allowedFields } from '../community/community-policy';
+import { uuid, allowedFields } from '../../common/validation/request-fields';
+import { member } from '../auth/membership.policy';
 
 type TargetType='PERSON'|'IMMEDIATE_FAMILY'|'BRANCH'|'GENERATION'|'RELATIONSHIP_GROUP';
 const groups=['PARENTS','CHILDREN','SPOUSES','SIBLINGS'] as const;

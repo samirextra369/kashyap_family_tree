@@ -3,7 +3,7 @@ import { PoolClient } from 'pg';
 import { GenealogyImportBatch, GenealogyImportDetail, GenealogyImportReport, GenealogyImportRun } from '@kashyap/contracts';
 import { DatabaseService } from '../../database/database.service';
 import { AuditOutboxRepository } from '../../database/repositories/audit-outbox.repository';
-import { allowedFields, textField, uuid } from '../community/community-policy';
+import { allowedFields, textField, uuid } from '../../common/validation/request-fields';
 import { importHash, parseImportPayload, validateImport } from './import-validation';
 import { validateTargetGraph } from './import-target-graph';
 import { validateImportPeers } from './import-peer-validation';

@@ -4,7 +4,8 @@ import { DatabaseService } from '../../database/database.service';
 import { AuditOutboxRepository } from '../../database/repositories/audit-outbox.repository';
 import { AuthenticatedUser } from '../auth/decorators/current-user.decorator';
 import { PrivacyEngineService } from '../genealogy/privacy/privacy-engine.service';
-import { allowedFields, member, textField, uuid } from '../community/community-policy';
+import { allowedFields, textField, uuid } from '../../common/validation/request-fields';
+import { member } from '../auth/membership.policy';
 
 const scopes=['PRIVATE','IMMEDIATE_FAMILY','BRANCH','VERIFIED_COMMUNITY','PUBLIC_AGGREGATE'];
 function bounds(query:any){

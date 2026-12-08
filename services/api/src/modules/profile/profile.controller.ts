@@ -1,6 +1,6 @@
 import { PolicyAcknowledgementService } from './policy-acknowledgement.service';
 import { Header } from '@nestjs/common';
-import { allowedFields } from '../community/community-policy';
+import { allowedFields } from '../../common/validation/request-fields';
 import {
   Controller,
   Get,

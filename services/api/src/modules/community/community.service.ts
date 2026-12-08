@@ -5,7 +5,8 @@ import { Injectable, NotFoundException, BadRequestException, ForbiddenException,
 import { DatabaseService } from '../../database/database.service';
 import { AuditOutboxRepository } from '../../database/repositories/audit-outbox.repository';
 import { AuthenticatedUser } from '../auth/decorators/current-user.decorator';
-import { allowedFields, branchAccess, canModerate, globalAdmin, member, textField, uuid } from './community-policy';
+import { allowedFields, textField, uuid } from '../../common/validation/request-fields';
+import { branchAccess, canModerate, globalAdmin, member } from '../auth/membership.policy';
 
 @Injectable()
 export class CommunityService {

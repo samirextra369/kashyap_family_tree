@@ -1,7 +1,7 @@
 import { BadRequestException } from '@nestjs/common';
 import { createHash } from 'crypto';
 import { GenealogyImportPayload, GenealogyImportIssue } from '@kashyap/contracts';
-import { allowedFields, uuid } from '../community/community-policy';
+import { allowedFields, uuid } from '../../common/validation/request-fields';
 import { normalizeSearchQuery } from '../genealogy/search-normalization';
 
 // Source spelling is retained. Normalization is exclusively for duplicate candidates.

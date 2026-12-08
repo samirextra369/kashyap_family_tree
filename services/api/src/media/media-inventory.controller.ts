@@ -3,7 +3,7 @@ import { OrphanCleanupService } from './orphan-cleanup.service';
 import { Controller, Get, Post, Param, Query, Body, UseGuards, Header } from '@nestjs/common';
 import { JwtAuthGuard } from '../modules/auth/guards/jwt-auth.guard';
 import { CurrentUser, AuthenticatedUser } from '../modules/auth/decorators/current-user.decorator';
-import { allowedFields } from '../modules/community/community-policy';
+import { allowedFields } from '../common/validation/request-fields';
 import { MediaInventoryService } from './media-inventory.service';
 @Controller('media-operations/inventories')
 @UseGuards(JwtAuthGuard)

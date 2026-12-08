@@ -8,7 +8,7 @@ import { canReviewEvidenceContext } from '../../media/evidence-access.policy';
 import { AuthenticatedUser } from '../auth/decorators/current-user.decorator';
 import { getJwtSecret } from '../auth/auth.constants';
 import { normalizeEmail } from '../auth/email/email-auth.service';
-import { allowedFields, textField, uuid } from '../community/community-policy';
+import { allowedFields, textField, uuid } from '../../common/validation/request-fields';
 import { readPersonalProfile } from '../profile/profile-onboarding';
 
 const activeClaims = ['PENDING_TIER1', 'PENDING_TIER2', 'CORRECTION_REQUESTED', 'RESUBMITTED', 'ESCALATED', 'DISPUTED'];

@@ -6,7 +6,7 @@ import { Controller, Get, Post, Put, Delete, Body, Param, Query, Res, UseGuards,
 import { CommunityService } from './community.service';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { CurrentUser, AuthenticatedUser } from '../auth/decorators/current-user.decorator';
-import { allowedFields } from './community-policy';
+import { allowedFields } from '../../common/validation/request-fields';
 
 @Controller('community')
 @UseGuards(JwtAuthGuard)

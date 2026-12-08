@@ -1,4 +1,4 @@
-import { allowedFields, uuid } from '../community/community-policy';
+import { allowedFields, uuid } from '../../common/validation/request-fields';
 import { MediaStorageService } from '../../media/media-storage.service';
 import { attachedEvidenceAccess, canReviewEvidenceContext } from '../../media/evidence-access.policy';
 import {

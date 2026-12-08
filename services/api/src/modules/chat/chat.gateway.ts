@@ -5,7 +5,7 @@ import { WebSocket, WebSocketServer } from 'ws';
 import { JwtStrategy } from '../auth/guards/jwt.strategy';
 import { ChatService } from './chat.service';
 import { RedisService } from '../../redis/redis.service';
-import { member } from '../community/community-policy';
+import { member } from '../auth/membership.policy';
 
 /** Authenticated WebSocket snapshots come from PostgreSQL, so separate workers
  * and reconnects observe the same durable history. Redis typing state expires. */

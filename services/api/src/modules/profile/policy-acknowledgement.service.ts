@@ -1,7 +1,7 @@
 import { Injectable, BadRequestException, ConflictException, ForbiddenException } from '@nestjs/common';
 import { DatabaseService } from '../../database/database.service';
 import { AuditOutboxRepository } from '../../database/repositories/audit-outbox.repository';
-import { allowedFields, uuid } from '../community/community-policy';
+import { allowedFields, uuid } from '../../common/validation/request-fields';
 
 const current = `d.effective_at<=now() AND (d.expires_at IS NULL OR d.expires_at>now()) AND NOT EXISTS
  (SELECT 1 FROM policy_documents newer WHERE newer.kind=d.kind AND newer.version>d.version AND newer.effective_at<=now())`;

@@ -5,7 +5,7 @@ import { createHash } from 'crypto';
 import { DatabaseService } from '../../database/database.service';
 import { GenealogyService } from '../genealogy/genealogy.service';
 import { AuthenticatedUser } from '../auth/decorators/current-user.decorator';
-import { allowedFields, textField, uuid } from '../community/community-policy';
+import { allowedFields, textField, uuid } from '../../common/validation/request-fields';
 import { ClaimsService } from './claims.service';
 import { FileClaimDisputeDto, SubmitMemberDisputeDto, MemberDisputeSummaryDto, MemberDisputePageDto, MemberDisputeResolutionDto, ClaimDisputeDetailDto, Role } from '@kashyap/contracts';
 

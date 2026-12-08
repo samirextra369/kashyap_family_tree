@@ -5,7 +5,7 @@ import { Body, Controller, Delete, Get, Header, Param, Patch, Post, Query, Res, 
 import { ChatService } from './chat.service';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { CurrentUser, AuthenticatedUser } from '../auth/decorators/current-user.decorator';
-import { allowedFields } from '../community/community-policy';
+import { allowedFields } from '../../common/validation/request-fields';
 @Controller('chat')
 @UseGuards(JwtAuthGuard)
 export class ChatController {

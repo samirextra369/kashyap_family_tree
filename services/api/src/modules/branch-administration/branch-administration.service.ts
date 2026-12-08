@@ -3,7 +3,7 @@ import { PoolClient } from 'pg';
 import { BranchAdministrationDto, BranchAdministrationHistoryDto, BranchAdministrationPageDto, BranchGenerationDto } from '@kashyap/contracts';
 import { DatabaseService } from '../../database/database.service';
 import { AuditOutboxRepository } from '../../database/repositories/audit-outbox.repository';
-import { allowedFields, textField, uuid } from '../community/community-policy';
+import { allowedFields, textField, uuid } from '../../common/validation/request-fields';
 
 const labels = ['nameNepali', 'nameEnglish', 'description'];
 const branchFields = [...labels, 'moolGhar', 'kuldevata'];

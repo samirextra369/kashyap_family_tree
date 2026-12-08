@@ -6,7 +6,7 @@ import {AuthenticatedUser} from '../auth/decorators/current-user.decorator';
 import {GenealogyService} from '../genealogy/genealogy.service';
 import {ClaimsService} from '../claims/claims.service';
 import {ChangeRequestsService} from '../change-requests/change-requests.service';
-import {uuid} from '../community/community-policy';
+import { uuid } from '../../common/validation/request-fields';
 
 @Injectable()
 export class AdminLookupService {
