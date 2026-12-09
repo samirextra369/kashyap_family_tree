@@ -1,5 +1,6 @@
 import { BrevoEmailProvider, CaptureEmailProvider } from '../src/modules/auth/email/email-provider';
 import { EmailAuthService, normalizeEmail } from '../src/modules/auth/email/email-auth.service';
+import { loadAppConfig } from '../src/platform/config/app-config';
 
 describe('Email identity and delivery boundaries', () => {
   afterEach(() => { jest.restoreAllMocks(); delete process.env.EMAIL_API_KEY; delete process.env.EMAIL_SENDER; });
@@ -26,6 +27,88 @@ describe('Email identity and delivery boundaries', () => {
       await expect(auth.verify({otpSessionId: denied.otpSessionId, code: '123456'} as any, 'test', 'test'))
         .rejects.toThrow('Invalid or expired verification code');
       expect(db.transaction).not.toHaveBeenCalled();
+    } finally {
+      process.env = env;
+    }
+  });
+
+  it('AC-IAM-09-1: writes a decoy Redis challenge without provider delivery when access invites are enforced', async () => {
+    const env = process.env;
+    process.env = { ...env, EMAIL_OTP_HASH_KEY: 'x'.repeat(32) };
+    try {
+      const redis = { isReady: () => true, eval: jest.fn().mockResolvedValue(1) };
+      const provider = { sendCode: jest.fn() };
+      const audit = { recordAuditIntent: jest.fn().mockResolvedValue({}) };
+      const invites = { destinationAllowed: jest.fn().mockResolvedValue(false) };
+      const cfg = loadAppConfig({
+        NODE_ENV: 'test',
+        AUTH_ACCESS_INVITES_ENFORCED: 'true',
+        ACCESS_INVITE_HASH_KEY: 'y'.repeat(32),
+      });
+      const auth = new EmailAuthService(
+        redis as any,
+        {} as any,
+        {} as any,
+        {} as any,
+        audit as any,
+        {} as any,
+        provider as any,
+        cfg,
+        invites as any,
+      );
+      const denied = await auth.request('uninvited@example.org', 'test');
+      expect(denied).toMatchObject({ expiresInSeconds: 300, cooldownSeconds: 60 });
+      expect(redis.eval).toHaveBeenCalledTimes(1);
+      expect(provider.sendCode).not.toHaveBeenCalled();
+      expect(audit.recordAuditIntent).toHaveBeenCalledWith(
+        expect.objectContaining({
+          action: 'ACCESS_INVITE_DENIED',
+          entityId: denied.otpSessionId,
+          newValue: { reason: 'NOT_INVITED', channel: 'email' },
+        }),
+      );
+    } finally {
+      process.env = env;
+    }
+  });
+
+  it('AC-IAM-09-1: invited and uninvited requests both return without waiting for the email provider (no timing oracle)', async () => {
+    const env = process.env;
+    process.env = { ...env, EMAIL_OTP_HASH_KEY: 'x'.repeat(32) };
+    try {
+      const redis = { isReady: () => true, eval: jest.fn().mockResolvedValue(1) };
+      // A provider that never answers: awaiting it on the invited path would hang the request.
+      const provider = { sendCode: jest.fn(() => new Promise<void>(() => undefined)) };
+      const audit = { recordAuditIntent: jest.fn().mockResolvedValue({}) };
+      const invites = { destinationAllowed: jest.fn(async (_c: string, email: string) => email === 'invited@example.org') };
+      const cfg = loadAppConfig({ NODE_ENV: 'test', AUTH_ACCESS_INVITES_ENFORCED: 'true', ACCESS_INVITE_HASH_KEY: 'y'.repeat(32) });
+      const auth = new EmailAuthService(redis as any, {} as any, {} as any, {} as any, audit as any, {} as any, provider as any, cfg, invites as any);
+      const settle = <T>(p: Promise<T>) => Promise.race([p.then(() => 'returned'), new Promise(r => setTimeout(() => r('hung'), 200))]);
+      expect(await settle(auth.request('invited@example.org', 'test'))).toBe('returned');
+      expect(await settle(auth.request('stranger@example.org', 'test'))).toBe('returned');
+      expect(provider.sendCode).toHaveBeenCalledTimes(1);
+      // Same number of Redis round trips on both paths before the response.
+      expect(redis.eval).toHaveBeenCalledTimes(2);
+    } finally {
+      process.env = env;
+    }
+  });
+
+  it('removes the challenge and records the failure when background delivery fails', async () => {
+    const env = process.env;
+    process.env = { ...env, EMAIL_OTP_HASH_KEY: 'x'.repeat(32) };
+    try {
+      const redis = { isReady: () => true, eval: jest.fn().mockResolvedValue(1) };
+      const provider = { sendCode: jest.fn().mockRejectedValue(new Error('provider down')) };
+      const audit = { recordAuditIntent: jest.fn().mockResolvedValue({}) };
+      const invites = { destinationAllowed: jest.fn().mockResolvedValue(true) };
+      const cfg = loadAppConfig({ NODE_ENV: 'test', AUTH_ACCESS_INVITES_ENFORCED: 'true', ACCESS_INVITE_HASH_KEY: 'y'.repeat(32) });
+      const auth = new EmailAuthService(redis as any, {} as any, {} as any, {} as any, audit as any, {} as any, provider as any, cfg, invites as any);
+      const res = await auth.request('invited@example.org', 'test');
+      expect(res).toMatchObject({ expiresInSeconds: 300, cooldownSeconds: 60 });
+      await new Promise(r => setImmediate(r));
+      expect(redis.eval).toHaveBeenLastCalledWith(expect.stringContaining('DEL'), 1, 'email:challenge:' + res.otpSessionId);
+      expect(audit.recordAuditIntent).toHaveBeenCalledWith(expect.objectContaining({ action: 'EMAIL_DELIVERY_FAILED' }));
     } finally {
       process.env = env;
     }

@@ -21,6 +21,7 @@ const BOOLEAN_FLAGS = [
   'COMMUNITY_REELS_ENABLED', 'CHAT_CALLS_ENABLED', 'AUTH_EMAIL_PILOT_ENABLED', 'ALLOW_SIMULATED_NOTIFICATIONS',
   'ALLOW_IN_MEMORY_AUTH_FALLBACK', 'MEDIA_S3_FORCE_PATH_STYLE', 'MEDIA_REQUIRE_BUCKET_VERSIONING',
   'SIMULATE_SCANNER_FAILURE', 'USE_SPARROW_SMS', 'MIN_AGE_ENFORCEMENT_ENABLED',
+  'AUTH_ACCESS_INVITES_ENFORCED',
 ] as const;
 
 /** Flags that must never be on in a deployed environment. */
@@ -53,6 +54,7 @@ const schema = z.object({
     'must start with postgres:// or postgresql://'),
   JWT_SECRET: z.string().optional(),
   EMAIL_OTP_HASH_KEY: z.string().optional(),
+  ACCESS_INVITE_HASH_KEY: z.string().optional(),
   MEDIA_HMAC_SECRET: z.string().optional(),
   MFA_ENCRYPTION_KEY: z.string().optional(),
 }).passthrough();
@@ -69,6 +71,8 @@ export interface AppConfig {
   throttle: { limit: number; ttlMs: number };
   /** IAM-08 / D-07 (pending sign-off): reject profile saves below the minimum age. Default off. */
   minAge: { enforcementEnabled: boolean; years: number };
+  /** IAM-09 (story E1-3): gate new sign-ups behind access_invites. Default off. */
+  auth: { accessInvites: { enforced: boolean; hashKey: string } };
   devLoginEnabled: boolean;
   devHeuristicOnlyScan: boolean;
   /** api | worker | all (default). See platform/runtime/process-role.ts. */
@@ -96,9 +100,15 @@ export function loadAppConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     if (v !== undefined && v !== '' && v !== 'true' && v !== 'false') problems.push(`${flag} must be true or false`);
   }
 
+  const accessInvitesEnforced = env.AUTH_ACCESS_INVITES_ENFORCED === 'true';
+  const accessInviteHashKey = (env.ACCESS_INVITE_HASH_KEY || '').trim();
+  if (accessInvitesEnforced && accessInviteHashKey.length < SECRET_MIN) {
+    problems.push(`ACCESS_INVITE_HASH_KEY is required when AUTH_ACCESS_INVITES_ENFORCED=true and must be at least ${SECRET_MIN} characters`);
+  }
+
   if (deployed) {
     if ((env.JWT_SECRET || '').trim().length < SECRET_MIN) problems.push(`JWT_SECRET is required in ${nodeEnv} and must be at least ${SECRET_MIN} characters`);
-    for (const key of ['EMAIL_OTP_HASH_KEY', 'MEDIA_HMAC_SECRET', 'MFA_ENCRYPTION_KEY'] as const) {
+    for (const key of ['EMAIL_OTP_HASH_KEY', 'ACCESS_INVITE_HASH_KEY', 'MEDIA_HMAC_SECRET', 'MFA_ENCRYPTION_KEY'] as const) {
       if (env[key] !== undefined && env[key]!.trim().length < SECRET_MIN) problems.push(`${key} must be at least ${SECRET_MIN} characters in ${nodeEnv}`);
     }
     for (const flag of FORBIDDEN_WHEN_DEPLOYED) if (env[flag] === 'true') problems.push(`${flag} is not allowed in ${nodeEnv}`);
@@ -131,6 +141,7 @@ export function loadAppConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
       ttlMs: data.THROTTLE_TTL_MS ?? 60_000,
     },
     minAge: { enforcementEnabled: env.MIN_AGE_ENFORCEMENT_ENABLED === 'true', years: data.MIN_AGE_YEARS ?? 16 },
+    auth: { accessInvites: { enforced: accessInvitesEnforced, hashKey: accessInviteHashKey } },
     devLoginEnabled: devLogin,
     devHeuristicOnlyScan: devScan,
     role,

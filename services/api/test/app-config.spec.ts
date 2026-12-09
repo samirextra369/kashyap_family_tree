@@ -60,4 +60,14 @@ describe('Typed app config (E0-2)', () => {
     expect(problems({ MIN_AGE_YEARS: '22' }).join()).toContain('MIN_AGE_YEARS');
     expect(problems({ MIN_AGE_ENFORCEMENT_ENABLED: 'yes' }).join()).toContain('MIN_AGE_ENFORCEMENT_ENABLED');
   });
+  it('IAM-09: access invite enforcement defaults off and requires a 32+ char ACCESS_INVITE_HASH_KEY when on', () => {
+    expect(loadAppConfig({}).auth.accessInvites).toEqual({ enforced: false, hashKey: '' });
+    expect(problems({ AUTH_ACCESS_INVITES_ENFORCED: 'true' }).join()).toContain('ACCESS_INVITE_HASH_KEY');
+    expect(problems({ AUTH_ACCESS_INVITES_ENFORCED: 'true', ACCESS_INVITE_HASH_KEY: 'short' }).join()).toContain('ACCESS_INVITE_HASH_KEY');
+    expect(problems({ AUTH_ACCESS_INVITES_ENFORCED: 'yes' }).join()).toContain('AUTH_ACCESS_INVITES_ENFORCED');
+    expect(loadAppConfig({ AUTH_ACCESS_INVITES_ENFORCED: 'true', ACCESS_INVITE_HASH_KEY: S }).auth.accessInvites).toEqual({
+      enforced: true,
+      hashKey: S,
+    });
+  });
 });
