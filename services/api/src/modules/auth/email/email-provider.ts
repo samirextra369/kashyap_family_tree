@@ -1,4 +1,14 @@
 import { Injectable, ServiceUnavailableException } from '@nestjs/common';
+import { Resend } from 'resend';
+
+const OTP_SUBJECT = 'नेपाली वंशावली — Verification code';
+const SENDER_NAME = 'Nepali Bansawali';
+const SEND_TIMEOUT_MS = 10000;
+
+function otpText(code: string): string {
+  return 'तपाईंको प्रमाणीकरण कोड / Your verification code: ' + code +
+    '\n५ मिनेटमा म्याद सकिन्छ। / Expires in five minutes. Never share this code.';
+}
 
 export abstract class EmailProvider {
   abstract sendCode(email: string, code: string, requestId: string): Promise<void>;
@@ -17,17 +27,68 @@ export class BrevoEmailProvider extends EmailProvider {
         signal: AbortSignal.timeout(10000),
         headers: { 'api-key': key, 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          sender: { name: 'Nepali Bansawali', email: sender },
+          sender: { name: SENDER_NAME, email: sender },
           to: [{ email }],
-          subject: 'नेपाली वंशावली — Verification code',
-          textContent: 'तपाईंको प्रमाणीकरण कोड / Your verification code: ' + code +
-            '\n५ मिनेटमा म्याद सकिन्छ। / Expires in five minutes. Never share this code.',
+          subject: OTP_SUBJECT,
+          textContent: otpText(code),
           headers: { 'X-Mailin-custom': 'challenge:' + requestId },
         }),
       });
       if (!response.ok) throw new Error('Email rejected');
     } catch {
       throw new ServiceUnavailableException('Email delivery is unavailable');
+    }
+  }
+}
+
+/**
+ * Resend (E5-1 staging). RESEND_API_KEY comes from the secret store only; EMAIL_SENDER must be on a
+ * domain verified in Resend (onboarding@resend.dev is for local testing only and delivers only to the
+ * Resend account owner). Neither the code, the recipient nor any provider response is logged.
+ */
+@Injectable()
+export class ResendEmailProvider extends EmailProvider {
+  private client?: Resend;
+  private clientKey?: string;
+
+  /** Overridable in tests. */
+  protected createClient(key: string): Resend {
+    return new Resend(key);
+  }
+
+  async sendCode(email: string, code: string, requestId: string): Promise<void> {
+    const key = process.env.RESEND_API_KEY;
+    const sender = process.env.EMAIL_SENDER;
+    if (!key || !sender) throw new ServiceUnavailableException('Email delivery is unavailable');
+    if (!this.client || this.clientKey !== key) {
+      this.client = this.createClient(key);
+      this.clientKey = key;
+    }
+    let timer: NodeJS.Timeout | undefined;
+    try {
+      const timeout = new Promise<never>((_, reject) => {
+        timer = setTimeout(() => reject(new Error('timeout')), SEND_TIMEOUT_MS);
+        timer.unref();
+      });
+      const { error } = await Promise.race([
+        this.client.emails.send(
+          {
+            from: `${SENDER_NAME} <${sender}>`,
+            to: [email],
+            subject: OTP_SUBJECT,
+            text: otpText(code),
+            tags: [{ name: 'category', value: 'email_otp' }],
+          },
+          // One send per OTP challenge; safe on retries. Contains no code or address.
+          { idempotencyKey: `email-otp/${requestId}` },
+        ),
+        timeout,
+      ]);
+      if (error) throw new Error('Email rejected');
+    } catch {
+      throw new ServiceUnavailableException('Email delivery is unavailable');
+    } finally {
+      if (timer) clearTimeout(timer);
     }
   }
 }
@@ -48,4 +109,11 @@ export class CaptureEmailProvider extends EmailProvider {
     this.codes.delete(email);
     return code;
   }
+}
+
+/** EMAIL_PROVIDER: 'resend' | 'brevo' (default) | 'capture' (development/test only). */
+export function selectEmailProvider(env: NodeJS.ProcessEnv = process.env): new (...args: never[]) => EmailProvider {
+  if (['development', 'test'].includes(env.NODE_ENV || '') && env.EMAIL_PROVIDER === 'capture') return CaptureEmailProvider;
+  if (env.EMAIL_PROVIDER === 'resend') return ResendEmailProvider;
+  return BrevoEmailProvider;
 }
