@@ -238,7 +238,7 @@ class _CommunityScreenState extends State<CommunityScreen> {
       builder: (_) => _ReelEditor(api: widget.apiService),
     ));
     if (_current && uploaded == true) {
-      setState(() => _notice = 'Reel sent for moderation');
+      setState(() => _notice = 'भिडियो अपलोड भयो, प्रशोधन हुँदैछ (Reel uploaded and processing)');
       await _load();
     }
   }
@@ -325,11 +325,22 @@ class _CommunityScreenState extends State<CommunityScreen> {
             if (p['escalated'] == true) const Text('Escalated: awaiting independent central review.'),
             if (p['appealReason'] != null) Text('Appeal: ${p['appealReason']}'),
             if ((_reelsEnabled || widget.reelsOnly) && p['reel'] != null)
-              OutlinedButton.icon(
-                onPressed: _busy ? null : () => _playReel(p['id'] as String),
-                icon: const Icon(Icons.play_arrow),
-                label: Text('Play reel · ${(p['reel']['durationSeconds'] as num).ceil()} s'),
-              ),
+              if (p['reel']['status'] == 'PROCESSING')
+                const Chip(
+                  avatar: Icon(Icons.hourglass_top, size: 16),
+                  label: Text('भिडियो तयार हुँदैछ (Processing)'),
+                )
+              else if (p['reel']['status'] == 'FAILED')
+                const Chip(
+                  avatar: Icon(Icons.error_outline, size: 16),
+                  label: Text('भिडियो प्रशोधन असफल भयो (Processing failed)'),
+                )
+              else
+                OutlinedButton.icon(
+                  onPressed: _busy ? null : () => _playReel(p['id'] as String),
+                  icon: const Icon(Icons.play_arrow),
+                  label: Text('Play reel · ${((p['reel']['durationSeconds'] as num?) ?? 0).ceil()} s'),
+                ),
             const Divider(),
             Wrap(spacing: 8, children: [
               if (p['canAppeal'] == true) TextButton(onPressed: _busy ? null : () => _reason(p as Map, appeal: true), child: const Text('अपिल (Appeal)')),
