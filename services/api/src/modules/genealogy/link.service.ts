@@ -23,18 +23,20 @@ import {
   LinkRequestListResponseDto,
   LinkRequestRelation,
   LinkRequestStatus,
+  LinkReviewCandidateDto,
   ParentType,
   PrivacyVisibility,
   Role,
 } from '@kashyap/contracts';
-import { scoreMatch } from '../../common/matching/name-matcher';
+import { MATCHING_THRESHOLDS, scoreMatch } from '../../common/matching/name-matcher';
 import { allowedFields, uuid } from '../../common/validation/request-fields';
 import { DatabaseService } from '../../database/database.service';
 import { AuditOutboxRepository } from '../../database/repositories/audit-outbox.repository';
 import { GenealogyLinkRepository } from '../../database/repositories/genealogy-link.repository';
+import { personNameKeyColumns } from '../../database/repositories/name-keys';
 import { UserRepository } from '../../database/repositories/user.repository';
 import { runsBackgroundJobs } from '../../platform/runtime/process-role';
-import { AnalyticsService } from '../analytics';
+import { AnalyticsService, daysSince } from '../analytics';
 import { ApplicationSettingsService } from '../application-settings';
 import { AuthenticatedUser } from '../auth';
 import { MinorPolicyService, minorNotAllowed } from '../profile';
@@ -43,6 +45,7 @@ import {
   evaluateMutualConsentInvariants,
   ExistingVerifiedParent,
   extractAccountAdDob,
+  splitFullNameParts,
 } from './link-eligibility';
 import { KinshipReadPort } from './privacy/kinship-read';
 import { PrivacyEngineService, ViewerContext } from './privacy/privacy-engine.service';
@@ -208,6 +211,7 @@ export async function insertNeutralLinkInboxItems(
 @Injectable()
 export class LinkService {
   private readonly logger = new Logger(LinkService.name);
+  private faultAfterPersonInsertForTest: ((tx: PoolClient, personId: string) => Promise<void>) | null = null;
 
   constructor(
     private readonly db: DatabaseService,
@@ -1159,18 +1163,587 @@ export class LinkService {
     return dto;
   }
 
-  // Implemented in E3-4 (next commit).
-  private async commitInTransaction(
-    _tx: PoolClient,
-    _requestId: string,
-    _acceptorId: string | null,
-    _now: Date,
-  ): Promise<{ row: LinkRequestRow; childAccountId: string }> {
-    throw new ServiceUnavailableException('LinkService.commit() is not yet enabled');
+  /** Test-only fault injection hook (AC-GEN-06-2). Strictly rejected outside NODE_ENV=test. */
+  setFaultAfterPersonInsertForTest(hook: ((tx: PoolClient, personId: string) => Promise<void>) | null): void {
+    if (process.env.NODE_ENV !== 'test') {
+      throw new Error('Fault injection hook is strictly prohibited outside NODE_ENV=test');
+    }
+    this.faultAfterPersonInsertForTest = hook;
   }
 
-  private async recordLinkCompletedAnalytics(_childAccountId: string, _now: Date): Promise<void> {
-    // Implemented in E3-4.
+  private async markNeedsReviewInTx(
+    tx: Queryable,
+    row: LinkRequestRow,
+    reason: string,
+    actorId: string | null,
+    now: Date,
+    duplicateMeta?: {
+      candidateIds: string[];
+      candidates: Array<{ personId: string; score: number; signals: Record<string, unknown> }>;
+      topScore: number;
+    },
+  ): Promise<LinkRequestRow> {
+    const updatedRes = await tx.query<LinkRequestRow>(
+      `UPDATE link_requests
+       SET status = 'needs_review',
+           review_reason = $2,
+           review_candidate_ids = COALESCE($3::uuid[], review_candidate_ids),
+           review_candidates = COALESCE($4::jsonb, review_candidates),
+           match_score = COALESCE($5::numeric, match_score),
+           updated_at = $6
+       WHERE id = $1
+       RETURNING *`,
+      [
+        row.id,
+        reason,
+        duplicateMeta ? duplicateMeta.candidateIds : null,
+        duplicateMeta ? JSON.stringify(duplicateMeta.candidates) : null,
+        duplicateMeta ? duplicateMeta.topScore : null,
+        now.toISOString(),
+      ],
+    );
+    const updated = { ...updatedRes.rows[0], linked_child_account_id: row.linked_child_account_id };
+    const outbox = await this.audit.recordAuditIntent(
+      {
+        action: 'LINK_REQUEST_NEEDS_REVIEW',
+        entityType: 'LINK_REQUEST',
+        entityId: row.id,
+        actorId,
+        oldValue: { status: row.status },
+        newValue: { status: 'needs_review', reviewReason: reason },
+      },
+      tx,
+    );
+    const { parentAccountId, childAccountId } = this.resolveParties(updated);
+    await insertNeutralLinkInboxItems(tx, outbox.id, 'LINK_REQUEST_NEEDS_REVIEW', [parentAccountId, childAccountId]);
+    return updated;
+  }
+
+  private async commitInTransaction(
+    tx: PoolClient,
+    requestId: string,
+    acceptorId: string | null,
+    now: Date,
+  ): Promise<{ row: LinkRequestRow; childAccountId: string }> {
+    // Fixed lock order (Spec §2 #4): request -> Person(s) -> account(s).
+    const row = (
+      await tx.query<LinkRequestRow>(
+        `SELECT lr.*, cp.claimed_user_id AS linked_child_account_id
+         FROM link_requests lr
+         LEFT JOIN persons cp ON cp.id = lr.child_person_id
+         WHERE lr.id = $1
+         FOR UPDATE OF lr`,
+        [requestId],
+      )
+    ).rows[0];
+
+    if (!row) {
+      throw new NotFoundException({
+        statusCode: 404,
+        code: 'LINK_REQUEST_NOT_FOUND',
+        errorCode: 'LINK_REQUEST_NOT_FOUND',
+        message: 'Link request not found',
+      });
+    }
+
+    if (row.status !== 'half_accepted' && row.status !== 'committing') {
+      throw new ConflictException({
+        statusCode: 409,
+        code: 'INVALID_LINK_REQUEST_STATE',
+        errorCode: 'INVALID_LINK_REQUEST_STATE',
+        message: `Cannot commit link request in status ${row.status}`,
+      });
+    }
+    if (!row.parent_accepted_at || !row.child_accepted_at) {
+      throw new ConflictException({
+        statusCode: 409,
+        code: 'BOTH_SIDES_MUST_ACCEPT',
+        errorCode: 'BOTH_SIDES_MUST_ACCEPT',
+        message: 'Both parties must accept before committing',
+      });
+    }
+
+    const personIdsToLock = [row.parent_person_id, ...(row.child_person_id ? [row.child_person_id] : [])].sort();
+    const lockedPersons = new Map<string, PersonRow>();
+    for (const pid of personIdsToLock) {
+      const p = await this.loadPerson(tx, pid, true);
+      if (p) lockedPersons.set(pid, p);
+    }
+
+    const parentPerson = lockedPersons.get(row.parent_person_id) ?? null;
+    const childPerson = row.child_person_id ? (lockedPersons.get(row.child_person_id) ?? null) : null;
+
+    const targetChildAccountId = row.child_account_id ?? childPerson?.claimed_user_id ?? null;
+    const childAccount = targetChildAccountId ? await this.loadAccount(tx, targetChildAccountId, true) : null;
+    const parentAccount = await this.loadAccount(tx, row.parent_account_id, false);
+    const resolvedChildAccountId = targetChildAccountId ?? '';
+
+    const failReview = async (reason: string) => ({
+      row: await this.markNeedsReviewInTx(tx, row, reason, acceptorId, now),
+      childAccountId: resolvedChildAccountId,
+    });
+
+    if (
+      !parentPerson ||
+      parentPerson.is_archived ||
+      parentPerson.living_status !== 'LIVING' ||
+      !parentPerson.is_claimed ||
+      !parentPerson.claimed_user_id ||
+      parentPerson.claimed_user_id !== row.parent_account_id ||
+      !parentAccount ||
+      !parentAccount.is_active ||
+      parentAccount.is_suspended ||
+      parentAccount.deleted_at ||
+      parentAccount.person_id !== parentPerson.id ||
+      (!parentAccount.is_phone_verified && !parentAccount.has_verified_email)
+    ) {
+      return failReview('PARENT_LINK_INVALID');
+    }
+
+    if (await this.minorPolicy.isKnownMinor(parentAccount.id, tx)) {
+      return failReview('PARENT_MINOR_NOT_ALLOWED');
+    }
+
+    const parentDob = extractAccountAdDob(parentAccount.unlinked_profile, parentPerson.birth_date_ad_text);
+    if (!parentDob) {
+      return failReview('MISSING_DAY_PRECISION_DOB');
+    }
+
+    if (
+      !childAccount ||
+      !childAccount.is_active ||
+      childAccount.is_suspended ||
+      childAccount.deleted_at ||
+      (!childAccount.is_phone_verified && !childAccount.has_verified_email)
+    ) {
+      return failReview('CHILD_INELIGIBLE');
+    }
+
+    if (await this.minorPolicy.isKnownMinor(childAccount.id, tx)) {
+      return failReview('CHILD_MINOR_NOT_ALLOWED');
+    }
+
+    if (row.child_person_id === null) {
+      if (childAccount.person_id !== null) {
+        return failReview('CHILD_ACCOUNT_ALREADY_LINKED');
+      }
+    } else {
+      if (
+        !childPerson ||
+        childPerson.is_archived ||
+        childPerson.living_status !== 'LIVING' ||
+        !childPerson.is_claimed ||
+        !childPerson.claimed_user_id ||
+        childAccount.person_id !== childPerson.id
+      ) {
+        return failReview('CHILD_PERSON_INVALID');
+      }
+      if (parentPerson.id === childPerson.id || parentAccount.id === childAccount.id) {
+        return failReview('SELF_LINK_PROHIBITED');
+      }
+      const existingEdge = await tx.query<{ id: string }>(
+        'SELECT id FROM parent_links WHERE parent_id = $1 AND child_id = $2 LIMIT 1',
+        [parentPerson.id, childPerson.id],
+      );
+      if (existingEdge.rows.length > 0) {
+        return failReview('DUPLICATE_PARENT_LINK');
+      }
+    }
+
+    const childDob = extractAccountAdDob(childAccount.unlinked_profile, childPerson?.birth_date_ad_text ?? null);
+    if (!childDob) {
+      return failReview('MISSING_DAY_PRECISION_DOB');
+    }
+
+    const mutualConsentBranches = await this.settings.mutualConsentBranches(tx);
+    const existingParents = await this.loadExistingVerifiedParents(tx, childPerson?.id ?? null);
+    const hasOpenClaimOrChange = await this.hasOpenExternalConflict(
+      tx,
+      parentPerson.id,
+      parentAccount.id,
+      childPerson?.id ?? null,
+      childAccount.id,
+    );
+    const otherOpenLink = await tx.query<{ id: string }>(
+      `SELECT id FROM link_requests
+       WHERE id <> $1
+         AND parent_person_id = $2
+         AND COALESCE(child_person_id, child_account_id) = $3
+         AND status IN ('proposed', 'half_accepted', 'committing')
+       LIMIT 1`,
+      [row.id, parentPerson.id, childPerson ? childPerson.id : childAccount.id],
+    );
+    const wouldCycle = childPerson
+      ? await this.linkRepo.checkWouldCreateCycle(parentPerson.id, childPerson.id, tx)
+      : false;
+
+    const invariantCheck = evaluateMutualConsentInvariants({
+      parentDobAd: parentDob,
+      childDobAd: childDob,
+      parentSex: parentPerson.gender,
+      parentRole: row.parent_role,
+      existingVerifiedParents: existingParents,
+      hasOpenConflict: hasOpenClaimOrChange || otherOpenLink.rows.length > 0,
+      wouldCycle,
+      parentBranchId: parentPerson.branch_id,
+      childBranchId: childPerson ? childPerson.branch_id : undefined,
+      mutualConsentBranches,
+    });
+
+    if (!invariantCheck.eligible) {
+      return failReview(invariantCheck.reason ?? 'INVARIANT_CHECK_FAILED');
+    }
+
+    // Parse newcomer profile and check for duplicate unclaimed child under this parent (02 §4.3 step 2, AC-GEN-06-3).
+    let newcomerName = 'Unknown';
+    let newcomerLang: 'ne' | 'en' = 'en';
+    if (row.child_person_id === null) {
+      let profileRaw = childAccount.unlinked_profile;
+      if (typeof profileRaw === 'string') {
+        try {
+          profileRaw = JSON.parse(profileRaw) as unknown;
+        } catch {
+          profileRaw = {};
+        }
+      }
+      const pp = (
+        profileRaw as {
+          personalProfile?: { fullName?: string; nameLanguage?: string; birthDate?: { calendar?: string; value?: string } };
+        } | null
+      )?.personalProfile;
+      if (!pp?.fullName || typeof pp.fullName !== 'string' || !pp.fullName.trim()) {
+        return failReview('CHILD_PROFILE_INCOMPLETE');
+      }
+      newcomerName = pp.fullName.trim();
+      newcomerLang = pp.nameLanguage === 'ne' ? 'ne' : 'en';
+
+      const unclaimedChildren = await tx.query<{
+        person_id: string;
+        gender: string;
+        living_status: string;
+        branch_id: string | null;
+        birth_year_bs: number | null;
+        birth_year_ad: number | null;
+        names: string[];
+      }>(
+        `SELECT p.id AS person_id,
+                p.gender,
+                p.living_status,
+                p.branch_id,
+                p.birth_year_bs,
+                EXTRACT(YEAR FROM p.birth_date_ad)::int AS birth_year_ad,
+                COALESCE(array_agg(pn.full_name) FILTER (WHERE pn.full_name IS NOT NULL), '{}') AS names
+         FROM parent_links pl
+         JOIN persons p ON p.id = pl.child_id
+         LEFT JOIN person_names pn ON pn.person_id = p.id
+         WHERE pl.parent_id = $1
+           AND pl.confidence = 'VERIFIED'
+           AND p.is_archived = FALSE
+           AND p.is_claimed = FALSE
+           AND p.claimed_user_id IS NULL
+         GROUP BY p.id`,
+        [parentPerson.id],
+      );
+
+      const childBirthYearAd = Number(childDob.slice(0, 4));
+      const matchedCandidates: Array<{ personId: string; score: number; signals: Record<string, unknown> }> = [];
+      for (const candidate of unclaimedChildren.rows) {
+        const result = scoreMatch(
+          {
+            names: [newcomerName],
+            birth: { ad: childBirthYearAd },
+            branchId: parentPerson.branch_id,
+            intent: 'self_registration',
+          },
+          {
+            personId: candidate.person_id,
+            names: candidate.names ?? [],
+            birth: { ad: candidate.birth_year_ad, bs: candidate.birth_year_bs },
+            branchId: candidate.branch_id,
+            sex: candidate.gender,
+            deceased: candidate.living_status === 'DECEASED',
+          },
+        );
+        if (!result.excluded && result.score >= MATCHING_THRESHOLDS.strongThreshold) {
+          matchedCandidates.push({
+            personId: candidate.person_id,
+            score: result.score,
+            signals: { ...result.signals },
+          });
+        }
+      }
+
+      if (matchedCandidates.length > 0) {
+        matchedCandidates.sort((a, b) => b.score - a.score || a.personId.localeCompare(b.personId));
+        const updated = await this.markNeedsReviewInTx(tx, row, 'DUPLICATE_CANDIDATE_FOUND', acceptorId, now, {
+          candidateIds: matchedCandidates.map((c) => c.personId),
+          candidates: matchedCandidates,
+          topScore: matchedCandidates[0].score,
+        });
+        return { row: updated, childAccountId: childAccount.id };
+      }
+    }
+
+    // Atomic commit inside SAVEPOINT so any insert failure (or test fault injection) leaves zero partial rows.
+    await tx.query('SAVEPOINT link_commit_work');
+    try {
+      let createdPersonId: string | null = null;
+      let createdClaimId: string | null = null;
+      let childPersonIdForEdge: string;
+
+      if (row.child_person_id === null) {
+        const generation = Math.min(100, parentPerson.generation + 1);
+        const insertedPerson = (
+          await tx.query<{ id: string }>(
+            `INSERT INTO persons (
+               branch_id, generation, gender, living_status, birth_date_ad, birth_source,
+               created_via, profile_visibility, is_minor_protected, is_claimed, claimed_user_id,
+               created_by, updated_by, version
+             ) VALUES ($1, $2, 'UNKNOWN', 'LIVING', $3::date, 'self_reported',
+                       'self_claim', 'VERIFIED_COMMUNITY', FALSE, TRUE, $4,
+                       $4, $4, 1)
+             RETURNING id`,
+            [parentPerson.branch_id, generation, childDob, childAccount.id],
+          )
+        ).rows[0];
+        createdPersonId = insertedPerson.id;
+        childPersonIdForEdge = createdPersonId;
+
+        const parts = splitFullNameParts(newcomerName);
+        const keys = personNameKeyColumns(parts.fullName);
+        await tx.query(
+          `INSERT INTO person_names (
+             person_id, language, first_name, middle_name, last_name, full_name,
+             is_primary, name_key, phonetic_key, name_key_version, source
+           ) VALUES ($1, $2, $3, $4, $5, $6, TRUE, $7, $8, $9, 'self_reported')`,
+          [
+            createdPersonId,
+            newcomerLang,
+            parts.firstName,
+            parts.middleName,
+            parts.lastName,
+            parts.fullName,
+            keys.nameKey,
+            keys.phoneticKey,
+            keys.version,
+          ],
+        );
+
+        if (process.env.NODE_ENV === 'test' && this.faultAfterPersonInsertForTest) {
+          await this.faultAfterPersonInsertForTest(tx, createdPersonId);
+        }
+
+        const insertedClaim = (
+          await tx.query<{ id: string }>(
+            `INSERT INTO profile_claims (
+               target_person_id, claimant_user_id, status, via,
+               relationship_description, statement_of_truth, reviewed_at
+             ) VALUES ($1, $2, 'APPROVED', 'mutual_consent', 'Mutual-consent parent-child link', TRUE, $3)
+             RETURNING id`,
+            [createdPersonId, childAccount.id, now.toISOString()],
+          )
+        ).rows[0];
+        createdClaimId = insertedClaim.id;
+
+        await tx.query('UPDATE user_accounts SET person_id = $1, updated_at = $2 WHERE id = $3', [
+          createdPersonId,
+          now.toISOString(),
+          childAccount.id,
+        ]);
+
+        await this.users.assignRole(
+          childAccount.id,
+          Role.VERIFIED_MEMBER,
+          parentPerson.branch_id,
+          parentAccount.id,
+          tx,
+        );
+      } else {
+        childPersonIdForEdge = row.child_person_id;
+      }
+
+      await this.linkRepo.acquireGraphMutationLock(tx);
+
+      const insertedEdge = (
+        await tx.query<{ id: string }>(
+          `INSERT INTO parent_links (
+             parent_id, child_id, parent_type, confidence, trust, source_request_id, created_by
+           ) VALUES ($1, $2, $3, 'VERIFIED', 'mutual_consent', $4, $5)
+           RETURNING id`,
+          [parentPerson.id, childPersonIdForEdge, row.parent_role, row.id, acceptorId ?? childAccount.id],
+        )
+      ).rows[0];
+
+      await tx.query(
+        'UPDATE graph_state SET graph_version = graph_version + 1, updated_at = clock_timestamp() WHERE id = TRUE',
+      );
+
+      const committedRes = await tx.query<LinkRequestRow>(
+        `UPDATE link_requests
+         SET status = 'committed',
+             created_person_id = $2,
+             committed_edge_id = $3,
+             updated_at = $4
+         WHERE id = $1
+         RETURNING *`,
+        [row.id, createdPersonId, insertedEdge.id, now.toISOString()],
+      );
+      const committedRow = { ...committedRes.rows[0], linked_child_account_id: childAccount.id };
+
+      const sampleRow = (
+        await tx.query<{ id: string }>(
+          `INSERT INTO link_samples (
+             link_request_id, branch_id, sample_rate, sample_reason, status, review_deadline_at
+           ) VALUES ($1, $2, 1.0000, 'pilot_100_percent', 'pending', $3::timestamptz + INTERVAL '7 days')
+           RETURNING id`,
+          [row.id, parentPerson.branch_id, now.toISOString()],
+        )
+      ).rows[0];
+
+      const outbox = await this.audit.recordAuditIntent(
+        {
+          action: 'LINK_REQUEST_COMMITTED',
+          entityType: 'LINK_REQUEST',
+          entityId: row.id,
+          actorId: acceptorId,
+          oldValue: { status: row.status },
+          newValue: {
+            status: 'committed',
+            path: row.child_person_id === null ? 'newcomer' : 'linked_pair',
+            parentPersonId: parentPerson.id,
+            childPersonId: childPersonIdForEdge,
+            ...(createdPersonId ? { createdPersonId, createdVia: 'self_claim' } : {}),
+            ...(createdClaimId ? { claimId: createdClaimId, via: 'mutual_consent' } : {}),
+            edgeId: insertedEdge.id,
+            sampleId: sampleRow.id,
+            parentType: row.parent_role,
+            trust: 'mutual_consent',
+          },
+        },
+        tx,
+      );
+
+      await insertNeutralLinkInboxItems(tx, outbox.id, 'LINK_REQUEST_COMMITTED', [parentAccount.id, childAccount.id]);
+      await tx.query('RELEASE SAVEPOINT link_commit_work');
+      return { row: committedRow, childAccountId: childAccount.id };
+    } catch {
+      await tx.query('ROLLBACK TO SAVEPOINT link_commit_work');
+      await tx.query('RELEASE SAVEPOINT link_commit_work');
+      return failReview('COMMIT_TRANSACTION_FAILED');
+    }
+  }
+
+  private async recordLinkCompletedAnalytics(childAccountId: string, now: Date): Promise<void> {
+    if (!this.analytics) return;
+    try {
+      const [profileAuditRes, accountRes] = await Promise.all([
+        this.db.query<{ created_at: Date }>(
+          `SELECT created_at
+           FROM audit_outbox
+           WHERE entity_type = 'USER_ACCOUNT'
+             AND entity_id = $1::text
+             AND action = 'PERSONAL_PROFILE_COMPLETED'
+           ORDER BY created_at ASC
+           LIMIT 1`,
+          [childAccountId],
+        ),
+        this.db.query<{ min_age_attested_at: Date | null; created_at: Date | null }>(
+          `SELECT min_age_attested_at, created_at
+           FROM user_accounts
+           WHERE id = $1::uuid`,
+          [childAccountId],
+        ),
+      ]);
+      const anchor =
+        profileAuditRes.rows[0]?.created_at ??
+        accountRes.rows[0]?.min_age_attested_at ??
+        accountRes.rows[0]?.created_at ??
+        now;
+      this.analytics.record(AnalyticsEventName.LINK_COMPLETED, childAccountId, {
+        path: 'find_my_family',
+        days_since_profile: daysSince(anchor, now),
+      });
+    } catch {
+      // Analytics is best-effort post-commit and never fails the linking response.
+    }
+  }
+
+  /** Verifier-only candidate read (AC-GEN-06-3): proposer never sees candidate details or scores. */
+  async getReviewCandidates(
+    actor: AuthenticatedUser,
+    requestIdRaw: string,
+  ): Promise<{ requestId: string; status: LinkRequestStatus; reviewReason: string | null; candidates: LinkReviewCandidateDto[] }> {
+    const requestId = uuid(requestIdRaw, 'Link request');
+    const row = (
+      await this.db.query<LinkRequestRow & { parent_branch_id: string | null }>(
+        `SELECT lr.*, p.branch_id AS parent_branch_id
+         FROM link_requests lr
+         JOIN persons p ON p.id = lr.parent_person_id
+         WHERE lr.id = $1`,
+        [requestId],
+      )
+    ).rows[0];
+
+    if (!row) {
+      throw new NotFoundException({
+        statusCode: 404,
+        code: 'LINK_REQUEST_NOT_FOUND',
+        errorCode: 'LINK_REQUEST_NOT_FOUND',
+        message: 'Link request not found',
+      });
+    }
+
+    if (!this.privacyEngine.isAuthorizedAdmin({ userId: actor.id, roles: actor.roles as Role[], roleAssignments: actor.roleAssignments, branchIds: actor.branchIds }, row.parent_branch_id ?? undefined)) {
+      throw new ForbiddenException('Branch verifier or admin authority required for this branch');
+    }
+
+    const stored = Array.isArray(row.review_candidates)
+      ? (row.review_candidates as Array<{ personId: string; score: number; signals?: Record<string, unknown> }>)
+      : [];
+    const candidateIds = stored.map((c) => c.personId).filter(Boolean);
+    if (candidateIds.length === 0) {
+      return {
+        requestId: row.id,
+        status: row.status,
+        reviewReason: row.review_reason,
+        candidates: [],
+      };
+    }
+
+    const personRows = (
+      await this.db.query<{
+        id: string;
+        birth_year_bs: number | null;
+        birth_year_ad: number | null;
+        display_name: string | null;
+      }>(
+        `SELECT p.id, p.birth_year_bs, EXTRACT(YEAR FROM p.birth_date_ad)::int AS birth_year_ad,
+                (SELECT full_name FROM person_names pn WHERE pn.person_id = p.id ORDER BY pn.is_primary DESC, pn.created_at ASC LIMIT 1) AS display_name
+         FROM persons p
+         WHERE p.id = ANY($1::uuid[])`,
+        [candidateIds],
+      )
+    ).rows;
+    const byId = new Map(personRows.map((p) => [p.id, p]));
+
+    const candidates: LinkReviewCandidateDto[] = stored.map((entry) => {
+      const p = byId.get(entry.personId);
+      return {
+        personId: entry.personId,
+        displayName: p?.display_name ?? 'Unknown',
+        ...(p?.birth_year_bs !== null && p?.birth_year_bs !== undefined ? { birthYearBs: p.birth_year_bs } : {}),
+        ...(p?.birth_year_ad !== null && p?.birth_year_ad !== undefined ? { birthYearAd: p.birth_year_ad } : {}),
+        score: entry.score,
+        signals: entry.signals ?? {},
+      };
+    });
+
+    return {
+      requestId: row.id,
+      status: row.status,
+      reviewReason: row.review_reason,
+      candidates,
+    };
   }
 
   async decline(

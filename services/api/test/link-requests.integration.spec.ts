@@ -35,7 +35,6 @@ describe('E3-3 Mutual-consent link requests (hosted integration)', () => {
 
   let hariAccountId: string;
   let hariPersonId: string;
-  let hariToken: string;
 
   let anilAccountId: string;
   let anilPersonId: string;
@@ -188,7 +187,6 @@ describe('E3-3 Mutual-consent link requests (hosted integration)', () => {
       birthYearBs: 2006,
       claimedUserId: hariAccountId,
     });
-    hariToken = await tokenFor(hariAccountId);
 
     const ramAccountId = await mkAccount('+9779843000002', { role: Role.VERIFIED_MEMBER });
     const ramPersonId = await mkPerson('Ram Adhikari', {

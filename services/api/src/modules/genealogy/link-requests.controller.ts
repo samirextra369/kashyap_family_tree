@@ -2,8 +2,8 @@ import { Body, Controller, Get, Header, HttpCode, Param, Post, Req, Res, UseGuar
 import { ApiBearerAuth, ApiOperation, ApiResponse, ApiTags } from '@nestjs/swagger';
 import { IsIn, IsOptional, IsString } from 'class-validator';
 import type { Request, Response } from 'express';
-import { LinkRequestDto, LinkRequestListResponseDto, ParentType } from '@kashyap/contracts';
-import { AuthenticatedUser, CurrentUser, JwtAuthGuard } from '../auth';
+import { LinkRequestDto, LinkRequestListResponseDto, ParentType, Role } from '@kashyap/contracts';
+import { AuthenticatedUser, CurrentUser, JwtAuthGuard, Roles, RolesGuard } from '../auth';
 import { LinkRequestRateLimitException, LinkService } from './link.service';
 
 class CreateLinkRequestBodyDto {
@@ -65,6 +65,15 @@ export class LinkRequestsController {
   @ApiOperation({ summary: 'Alias for GET /genealogy/link-requests' })
   async listMineAlias(@CurrentUser() user: AuthenticatedUser): Promise<LinkRequestListResponseDto> {
     return this.linkService.listMine(user);
+  }
+
+  @Get(':id/review-candidates')
+  @UseGuards(RolesGuard)
+  @Roles(Role.SUPER_ADMIN, Role.CENTRAL_ADMIN, Role.BRANCH_ADMIN, Role.BRANCH_VERIFIER)
+  @Header('Cache-Control', 'private, no-store')
+  @ApiOperation({ summary: 'Verifier-only duplicate candidates for a link request in needs_review (AC-GEN-06-3)' })
+  async reviewCandidates(@CurrentUser() user: AuthenticatedUser, @Param('id') id: string) {
+    return this.linkService.getReviewCandidates(user, id);
   }
 
   @Post(':id/accept')
