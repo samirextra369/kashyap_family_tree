@@ -56,7 +56,7 @@ export async function createDisposableDatabase(
   await adminClient.end();
 
   // Synchronize DB_HOST, DB_NAME, and DATABASE_URL environment variables
-  const isoDatabaseUrl = `postgresql://${user}:${password}@${host}:${port}/${isoDbName}`;
+  const isoDatabaseUrl = `postgresql://${encodeURIComponent(user)}:${encodeURIComponent(password)}@${host}:${port}/${isoDbName}`;
   process.env.DB_HOST = host;
   process.env.DB_NAME = isoDbName;
   process.env.DATABASE_URL = isoDatabaseUrl;

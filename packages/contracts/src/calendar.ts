@@ -67,11 +67,23 @@ export interface CalendarEventDetailDto {
   endTime?: string | null;
   rsvpCounts?: { going: number; maybe: number; declined: number; awaiting?: number };
   myRsvp?: string;
+  rsvpProxies?: CalendarRsvpProxyDto[];
   createdAt: string;
   updatedAt: string;
+}
+
+/** EVT-12: an answer recorded for an invited Person by someone else. */
+export interface CalendarRsvpProxyDto {
+  personId: string | null;
+  userId?: string | null;
+  response: string;
+  proxyBy: string;
+  proxyByName?: string | null;
 }
 
 export interface CalendarEventRsvpDto {
   response: 'GOING' | 'MAYBE' | 'DECLINED';
   note?: string;
+  /** EVT-12: answer for this invited Person instead of the caller. */
+  onBehalfOfPersonId?: string;
 }

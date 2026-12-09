@@ -357,39 +357,108 @@ export class CalendarService {
     return !!(await this.db.query(`SELECT 1 FROM calendar_events e JOIN user_accounts u ON u.id=$2 WHERE e.id=$1 AND ${eventVisibility()}`,[e.id,actor.id],client)).rows.length;
   }
   async rsvpEvent(id:string,userId:string,dto:CalendarEventRsvpDto):Promise<{success:boolean;myRsvp:string}>{
-    allowedFields(dto,['response','note']);if(!['GOING','MAYBE','DECLINED'].includes(dto.response))throw new BadRequestException('Invalid RSVP');
+    allowedFields(dto,['response','note','onBehalfOfPersonId']);
+    if(!['GOING','MAYBE','DECLINED'].includes(dto.response))throw new BadRequestException('Invalid RSVP');
     if(dto.note!==undefined)textField(dto.note,'RSVP note',1000);
+    const onBehalf=dto.onBehalfOfPersonId===undefined?null:uuid(dto.onBehalfOfPersonId,'person').toLowerCase();
     return this.db.transaction(async client=>{
       const e=(await client.query('SELECT * FROM calendar_events WHERE id=$1 FOR UPDATE',[uuid(id)])).rows[0];
       if(!e)throw new NotFoundException('Event not found');
       if(!await this.canViewEvent(e,{id:userId,roles:[]} as any,client))throw new ForbiddenException({errorCode:ErrorCode.FORBIDDEN,message:'Cannot RSVP to an event you cannot view'});
       if(e.lifecycle_state==='CANCELLED')throw new ConflictException('Event is cancelled');
       // The event lock serializes responses, audience revocation and host changes.
-      // Preserve the previous status so retries do not notify the organizer twice.
-      const previous=(await client.query('SELECT rsvp_status FROM event_invitations WHERE event_id=$1 AND invited_user_id=$2 AND revoked_at IS NULL',[id,userId])).rows[0];
-      await client.query(`INSERT INTO event_invitations(event_id,invited_user_id,rsvp_status,notes) VALUES($1,$2,$3,$4)
-        ON CONFLICT(event_id,invited_user_id) DO UPDATE SET rsvp_status=$3,notes=$4,revoked_at=NULL,updated_at=NOW()`,[id,userId,dto.response,dto.note??null]);
-      if(dto.response==='DECLINED'){
-        await client.query("UPDATE calendar_event_reminders SET status='CANCELLED' WHERE event_id=$1 AND recipient_user_id=$2 AND status='PENDING'",[id,userId]);
-        await client.query("UPDATE calendar_event_day_reminders SET status='CANCELLED' WHERE event_id=$1 AND recipient_user_id=$2 AND status='PENDING'",[id,userId]);
+      const actor=(await client.query('SELECT id,person_id FROM user_accounts WHERE id=$1 AND is_active=TRUE AND is_suspended=FALSE AND deleted_at IS NULL',[userId])).rows[0];
+      if(!actor)throw new ForbiddenException('Active account required');
+      if(onBehalf){
+        await this.assertProxyAllowed(e,actor,onBehalf,client);
+        const target=(await client.query(
+          `SELECT i.id,i.rsvp_status,i.notes,i.proxy_by FROM event_invitations i
+           LEFT JOIN user_accounts iu ON iu.id=i.invited_user_id
+           WHERE i.event_id=$1 AND i.revoked_at IS NULL AND (i.invited_person_id=$2 OR iu.person_id=$2)
+           ORDER BY (i.invited_person_id=$2) DESC,i.updated_at DESC LIMIT 1`,[e.id,onBehalf])).rows[0];
+        if(!target)throw new ForbiddenException({errorCode:ErrorCode.FORBIDDEN,message:'Person is not invited to this event'});
+        // EVT-12 covers invitees without the app. Someone with an active account answers for themselves;
+        // a proxy answer would otherwise change their reminders without telling them.
+        const claimed=(await client.query('SELECT id FROM user_accounts WHERE person_id=$1 AND is_active=TRUE AND is_suspended=FALSE AND deleted_at IS NULL LIMIT 1',[onBehalf])).rows[0];
+        if(claimed)throw new ConflictException('This person uses the app and answers for themselves');
+        await client.query(`UPDATE event_invitations SET rsvp_status=$2,notes=$3,proxy_by=$4,
+          invited_person_id=COALESCE(invited_person_id,$5),
+          responded_at=NOW(),updated_at=NOW() WHERE id=$1`,[target.id,dto.response,dto.note??null,userId,onBehalf]);
+        await this.recordRsvpHistory(e.id,client,onBehalf,null,dto.response,dto.note??null,userId);
+        if(target.rsvp_status!==dto.response){
+          await this.delivery.recordRsvpChange(e,userId,target.rsvp_status??null,dto.response,client);
+        }
+        if(target.rsvp_status!==dto.response||target.proxy_by!==userId||(target.notes??null)!==(dto.note??null)){
+          await this.delivery.recordProxyRsvp(e,userId,onBehalf,target.rsvp_status??null,dto.response,client);
+        }
+        return {success:true,myRsvp:dto.response};
       }
-      // Re-enabled attendance must not replay reminders already emitted.
-      else{
-        await this.delivery.scheduleEventDay(e,client,userId);
-        await client.query(`UPDATE calendar_event_reminders SET status='PENDING' WHERE event_id=$1 AND recipient_user_id=$2 AND event_version=$3
-          AND status='CANCELLED' AND due_at>NOW()`,[id,userId,e.version]);
-        await client.query(`INSERT INTO calendar_event_reminders(event_id,event_version,recipient_user_id,offset_minutes,due_at)
-          SELECT e.id,e.version,$2,minutes,e.starts_at-(minutes*INTERVAL '1 minute') FROM calendar_events e CROSS JOIN UNNEST(e.reminder_offsets) minutes
-          WHERE e.id=$1 AND e.starts_at-(minutes*INTERVAL '1 minute')>NOW() ON CONFLICT DO NOTHING`,[id,userId]);
+      let previous:any;
+      if(actor.person_id){
+        const target=(await client.query(
+          `SELECT id,rsvp_status,notes,proxy_by FROM event_invitations
+           WHERE event_id=$1 AND revoked_at IS NULL AND (invited_person_id=$2 OR invited_user_id=$3)
+           ORDER BY (invited_person_id=$2) DESC,updated_at DESC LIMIT 1`,[e.id,actor.person_id,userId])).rows[0];
+        previous=target;
+        if(target){
+          await client.query(`UPDATE event_invitations SET rsvp_status=$2,notes=$3,proxy_by=NULL,responded_at=NOW(),
+            invited_person_id=COALESCE(invited_person_id,$4),invited_user_id=COALESCE(invited_user_id,$5),
+            revoked_at=NULL,updated_at=NOW() WHERE id=$1`,[target.id,dto.response,dto.note??null,actor.person_id,userId]);
+        }else{
+          await client.query(`INSERT INTO event_invitations(event_id,invited_person_id,invited_user_id,rsvp_status,notes,proxy_by,responded_at)
+            VALUES($1,$2,$3,$4,$5,NULL,NOW())
+            ON CONFLICT(event_id,invited_user_id) DO UPDATE SET rsvp_status=$4,notes=$5,proxy_by=NULL,
+              invited_person_id=COALESCE(event_invitations.invited_person_id,$2),responded_at=NOW(),revoked_at=NULL,updated_at=NOW()`,
+            [e.id,actor.person_id,userId,dto.response,dto.note??null]);
+        }
+        await this.recordRsvpHistory(e.id,client,actor.person_id,userId,dto.response,dto.note??null,null);
+      }else{
+        previous=(await client.query('SELECT rsvp_status FROM event_invitations WHERE event_id=$1 AND invited_user_id=$2 AND revoked_at IS NULL',[e.id,userId])).rows[0];
+        await client.query(`INSERT INTO event_invitations(event_id,invited_user_id,rsvp_status,notes,responded_at) VALUES($1,$2,$3,$4,NOW())
+          ON CONFLICT(event_id,invited_user_id) DO UPDATE SET rsvp_status=$3,notes=$4,revoked_at=NULL,responded_at=NOW(),updated_at=NOW()`,[e.id,userId,dto.response,dto.note??null]);
       }
+      await this.applyRsvpReminders(e,client,userId,dto.response);
       if(previous?.rsvp_status!==dto.response){
         await this.delivery.recordRsvpChange(e,userId,previous?.rsvp_status??null,dto.response,client);
       }
       return {success:true,myRsvp:dto.response};
     });
   }
+  private async assertProxyAllowed(e:any,actor:any,inviteePersonId:string,client:any){
+    if(e.host_user_id===actor.id)return;
+    if(!actor.person_id)throw new ForbiddenException({errorCode:ErrorCode.FORBIDDEN,message:'Only the organizer or a verified-linked relative can answer for another invitee'});
+    if(actor.person_id===inviteePersonId)throw new BadRequestException('Answer for yourself without onBehalfOfPersonId');
+    const linked=(await client.query(`SELECT 1 FROM parent_links WHERE confidence='VERIFIED'
+        AND ((parent_id=$1 AND child_id=$2) OR (parent_id=$2 AND child_id=$1))
+      UNION ALL
+      SELECT 1 FROM spouse_links WHERE confidence='VERIFIED' AND status='CURRENT'
+        AND ((person_id=$1 AND spouse_id=$2) OR (person_id=$2 AND spouse_id=$1))
+      LIMIT 1`,[actor.person_id,inviteePersonId])).rows.length>0;
+    if(!linked)throw new ForbiddenException({errorCode:ErrorCode.FORBIDDEN,message:'Only the organizer or a verified-linked relative within one step can answer for this invitee'});
+  }
+  private async recordRsvpHistory(eventId:string,client:any,personId:string|null,accountId:string|null,response:string,note:string|null,proxyBy:string|null){
+    await client.query('INSERT INTO event_rsvp_history(event_id,invited_person_id,invited_user_id,rsvp_status,notes,proxy_by) VALUES($1,$2,$3,$4,$5,$6)',[eventId,personId,accountId,response,note,proxyBy]);
+  }
+  private async applyRsvpReminders(e:any,client:any,recipientUserId:string,response:string){
+    if(response==='DECLINED'){
+      await client.query("UPDATE calendar_event_reminders SET status='CANCELLED' WHERE event_id=$1 AND recipient_user_id=$2 AND status='PENDING'",[e.id,recipientUserId]);
+      await client.query("UPDATE calendar_event_day_reminders SET status='CANCELLED' WHERE event_id=$1 AND recipient_user_id=$2 AND status='PENDING'",[e.id,recipientUserId]);
+      return;
+    }
+    // Re-enabled attendance must not replay reminders already emitted.
+    await this.delivery.scheduleEventDay(e,client,recipientUserId);
+    await client.query(`UPDATE calendar_event_reminders SET status='PENDING' WHERE event_id=$1 AND recipient_user_id=$2 AND event_version=$3
+      AND status='CANCELLED' AND due_at>NOW()`,[e.id,recipientUserId,e.version]);
+    await client.query(`INSERT INTO calendar_event_reminders(event_id,event_version,recipient_user_id,offset_minutes,due_at)
+      SELECT e.id,e.version,$2,minutes,e.starts_at-(minutes*INTERVAL '1 minute') FROM calendar_events e CROSS JOIN UNNEST(e.reminder_offsets) minutes
+      WHERE e.id=$1 AND e.starts_at-(minutes*INTERVAL '1 minute')>NOW() ON CONFLICT DO NOTHING`,[e.id,recipientUserId]);
+  }
+
   private async detail(e:any,userId:string,client?:any):Promise<CalendarEventDetailDto>{
-    const invitation=(await this.db.query('SELECT rsvp_status FROM event_invitations WHERE event_id=$1 AND invited_user_id=$2 AND revoked_at IS NULL',[e.id,userId],client)).rows[0];
+    const invitation=(await this.db.query(
+      `SELECT rsvp_status FROM event_invitations WHERE event_id=$1 AND revoked_at IS NULL
+       AND (invited_user_id=$2 OR invited_person_id=(SELECT person_id FROM user_accounts WHERE id=$2))
+       ORDER BY (invited_user_id=$2) DESC,updated_at DESC LIMIT 1`,[e.id,userId],client)).rows[0];
     const canManage=!e.recurrence_rule_id&&await this.manageable(e,userId,client);
     let counts:any;
     const selection=canManage&&e.audience_preview_id?(await this.db.query('SELECT selection FROM calendar_audience_previews WHERE id=$1',[e.audience_preview_id],client)).rows[0]?.selection:undefined;
@@ -397,11 +466,18 @@ export class CalendarService {
       count(*) FILTER(WHERE rsvp_status='MAYBE')::int AS maybe,count(*) FILTER(WHERE rsvp_status='DECLINED')::int AS declined,
       count(*) FILTER(WHERE rsvp_status='INVITED')::int AS awaiting
       FROM event_invitations WHERE event_id=$1 AND revoked_at IS NULL`,[e.id],client)).rows[0];
+    const rsvpProxies=canManage?(await this.db.query(
+      `SELECT i.invited_person_id AS "personId",i.invited_user_id AS "userId",i.rsvp_status AS "response",i.proxy_by AS "proxyBy",
+        COALESCE(pn.full_name,'Member') AS "proxyByName"
+       FROM event_invitations i JOIN user_accounts pu ON pu.id=i.proxy_by
+       LEFT JOIN LATERAL(SELECT full_name FROM person_names WHERE person_id=pu.person_id ORDER BY is_primary DESC,id LIMIT 1)pn ON TRUE
+       WHERE i.event_id=$1 AND i.revoked_at IS NULL AND i.proxy_by IS NOT NULL ORDER BY i.updated_at,i.id`,[e.id],client)).rows:undefined;
     return {recurrenceRuleId:e.recurrence_rule_id??null,recurrenceYear:e.recurrence_year??null,audienceSelection:selection,id:e.id,createdByUserId:e.host_user_id,title:e.title,description:e.description??undefined,eventType:e.event_type,
       audienceScope:e.audience_scope,branchId:e.branch_id,location:e.location,isAllDay:!e.starts_at,solarDate:e.date_bs,
       tithiYearBs:e.tithi_year_bs,tithiMonthBs:e.tithi_month_bs,tithiPaksha:e.tithi_paksha,tithiNumber:e.tithi_number,
       startsAt:e.starts_at?new Date(e.starts_at).toISOString():null,reminderOffsets:e.reminder_offsets,version:e.version,lifecycleState:e.lifecycle_state,
-      invitedUserIds:canManage?(await this.db.query('SELECT invited_user_id FROM event_invitations WHERE event_id=$1 AND revoked_at IS NULL ORDER BY invited_user_id',[e.id],client)).rows.map(r=>r.invited_user_id):undefined,
+      invitedUserIds:canManage?(await this.db.query('SELECT invited_user_id FROM event_invitations WHERE event_id=$1 AND revoked_at IS NULL ORDER BY invited_user_id',[e.id],client)).rows.map(r=>r.invited_user_id).filter((v:any)=>v):undefined,
+      rsvpProxies,
       canManage,canMessageOrganizer:e.lifecycle_state==='ACTIVE'&&e.host_user_id!==userId&&!!invitation&&invitation.rsvp_status!=='DECLINED',
       rsvpCounts:counts,myRsvp:invitation?.rsvp_status,createdAt:e.created_at,updatedAt:e.updated_at};
   }
