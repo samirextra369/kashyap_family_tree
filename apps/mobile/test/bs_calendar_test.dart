@@ -1,5 +1,8 @@
+import 'dart:io';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kashyap_mobile/services/bs_calendar.dart';
+import 'package:kashyap_mobile/services/bs_calendar_data.dart';
 
 void main() {
   test('Bhadra 2083 starts on the reference Monday', () {
@@ -36,4 +39,75 @@ void main() {
     expect(BsDay.parse('2058-11-32'), isNull);
     expect(BsDay.parse('2091-01-01'), isNull);
   });
+
+  group('generated Dart table agrees with the TypeScript source', () {
+    final tsYears = _parseTsYears(_readCalendarTs());
+
+    test('covers exactly the same years as calendar.ts', () {
+      expect(tsYears.keys.toSet(), bsMonths.keys.toSet());
+      expect(tsYears.keys.toSet(), bsYearConfidence.keys.toSet());
+      expect(tsYears.keys.toSet(), bsYearSource.keys.toSet());
+    });
+
+    test('month lengths agree for every year', () {
+      for (final entry in tsYears.entries) {
+        expect(bsMonths[entry.key], entry.value.months,
+            reason: 'BS ${entry.key} month lengths');
+      }
+    });
+
+    test('confidence and source agree for every year', () {
+      for (final entry in tsYears.entries) {
+        expect(bsYearConfidence[entry.key], entry.value.confidence,
+            reason: 'BS ${entry.key} confidence');
+        expect(bsYearSource[entry.key], entry.value.source,
+            reason: 'BS ${entry.key} source');
+      }
+    });
+
+    test('current dataset is unverified with an unknown source (CAL-02)', () {
+      for (final year in bsMonths.keys) {
+        expect(bsYearConfidence[year], 'unverified',
+            reason: 'BS $year confidence');
+        expect(bsYearSource[year], 'unknown', reason: 'BS $year source');
+      }
+    });
+  });
+}
+
+String _readCalendarTs() {
+  var dir = Directory.current;
+  for (var i = 0; i < 6; i++) {
+    final candidate = File('${dir.path}/packages/localization/src/calendar.ts');
+    if (candidate.existsSync()) return candidate.readAsStringSync();
+    dir = dir.parent;
+  }
+  throw StateError(
+    'packages/localization/src/calendar.ts not found from ${Directory.current.path}',
+  );
+}
+
+final _tsYearRow = RegExp(
+  r"^\s*(\d{4}): \{ months: \[([\d, ]+)\], confidence: '([a-z]+)', source: '([a-z]+)' \},?$",
+  multiLine: true,
+);
+
+class _TsYear {
+  _TsYear(this.months, this.confidence, this.source);
+
+  final List<int> months;
+  final String confidence;
+  final String source;
+}
+
+Map<int, _TsYear> _parseTsYears(String source) {
+  final years = <int, _TsYear>{};
+  for (final match in _tsYearRow.allMatches(source)) {
+    years[int.parse(match.group(1)!)] = _TsYear(
+      match.group(2)!.split(',').map((days) => int.parse(days.trim())).toList(),
+      match.group(3)!,
+      match.group(4)!,
+    );
+  }
+  return years;
 }
