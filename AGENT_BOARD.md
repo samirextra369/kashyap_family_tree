@@ -1,6 +1,6 @@
 # Agent board
 
-Supervisor: **Claude Code (Opus)**. It assigns stories, reviews every branch, runs the real tests, and merges into `feat/application-completion`. Builders: **agy**, **opencode**, **Claude Sonnet** (spawned by the supervisor).
+Supervisor: **Claude Code (Opus)**. It assigns stories, reviews every branch, runs the real tests, and merges into `feat/application-completion`. Builders: **agy** and **Claude Sonnet** (spawned by the supervisor). **opencode is paused** (free models only, usage-capped).
 Rules for everyone: `AGENTS.md`. Story specs: `docs/redesign/16-R0-Backlog.md`. Acceptance criteria: `docs/redesign/14-Acceptance-Criteria.md`.
 
 ## Lanes (one agent per module area at a time, so branches never conflict)
@@ -9,7 +9,7 @@ Rules for everyone: `AGENTS.md`. Story specs: `docs/redesign/16-R0-Backlog.md`. 
 |---|---|---|
 | Platform, chat, notifications, genealogy core | Supervisor | `platform/`, `common/`, `chat/`, `notifications/`, `genealogy/`, `claims/`, CI, lint and TypeScript config |
 | Calendar and events | **agy** | `modules/calendar/`, `packages/localization` (dates), calendar migrations |
-| Identity and community | **opencode** | `modules/auth/` (except `membership.policy.ts`), `modules/community/`, `media/` for Reels |
+| Identity and community | **agy** (was opencode) | `modules/auth/` (except `index.ts` and `membership.policy.ts`), `modules/community/`, `media/` for Reels |
 | Profile and onboarding | **Claude Sonnet** | `modules/profile/`, onboarding, `packages/contracts` profile DTOs |
 
 Anything outside your lane (`app.module.ts`, `package.json`, `pnpm-lock.yaml`, another lane's module, shared contracts) must be called out in the hand-off.
@@ -27,15 +27,15 @@ Anything outside your lane (`app.module.ts`, `package.json`, `pnpm-lock.yaml`, a
 | E4-6 unlinked organizer, late claimers | agy | After E4-1 | |
 | E2-6 device-local start time | agy | After E4-6 | |
 | E2-5 BS-only dates before 2000 | agy | After E2-6 | Never invent an AD date |
-| E1-3 access invites | Sonnet (reassigned) | Queued: next free slot | opencode's free model hit its usage cap before writing code. Build from `../E1-3-plan.md` + the 5 approved fixes. Migration 077 |
-| E0-3b Reels transcoding in the worker | opencode | Ready (low priority) | Respect `runsBackgroundJobs()`. opencode runs on free models only: no security-sensitive stories |
+| E1-3 access invites | agy | Next after E4-1 | Build from `../E1-3-plan.md` + the 5 approved fixes. Migration 077 |
+| E0-3b Reels transcoding in the worker | agy | After E1-3 | Respect `runsBackgroundJobs()` |
 | E1-1 age floor 16 | Sonnet | Merged (`dfb8d8d`) | Switch default off (D-07 open); migration 076 |
 | E1-2 minor defaults 16–17 | Sonnet | Ready (starts when a RAM slot frees) | Behind the same switch |
 | E4-2 event card, E4-3 event group | TBD | After E0-5 | Chat lane |
 | E3-1, E3-6, E3-7 matching / revert / visibility | Supervisor | Queued | Core trust model |
 
 ## Capacity
-At most **two builder agents run at once** (5.6 GB laptop). The supervisor queues the rest.
+At most **two builder agents run at once** (5.6 GB laptop), and one agy run at a time. agy owns two lanes, so its stories run in this order: E4-1 → E1-3 → E4-6 → E0-3b → E2-6 → E2-5.
 
 ## Hand-off and review flow
 1. The builder works in its own worktree and branch (`agent/<story>-<slug>`), then **commits on that branch** once its tests pass. It never merges or pushes.
