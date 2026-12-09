@@ -36,6 +36,7 @@ Anything outside your lane (`app.module.ts`, `package.json`, `pnpm-lock.yaml`, a
 | E4-3 event group | agy #2 | Merged (`81524c06`) | Supervisor fix: migration renumbered 080 → 081 (parallel clash) |
 | E3-2 Find my family (scoped, rate limits) | agy #2 | Merged (`f4d8a453`) | Migration 087. Also fixed the create-person candidate leak. Passed review with no fixes |
 | E5-6 OEM background checklist + M-2 send ?tz= | agy #2 | **In progress** | Mobile; Flutter is CI-only; may add flutter_timezone (pinned) |
+| F-2 analytics opt-out (API + mobile toggle) | agy #3 | **In progress** | Migration 092 reserved |
 | E4-7 reminder edge cases | agy #1 | **In progress** | Migration 091 reserved |
 | E5-5 pilot analytics (privacy-reviewed, off by default) | agy #3 | Merged (`602a6439`) | Supervisor fix: minors excluded even with the age gate off, fail closed. No analytics opt-out yet (needed before closed beta) |
 | F-1 review follow-ups (gender default, name-key tick) | agy #2 | Merged (`baa4fa88`) | No fixes; 089 unused |
@@ -61,7 +62,7 @@ At most **two builder agents run at once** (5.6 GB laptop), and one agy run at a
 - **Mobile:** add the RELATIVES option to the privacy screen (unknown values are not preselected today). Show `deviceLocal.label`, the BS-only labels and event-group and event-card UI. Needs a time-zone plugin.
 
 ## Migration numbers
-The supervisor reserves a number for each story in its prompt (parallel agents clashed on 080). Next free: 092 (083 and 089 unused). 090 E5-5, 091 E4-7.
+The supervisor reserves a number for each story in its prompt (parallel agents clashed on 080). Next free: 093 (083 and 089 unused). 091 E4-7, 092 F-2.
 
 ## Test notes
 - Run `calendar-audience.integration.spec.ts` on its own: inside a large hosted batch it timed out (7 of 10 failed after 19 min), alone it passes 10/10.
