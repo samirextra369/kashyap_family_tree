@@ -6,6 +6,39 @@ import {
   DuplicateDetectionSignals,
 } from '@kashyap/contracts';
 import { PoolClient } from 'pg';
+import { nameKeys } from '@kashyap/localization';
+import { MATCHING_THRESHOLDS, scoreMatch, type MatchCandidate, type MatchQuery } from '../../common/matching/name-matcher';
+import { appendPersonVisibilityConditions, type PersonVisibilityViewer } from './person-visibility';
+
+/** Optional inputs for Matching v1; see findPotentialDuplicateMatches. */
+export interface DuplicateMatchContext {
+  /** Other names of the query Person (any script); the best pairing is scored. */
+  names?: string[];
+  gender?: string | null;
+  birthYearAd?: number | null;
+  parentPersonIds?: string[];
+  fatherNameHint?: string | null;
+  motherNameHint?: string | null;
+  intent?: 'self_registration' | 'proposal';
+  /** Apply profile-visibility rules for this viewer before scoring. Omit for system paths. */
+  viewer?: PersonVisibilityViewer;
+}
+
+interface CandidatePersonRow {
+  id: string;
+  gender: string;
+  living_status: string;
+  branch_id: string | null;
+  birth_year_bs: number | null;
+  birth_year_ad: number | null;
+}
+
+interface CandidateParentRow {
+  child_id: string;
+  parent_id: string;
+  parent_gender: string;
+  names: string[];
+}
 
 export interface DuplicateCandidateRecord {
   id: string;
@@ -196,7 +229,11 @@ export class DuplicateRepository {
   }
 
   /**
-   * Evaluates potential duplicates in DB for a given candidate person
+   * Matching v1 (doc 15): finds candidate Persons by transliterated/phonetic name key, then scores them with
+   * the pure scorer (given/family split, birth, branch, parent and sex signals). Scores are suggestions only.
+   * When `context.viewer` is set, candidates (and the parents used as a signal) must pass the profile
+   * visibility rules for that viewer before they are scored; without a viewer the caller is a system
+   * path (verifier queue, authoritative duplicate stop) and sees every non-archived Person.
    */
   async findPotentialDuplicateMatches(
     name: string,
@@ -204,90 +241,162 @@ export class DuplicateRepository {
     birthYearBs?: number,
     excludePersonId?: string,
     client?: PoolClient,
+    context: DuplicateMatchContext = {},
   ): Promise<Array<{ person_id: string; score: number; signals: DuplicateDetectionSignals }>> {
-    const params: any[] = [name.trim()];
-    let paramIdx = 2;
+    const queryNames = Array.from(new Set([name, ...(context.names ?? [])].map((n) => (n ?? '').trim()).filter(Boolean)));
+    const keyed = queryNames.map((raw) => ({ raw, keys: nameKeys(raw) })).filter((k) => k.keys.nameKey.length > 0);
+    if (keyed.length === 0) return [];
 
-    let branchCondition = '';
+    const params: unknown[] = [keyed.map((k) => k.keys.nameKey), keyed.map((k) => k.keys.phoneticKey), keyed.map((k) => k.raw)];
+    const conditions: string[] = [];
+    if (context.viewer) {
+      appendPersonVisibilityConditions(context.viewer, params, conditions);
+    } else {
+      conditions.push('p.is_archived = FALSE');
+    }
     if (branchId) {
       params.push(branchId);
-      branchCondition = `AND p.branch_id = $${paramIdx++}`;
+      conditions.push(`p.branch_id = $${params.length}`);
     }
-
-    let excludeCondition = '';
     if (excludePersonId) {
       params.push(excludePersonId);
-      excludeCondition = `AND p.id != $${paramIdx++}`;
+      conditions.push(`p.id != $${params.length}`);
     }
 
-    const sql = `
-      SELECT 
-        p.id,
-        p.generation,
-        p.gender,
-        p.branch_id,
-        p.birth_year_bs,
-        p.birth_place,
-        n.full_name as matched_name,
-        similarity(n.full_name, $1) as name_sim
-      FROM persons p
-      JOIN person_names n ON p.id = n.person_id
-      WHERE p.is_archived = FALSE
-        AND (similarity(n.full_name, $1) > 0.45 OR n.full_name ILIKE '%' || $1 || '%')
-        ${branchCondition}
-        ${excludeCondition}
-      ORDER BY similarity(n.full_name, $1) DESC, p.created_at DESC
-      LIMIT 50;
-    `;
+    // Rows without keys yet (not backfilled, or written by a path that does not compute them) fall back to
+    // trigram similarity on the source name so they are not invisible in the meantime.
+    const found = await this.executeQuery<{ person_id: string }>(
+      `SELECT n.person_id
+         FROM person_names n
+         JOIN persons p ON p.id = n.person_id
+         CROSS JOIN unnest($1::text[], $2::text[], $3::text[]) AS q(nk, pk, raw)
+        WHERE ${conditions.join(' AND ')}
+          AND (n.name_key % q.nk OR n.phonetic_key % q.pk OR strpos(n.name_key, q.nk) > 0
+               OR (n.name_key IS NULL AND n.full_name % q.raw))
+        GROUP BY n.person_id
+        ORDER BY MAX(GREATEST(
+                   similarity(n.name_key, q.nk), similarity(n.phonetic_key, q.pk),
+                   CASE WHEN n.name_key IS NULL THEN similarity(n.full_name, q.raw) ELSE 0 END)) DESC
+        LIMIT 50`,
+      params,
+      client,
+    );
+    const ids = found.rows.map((r) => r.person_id);
+    if (ids.length === 0) return [];
 
-    const res = await this.executeQuery(sql, params, client);
+    const [personRows, nameRows, parentRows] = await Promise.all([
+      this.executeQuery<CandidatePersonRow>(
+        `SELECT id, gender, living_status, branch_id, birth_year_bs,
+                EXTRACT(YEAR FROM birth_date_ad)::int AS birth_year_ad
+           FROM persons WHERE id = ANY($1::uuid[])`,
+        [ids],
+        client,
+      ),
+      this.executeQuery<{ person_id: string; full_name: string }>(
+        'SELECT person_id, full_name FROM person_names WHERE person_id = ANY($1::uuid[])',
+        [ids],
+        client,
+      ),
+      this.loadVerifiedParents(ids, context.viewer, client),
+    ]);
+
+    const namesByPerson = groupBy(nameRows.rows, (r) => r.person_id);
+    const parentsByChild = groupBy(parentRows, (r) => r.child_id);
+    const query: MatchQuery = {
+      names: queryNames,
+      birth: { bs: birthYearBs ?? null, ad: context.birthYearAd ?? null },
+      branchId: branchId ?? null,
+      sex: context.gender ?? null,
+      parentPersonIds: context.parentPersonIds,
+      fatherNameHint: context.fatherNameHint,
+      motherNameHint: context.motherNameHint,
+      intent: context.intent ?? 'proposal',
+    };
+
     const matches: Array<{ person_id: string; score: number; signals: DuplicateDetectionSignals }> = [];
+    for (const row of personRows.rows) {
+      const candidate: MatchCandidate = {
+        personId: row.id,
+        names: (namesByPerson.get(row.id) ?? []).map((r) => r.full_name),
+        birth: { bs: row.birth_year_bs, ad: row.birth_year_ad },
+        branchId: row.branch_id,
+        sex: row.gender,
+        deceased: row.living_status === 'DECEASED',
+        verifiedParents: (parentsByChild.get(row.id) ?? []).map((pr) => ({
+          personId: pr.parent_id,
+          sex: pr.parent_gender,
+          names: pr.names,
+        })),
+      };
+      const result = scoreMatch(query, candidate);
+      if (result.excluded || result.score < MATCHING_THRESHOLDS.reportThreshold) continue;
 
-    for (const row of res.rows) {
-      let score = parseFloat(row.name_sim || '0.5');
-      const reasons: string[] = [`Name similarity: ${(score * 100).toFixed(0)}%`];
-      let birthDiff: number | undefined = undefined;
+      const sig = result.signals;
+      const reasons: string[] = [`Name similarity: ${(sig.given * 100).toFixed(0)}%${sig.phoneticOnly ? ' (phonetic)' : ''}`];
+      if (sig.birthYearDiff === 0) reasons.push('Exact birth year match');
+      else if (sig.birthYearDiff !== undefined && sig.birthYearDiff <= 2) reasons.push(`Birth year within ${sig.birthYearDiff} years`);
+      else if (sig.birthYearDiff !== undefined && sig.birthYearDiff > 10) reasons.push(`Birth year difference too large (${sig.birthYearDiff} years)`);
+      if (sig.sameBranch) reasons.push('Same family branch');
+      if (sig.parentMatches > 0) reasons.push(`Matches ${sig.parentMatches} verified parent${sig.parentMatches > 1 ? 's' : ''}`);
+      if (sig.sexMismatch) reasons.push('Recorded sex differs');
 
-      // Check birth year proximity
-      if (birthYearBs && row.birth_year_bs) {
-        birthDiff = Math.abs(birthYearBs - row.birth_year_bs);
-        if (birthDiff === 0) {
-          score += 0.25;
-          reasons.push('Exact birth year match');
-        } else if (birthDiff <= 2) {
-          score += 0.15;
-          reasons.push(`Birth year within ${birthDiff} years`);
-        } else if (birthDiff > 10) {
-          score -= 0.3;
-          reasons.push(`Birth year difference too large (${birthDiff} years)`);
-        }
-      }
-
-      // Check branch match
-      const sameBranch = Boolean(branchId && row.branch_id === branchId);
-      if (sameBranch) {
-        score += 0.15;
-        reasons.push('Same family branch');
-      }
-
-      const clampedScore = Math.min(0.99, Math.max(0.1, score));
-
-      if (clampedScore >= 0.55) {
-        matches.push({
-          person_id: row.id,
-          score: parseFloat(clampedScore.toFixed(2)),
-          signals: {
-            nameSimilarity: parseFloat((parseFloat(row.name_sim || '0.5')).toFixed(2)),
-            matchingNames: [row.matched_name],
-            birthYearDiff: birthDiff,
-            sameBranch,
-            sharedParentsCount: 0,
-            reasons,
-          },
-        });
-      }
+      matches.push({
+        person_id: row.id,
+        score: result.score,
+        signals: {
+          nameSimilarity: sig.given,
+          matchingNames: [sig.matchedName],
+          birthYearDiff: sig.birthYearDiff,
+          sameBranch: sig.sameBranch,
+          sharedParentsCount: sig.parentMatches,
+          reasons,
+          givenSimilarity: sig.given,
+          familySimilarity: sig.family,
+          sexMismatch: sig.sexMismatch,
+        },
+      });
     }
 
     return matches.sort((a, b) => b.score - a.score);
   }
+
+  /** VERIFIED parent edges of the candidates, with parent names. Parents hidden from the viewer are left out. */
+  private async loadVerifiedParents(
+    childIds: string[],
+    viewer: PersonVisibilityViewer | undefined,
+    client?: PoolClient,
+  ): Promise<CandidateParentRow[]> {
+    const params: unknown[] = [childIds];
+    const conditions: string[] = [];
+    if (viewer) appendPersonVisibilityConditions(viewer, params, conditions);
+    else conditions.push('p.is_archived = FALSE');
+    const links = await this.executeQuery<{ child_id: string; parent_id: string; parent_gender: string }>(
+      `SELECT pl.child_id, pl.parent_id, p.gender AS parent_gender
+         FROM parent_links pl
+         JOIN persons p ON p.id = pl.parent_id
+        WHERE pl.child_id = ANY($1::uuid[]) AND pl.confidence = 'VERIFIED' AND ${conditions.join(' AND ')}`,
+      params,
+      client,
+    );
+    if (links.rows.length === 0) return [];
+    const parentIds = Array.from(new Set(links.rows.map((l) => l.parent_id)));
+    const names = await this.executeQuery<{ person_id: string; full_name: string }>(
+      'SELECT person_id, full_name FROM person_names WHERE person_id = ANY($1::uuid[])',
+      [parentIds],
+      client,
+    );
+    const byParent = groupBy(names.rows, (r) => r.person_id);
+    return links.rows.map((l) => ({ ...l, names: (byParent.get(l.parent_id) ?? []).map((n) => n.full_name) }));
+  }
+}
+
+function groupBy<T>(rows: T[], key: (row: T) => string): Map<string, T[]> {
+  const out = new Map<string, T[]>();
+  for (const row of rows) {
+    const k = key(row);
+    const list = out.get(k);
+    if (list) list.push(row);
+    else out.set(k, [row]);
+  }
+  return out;
 }

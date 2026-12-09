@@ -246,6 +246,11 @@ export interface EvaluatePersonDto {
   birthPlace?: string;
   parentPersonIds?: Array<{ personId: string; parentType: ParentType }>;
   spousePersonIds?: Array<{ personId: string; status: SpouseStatus }>;
+  /** Matching v1 (doc 15): given names of the proposed Person's parents, as typed. Never a link. */
+  fatherNameHint?: string;
+  motherNameHint?: string;
+  /** `self_registration` excludes deceased candidates. Default `proposal`. */
+  matchIntent?: 'self_registration' | 'proposal';
 }
 
 export interface DuplicateDetectionSignals {
@@ -255,6 +260,10 @@ export interface DuplicateDetectionSignals {
   sameBranch: boolean;
   sharedParentsCount: number;
   reasons: string[];
+  /** Matching v1 signals (doc 15 section 6). Optional so stored v0 signals still parse. */
+  givenSimilarity?: number;
+  familySimilarity?: number;
+  sexMismatch?: boolean;
 }
 
 export interface DuplicateCandidateDto {

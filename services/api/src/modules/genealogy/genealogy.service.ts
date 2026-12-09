@@ -537,6 +537,7 @@ export class GenealogyService {
             },
             actor ? { userId: actor.id, roles: actor.roles, branchId: actor.branchId, branchIds: actor.branchIds } : undefined,
             client,
+            { scope: 'system' }, // authoritative duplicate stop: must also see Persons hidden from the actor
           );
 
           const strongMatches = matches.filter((m) => m.score >= 0.70);
