@@ -25,4 +25,7 @@ export class NotificationsController {
   @Post(':id/unread') unread(@CurrentUser() user:AuthenticatedUser,@Param('id') id:string) {
     return this.inbox.markUnread(user.id,id);
   }
+  @Post(':intentId/received') received(@CurrentUser() user:AuthenticatedUser,@Param('intentId') intentId:string) {
+    return this.inbox.recordDeviceReceipt(user.id,intentId);
+  }
 }

@@ -30,3 +30,6 @@ CREATE INDEX IF NOT EXISTS idx_analytics_events_occurred_at
 
 CREATE INDEX IF NOT EXISTS idx_analytics_events_name_occurred
   ON analytics_events (event_name, occurred_at);
+
+ALTER TABLE notification_dispatches
+  ADD COLUMN IF NOT EXISTS device_received_at TIMESTAMPTZ;

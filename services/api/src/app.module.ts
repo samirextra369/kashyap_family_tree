@@ -6,7 +6,7 @@ import { MediaStorageModule } from './media/media-storage.module';
 import { Module } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
 import { ThrottlerModule } from '@nestjs/throttler';
-import { APP_GUARD } from '@nestjs/core';
+import { APP_FILTER, APP_GUARD } from '@nestjs/core';
 import { AppConfig, APP_CONFIG, validateEnvironment } from './platform/config/app-config';
 import { AppConfigModule } from './platform/config/app-config.module';
 import { AppThrottlerGuard } from './platform/security/app-throttler.guard';
@@ -26,6 +26,7 @@ import { ProfileModule } from './modules/profile/profile.module';
 import { CalendarModule } from './modules/calendar/calendar.module';
 import { NotificationsModule } from './modules/notifications/notifications.module';
 import { CapabilitiesModule } from './modules/capabilities/capabilities.module';
+import { AnalyticsExceptionFilter, AnalyticsModule } from './modules/analytics';
 
 @Module({
   imports: [
@@ -42,6 +43,7 @@ import { CapabilitiesModule } from './modules/capabilities/capabilities.module';
       useFactory: (config: AppConfig) => [{ ttl: config.throttle.ttlMs, limit: config.throttle.limit }],
     }),
     DatabaseModule,
+    AnalyticsModule,
     MediaStorageModule,
     RedisModule,
     HealthModule,
@@ -63,6 +65,9 @@ import { CapabilitiesModule } from './modules/capabilities/capabilities.module';
     GenealogyImportModule,
     CapabilitiesModule,
   ],
-  providers: [{ provide: APP_GUARD, useClass: AppThrottlerGuard }],
+  providers: [
+    { provide: APP_GUARD, useClass: AppThrottlerGuard },
+    { provide: APP_FILTER, useClass: AnalyticsExceptionFilter },
+  ],
 })
 export class AppModule {}

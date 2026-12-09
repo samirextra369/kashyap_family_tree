@@ -13,11 +13,13 @@ import { eventManageability, eventViewableOrSuperAdmin, eventVisibility } from '
 import { ChatMessageRecord, renderEventCard, VisibleEventCardRow } from './chat-event-card';
 import { DerivedEventMemberRow, EventGroupResponse, formatEventGroupTitle, selectEligibleEventMemberIds } from './chat-event-group';
 import { ChatEvents, ChatSignalKind } from './chat-events';
+import { AnalyticsEventName } from '@kashyap/contracts';
+import { AnalyticsService } from '../analytics';
 
 @Injectable()
 export class ChatService {
  constructor(private readonly db:DatabaseService,private readonly audit:AuditOutboxRepository,private readonly genealogy:GenealogyService,private readonly privacy:PrivacyEngineService,
-  private readonly media: ChatMediaService = new ChatMediaService(),@Optional() private readonly events?:ChatEvents) {}
+  private readonly media: ChatMediaService = new ChatMediaService(),@Optional() private readonly events?:ChatEvents,@Optional() private readonly analytics?:AnalyticsService) {}
 
  /** Run a transaction, then publish a change signal once it has committed (E0-5). Never publishes on rollback. */
  private async tx<T>(id:string,kind:ChatSignalKind,fn:(client:PoolClient)=>Promise<T>):Promise<T>{
@@ -94,7 +96,7 @@ export class ChatService {
  async openEventOrganizerChat(eventId: string, user: AuthenticatedUser) {
   member(user);
   const id = uuid(eventId, 'event');
-  return this.db.transaction(async client => {
+  const conversation = await this.db.transaction(async client => {
    // Use the event lock shared by RSVP, edits, cancellation and audience updates.
    await client.query('SELECT id FROM calendar_events WHERE id=$1 FOR UPDATE', [id]);
    const event = (await client.query<{ host_user_id: string }>(`SELECT e.host_user_id FROM calendar_events e
@@ -112,6 +114,8 @@ export class ChatService {
     }, client)) throw new ForbiddenException('Organizer conversation is unavailable');
    });
   });
+  this.analytics?.record(AnalyticsEventName.CHAT_FROM_EVENT, user.id, { action: 'message_organizer' });
+  return conversation;
  }
 
  private async openDirectConversation(userId: string, targetId: string, client: PoolClient, checkContact?: () => Promise<void>) {
@@ -389,6 +393,7 @@ export class ChatService {
 
   if (created) {
    await this.events?.publish(response.id, 'membership');
+   this.analytics?.record(AnalyticsEventName.CHAT_FROM_EVENT, user.id, { action: 'group_created' });
   }
   return response;
  }
@@ -463,7 +468,12 @@ export class ChatService {
   };
   if(transactionClient)return work(transactionClient);
   const result=await this.db.transaction(work);
-  if(!result.alreadySent)await this.events?.publish(id,'message','sequence' in result?result.sequence:undefined);
+  if(!result.alreadySent){
+   await this.events?.publish(id,'message','sequence' in result?result.sequence:undefined);
+   if(eventId!==null){
+    this.analytics?.record(AnalyticsEventName.CHAT_FROM_EVENT,user.id,{action:'card_shared'});
+   }
+  }
   return result;
  }
  /** Delivery means an authenticated client acknowledges specific received records,

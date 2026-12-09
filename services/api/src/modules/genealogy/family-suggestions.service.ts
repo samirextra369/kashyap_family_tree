@@ -5,14 +5,17 @@ import {
   HttpStatus,
   Injectable,
   Logger,
+  Optional,
 } from '@nestjs/common';
 import type { PoolClient } from 'pg';
 import {
+  AnalyticsEventName,
   ErrorCode,
   FamilySuggestionItemDto,
   FamilySuggestionsResponseDto,
 } from '@kashyap/contracts';
 import { nameKeys } from '@kashyap/localization';
+import { AnalyticsService } from '../analytics';
 import { AuthenticatedUser } from '../auth';
 import { DatabaseService } from '../../database/database.service';
 import { AuditOutboxRepository } from '../../database/repositories/audit-outbox.repository';
@@ -222,6 +225,7 @@ export class FamilySuggestionsService {
     private readonly db: DatabaseService,
     private readonly kinship: KinshipReadPort,
     private readonly audit: AuditOutboxRepository,
+    @Optional() private readonly analytics?: AnalyticsService,
   ) {}
 
   async getSuggestions(
@@ -291,7 +295,7 @@ export class FamilySuggestionsService {
     const issuerPersonId = inviteRes.rows[0]?.issuer_person_id ?? null;
     const logRole: SuggestionLogRole = role ?? 'any';
 
-    return this.db.transaction(async (tx) => {
+    const response = await this.db.transaction(async (tx) => {
       await tx.query("SELECT pg_advisory_xact_lock(hashtextextended('family-suggestions:account:' || $1, 0))", [actor.id]);
 
       const { start, nextStart } = nptDayWindow(now);
@@ -360,6 +364,8 @@ export class FamilySuggestionsService {
       }
       return { items };
     });
+    this.analytics?.record(AnalyticsEventName.LINK_PATH_STARTED, actor.id, { path: 'find_my_family' });
+    return response;
   }
 
   private buildSearchTasks(

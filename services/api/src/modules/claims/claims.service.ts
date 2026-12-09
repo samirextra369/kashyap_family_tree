@@ -29,7 +29,9 @@ import {
   DisputeStatus,
   ErrorCode,
   Role,
+  AnalyticsEventName,
 } from '@kashyap/contracts';
+import { AnalyticsService, daysSince } from '../analytics';
 import { AuthenticatedUser } from '../auth/decorators/current-user.decorator';
 import { DatabaseService } from '../../database/database.service';
 import { RedisService } from '../../redis/redis.service';
@@ -57,6 +59,7 @@ export class ClaimsService {
     private readonly auditOutboxRepo: AuditOutboxRepository,
     @Optional() private readonly storage: MediaStorageService = new MediaStorageService(),
     @Optional() private readonly redis?: RedisService,
+    @Optional() private readonly analytics?: AnalyticsService,
   ) {}
 
   private generatePresignedUrl(mediaAssetId: string, claimantUserId?: string): string {
@@ -204,7 +207,8 @@ export class ClaimsService {
     }
 
     if(typeof dto.relationshipDescription!=='string'||!dto.relationshipDescription.trim()||dto.relationshipDescription.trim().length>2000)throw new BadRequestException('Relationship description must contain 1–2000 characters');
-    return this.db.transaction(async (client) => {
+    let isNewClaim = false;
+    const claimDetail = await this.db.transaction(async (client) => {
       // 1. Check if claimant account is already linked
       const userRes = await client.query('SELECT * FROM user_accounts WHERE id = $1 FOR UPDATE', [claimantUserId]);
       const user = userRes.rows[0];
@@ -338,8 +342,13 @@ export class ClaimsService {
       );
 
       if(dto.creationKey)await client.query('INSERT INTO claim_creation_receipts(account_id,creation_key,payload_hash,claim_id) VALUES($1,$2,$3,$4)',[claimantUserId,dto.creationKey,claimCreationFingerprint(dto),claim.id]);
+      isNewClaim = true;
       return this.mapToDetailDto(claim, client);
     });
+    if (isNewClaim) {
+      this.analytics?.record(AnalyticsEventName.LINK_PATH_STARTED, claimantUserId, { path: 'review' });
+    }
+    return claimDetail;
   }
 
   /** Recover an owned create receipt or permanently close its unused account/key identity. */
@@ -678,7 +687,8 @@ export class ClaimsService {
       });
     }
 
-    return this.db.transaction(async (client) => {
+    let linkedMetrics: { claimantUserId: string; daysSinceProfile: number } | null = null;
+    const result = await this.db.transaction(async (client) => {
       const claimRes = await client.query<ClaimRecord>('SELECT * FROM profile_claims WHERE id = $1 FOR UPDATE', [claimId]);
       const claim = claimRes.rows[0];
       if (!claim) {
@@ -797,6 +807,14 @@ export class ClaimsService {
           client,
         );
 
+        const profileAudit = (await client.query(
+          `SELECT created_at FROM audit_outbox WHERE entity_type = 'USER_ACCOUNT' AND entity_id = $1 AND action = 'PERSONAL_PROFILE_COMPLETED' ORDER BY created_at ASC LIMIT 1`,
+          [claimantUser.id],
+        )).rows[0];
+        linkedMetrics = {
+          claimantUserId: claimantUser.id,
+          daysSinceProfile: daysSince(profileAudit?.created_at ?? claimantUser.min_age_attested_at ?? claimantUser.created_at),
+        };
         const mapped = await this.mapToDetailDto(updatedClaim, client, actor);
         return { claim: mapped, alreadyApproved: false };
       } else if (dto.decision === 'REJECTED') {
@@ -871,6 +889,13 @@ export class ClaimsService {
         throw new BadRequestException('Invalid Tier 2 decision');
       }
     });
+    if (linkedMetrics) {
+      this.analytics?.record(AnalyticsEventName.LINK_COMPLETED, linkedMetrics.claimantUserId, {
+        path: 'review',
+        days_since_profile: linkedMetrics.daysSinceProfile,
+      });
+    }
+    return result;
   }
 
   async fileDispute(

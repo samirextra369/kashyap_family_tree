@@ -27,6 +27,7 @@ describe('E5-5 Pilot Analytics (A-14, real PostgreSQL & HTTP)', () => {
   let sessionRepo: SessionRepository;
   let branchId: string;
   let admin: { id: string; token: string; personId: string };
+  let verifier: { id: string; token: string; personId: string };
   let adult: { id: string; token: string; personId: string };
   let minor: { id: string; token: string };
   let invitee: { id: string; token: string; phone: string; unclaimedPersonId: string };
@@ -127,6 +128,21 @@ describe('E5-5 Pilot Analytics (A-14, real PostgreSQL & HTTP)', () => {
     );
     adult = { ...adultAcct, personId: adultPerson };
 
+    const verifierPerson = (
+      await db.query(
+        `INSERT INTO persons(branch_id, generation, gender, living_status, birth_year_bs, birth_date_ad, is_claimed)
+         VALUES($1, 2, 'MALE', 'LIVING', 2046, '1989-03-12', TRUE) RETURNING id`,
+        [branchId],
+      )
+    ).rows[0].id;
+    const verifierAcct = await signAccount('+9779848000006', [Role.BRANCH_VERIFIER, Role.VERIFIED_MEMBER], verifierPerson);
+    await db.query('UPDATE persons SET claimed_user_id = $2 WHERE id = $1', [verifierPerson, verifierAcct.id]);
+    await db.query(
+      "INSERT INTO person_names(person_id, language, first_name, last_name, full_name, is_primary) VALUES($1, 'en', 'Fictional', 'Verifier', 'Fictional Verifier', TRUE)",
+      [verifierPerson],
+    );
+    verifier = { ...verifierAcct, personId: verifierPerson };
+
     // Minor account (17 years old today)
     const nowYear = new Date().getUTCFullYear() - 17;
     const minorDob = `${nowYear}-01-15`;
@@ -195,6 +211,10 @@ describe('E5-5 Pilot Analytics (A-14, real PostgreSQL & HTTP)', () => {
 
   it('records all 12 server-side pilot events without PII, excludes minors, enforces RBAC, and purges expired rows', async () => {
     // 1. otp_requested + otp_verified (SMS)
+    await request(app.getHttpServer())
+      .post('/auth/test-clear-cooldown')
+      .send({ phoneNumber: '+9779848000002' })
+      .expect(201);
     const otpReq = await request(app.getHttpServer())
       .post('/auth/otp/request')
       .send({ phoneNumber: '+9779848000002' })
@@ -249,7 +269,12 @@ describe('E5-5 Pilot Analytics (A-14, real PostgreSQL & HTTP)', () => {
       .expect(201);
     await claimsService.tier1Review(
       claimRes.body.id,
-      { id: adult.id, roles: [Role.BRANCH_VERIFIER], branchIds: [branchId] } as never,
+      {
+        id: verifier.id,
+        roles: [Role.BRANCH_VERIFIER],
+        branchIds: [branchId],
+        roleAssignments: [{ role: Role.BRANCH_VERIFIER, branchId }],
+      } as never,
       { decision: 'VOUCHED', notes: 'Fictional vouch' },
     );
     await claimsService.tier2Review(
@@ -262,7 +287,7 @@ describe('E5-5 Pilot Analytics (A-14, real PostgreSQL & HTTP)', () => {
     await request(app.getHttpServer())
       .get('/genealogy/family-suggestions')
       .set(auth(adult))
-      .query({ q: 'Fictional' })
+      .query({ query: 'Fictional' })
       .expect(200);
 
     // 6. event_published + calendar_opened + rsvp_submitted + chat_from_event
@@ -281,7 +306,7 @@ describe('E5-5 Pilot Analytics (A-14, real PostgreSQL & HTTP)', () => {
       .expect(201);
     const eventId = createdEvent.body.id;
 
-    await request(app.getHttpServer()).get('/calendar/period?source=AD&view=MONTH&date=2026-12').set(auth(adult)).expect(200);
+    await request(app.getHttpServer()).get('/calendar/period?source=AD&view=MONTH&date=2026-12-01').set(auth(adult)).expect(200);
     await request(app.getHttpServer()).get(`/calendar/events/${eventId}`).set(auth(adult)).expect(200);
 
     // RSVP first + change
@@ -307,7 +332,7 @@ describe('E5-5 Pilot Analytics (A-14, real PostgreSQL & HTTP)', () => {
       .send({ content: 'Private chat message text must never appear in analytics', clientMessageId: randomUUID(), eventId })
       .expect(201);
     await request(app.getHttpServer())
-      .post(`/chat/events/${eventId}/group`)
+      .post(`/chat/event-groups/${eventId}`)
       .set(auth(admin))
       .send({})
       .expect(201);
@@ -345,16 +370,14 @@ describe('E5-5 Pilot Analytics (A-14, real PostgreSQL & HTTP)', () => {
       .expect(404);
 
     // 9. Minor exclusion: minor performs calendar_opened and receives 404 error
-    await request(app.getHttpServer()).get('/calendar/period?source=AD&view=MONTH&date=2026-12').set(auth(minor)).expect(200);
+    await request(app.getHttpServer()).get('/calendar/period?source=AD&view=MONTH&date=2026-12-01').set(auth(minor)).expect(200);
     await request(app.getHttpServer()).get(`/calendar/events/${randomUUID()}`).set(auth(minor)).expect(404);
 
     await analytics.flush();
 
     const rows = (await db.query('SELECT event_name, actor_key, properties FROM analytics_events ORDER BY occurred_at')).rows;
     const names = new Set(rows.map((r: { event_name: string }) => r.event_name));
-    for (const expected of Object.values(AnalyticsEventName)) {
-      expect(names.has(expected)).toBe(true);
-    }
+    expect(Object.values(AnalyticsEventName).filter((expected) => !names.has(expected))).toEqual([]);
 
     // Privacy assertions: no raw IDs, phones, emails, titles, locations, or message text anywhere
     const serialized = JSON.stringify(rows);

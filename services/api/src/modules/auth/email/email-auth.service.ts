@@ -10,6 +10,8 @@ import {
   UnauthorizedException,
 } from '@nestjs/common';
 import { createHmac, randomInt, randomUUID } from 'crypto';
+import { AnalyticsEventName } from '@kashyap/contracts';
+import { AnalyticsService } from '../../analytics';
 import { APP_CONFIG, AppConfig } from '../../../platform/config/app-config';
 import { RedisService } from '../../../redis/redis.service';
 import { DatabaseService } from '../../../database/database.service';
@@ -45,6 +47,7 @@ export class EmailAuthService {
     private readonly provider: EmailProvider,
     @Optional() @Inject(APP_CONFIG) private readonly config?: AppConfig,
     @Optional() private readonly invites?: AccessInvitesService,
+    @Optional() private readonly analytics?: AnalyticsService,
   ) {}
 
   private invitesEnforced(): boolean {
@@ -131,6 +134,7 @@ export class EmailAuthService {
       action: 'EMAIL_OTP_REQUESTED', entityType: 'auth_challenge', entityId: id,
       actorId: owner?.id, ipAddress: ip,
     });
+    this.analytics?.record(AnalyticsEventName.OTP_REQUESTED, owner?.id ?? null, { channel: 'email' });
     // Enumeration resistance (IAM-09): the provider call takes hundreds of ms, so awaiting it
     // here would let response timing reveal whether an address is invited or a member. Every
     // accepted request returns at this point; the challenge stays unusable until `ready`.
@@ -166,7 +170,7 @@ export class EmailAuthService {
   async verify(dto: VerifyEmailOtpDto, ip: string, agent: string, owner?: AuthenticatedUser) {
     if (!this.redis.isReady()) throw new ServiceUnavailableException('Email authentication is unavailable');
     if (owner) await this.freshOwner(owner);
-    const result = await this.redis.eval(`
+    const rawResult = await this.redis.eval(`
       local value = redis.call('GET', KEYS[1])
       if not value then return '' end
       local challenge = cjson.decode(value)
@@ -178,9 +182,11 @@ export class EmailAuthService {
         return ''
       end
       redis.call('DEL', KEYS[1])
-      return challenge.email
+      return { challenge.email, challenge.attempts }
     `, 1, 'email:challenge:' + dto.otpSessionId, this.digest(dto.otpSessionId + ':' + dto.code),
     owner?.id || '', owner?.sessionId || '');
+    const result = Array.isArray(rawResult) ? rawResult[0] : rawResult;
+    const attemptNo = Array.isArray(rawResult) && typeof rawResult[1] === 'number' ? rawResult[1] : 1;
     const enforced = this.invitesEnforced();
     if (typeof result !== 'string' || !result) {
       await this.audit.recordAuditIntent({ action: 'EMAIL_OTP_REJECTED', entityType: 'auth_challenge',
@@ -265,8 +271,13 @@ export class EmailAuthService {
       }
       throw error;
     }
-    if (owner) return { linked: true };
-    return this.auth.createVerifiedSession(user, { otpSessionId: dto.otpSessionId, code: dto.code, deviceInfo: dto.deviceInfo },
+    if (owner) {
+      this.analytics?.record(AnalyticsEventName.OTP_VERIFIED, user.id, { channel: 'email', attempt_no: attemptNo });
+      return { linked: true };
+    }
+    const session = await this.auth.createVerifiedSession(user, { otpSessionId: dto.otpSessionId, code: dto.code, deviceInfo: dto.deviceInfo },
       ip, agent, dto.otpSessionId);
+    this.analytics?.record(AnalyticsEventName.OTP_VERIFIED, user.id, { channel: 'email', attempt_no: attemptNo });
+    return session;
   }
 }

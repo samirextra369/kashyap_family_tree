@@ -5,10 +5,11 @@ import { CalendarAudienceService } from './calendar-audience.service';
 import { calendarPeriod,periodCursor } from './calendar-period';
 import { validateViewerTimeZone,withDeviceLocal } from './calendar-local-time';
 import { BS_CALENDAR_DATASET_VERSION, bsToAdApproved, getBsYearConfidence, isValidBsDate } from '@kashyap/localization';
-import { Injectable, BadRequestException, NotFoundException, ForbiddenException, ConflictException } from '@nestjs/common';
+import { Injectable, Optional, BadRequestException, NotFoundException, ForbiddenException, ConflictException } from '@nestjs/common';
 import { DatabaseService } from '../../database/database.service';
 import { AuthenticatedUser } from '../auth/decorators/current-user.decorator';
-import { CreateCalendarEventDto, ResolveCalendarCreationDto, CalendarCreationResolutionDto, CalendarEventDetailDto, CalendarEventRosterDto, CalendarEventRsvpDto, EventAudienceScope, ErrorCode, Role, EventType } from '@kashyap/contracts';
+import { AnalyticsAudiencePreset, AnalyticsEventName, AnalyticsRecipientBucket, AnalyticsRsvpFirstOrChange, AnalyticsRsvpVia, CreateCalendarEventDto, ResolveCalendarCreationDto, CalendarCreationResolutionDto, CalendarEventDetailDto, CalendarEventRosterDto, CalendarEventRsvpDto, EventAudienceScope, ErrorCode, Role, EventType } from '@kashyap/contracts';
+import { AnalyticsService, recipientBucket } from '../analytics';
 import { CalendarDeliveryService } from './calendar-delivery.service';
 import {
   eventVisibility,
@@ -25,7 +26,7 @@ const keys=['title','description','eventType','audienceScope','branchId','locati
 
 @Injectable()
 export class CalendarService {
-  constructor(private readonly db:DatabaseService,private readonly delivery:CalendarDeliveryService,private readonly audiences:CalendarAudienceService,private readonly settings:ApplicationSettingsService){}
+  constructor(private readonly db:DatabaseService,private readonly delivery:CalendarDeliveryService,private readonly audiences:CalendarAudienceService,private readonly settings:ApplicationSettingsService,@Optional() private readonly analytics?:AnalyticsService){}
   private validateBsYear(year?:number|null){
     if(year!==undefined&&year!==null&&(!Number.isInteger(year)||year<2000||year>2090))
       throw new BadRequestException(`Bikram Sambat year ${year} is outside supported range (BS 2000 - BS 2090)`);
@@ -234,7 +235,9 @@ export class CalendarService {
     // Under repeatable read a concurrent winner can cause 40001; retry the
     // complete transaction with a fresh snapshot, never just the INSERT.
     for(let attempt=0;;attempt++){
-      try{return await this.selectionTransaction(async client=>{
+      try{
+      let publishedMeta: { type: EventType; audience_preset: AnalyticsAudiencePreset; recipient_bucket: AnalyticsRecipientBucket } | null = null;
+      const created = await this.selectionTransaction(async client=>{
       await this.authorizeScope(userId,payload,client);
       if(creationKey){
         const receipt=(await client.query(`INSERT INTO calendar_create_receipts(account_id,operation,creation_key,payload_hash)
@@ -266,8 +269,22 @@ export class CalendarService {
       await this.revision(e,'CALENDAR_EVENT_CREATED',userId,client);
       if(creationKey)await client.query(`UPDATE calendar_create_receipts SET event_id=$3
         WHERE account_id=$1 AND operation='CREATE_EVENT' AND creation_key=$2`,[userId,creationKey,e.id]);
+      const audiencePreset: AnalyticsAudiencePreset = dto.audienceSelection
+        ? (`GENEALOGY_${dto.audienceSelection.type}` as AnalyticsAudiencePreset)
+        : dto.audienceScope;
+      const totalRecipients = preview.recipients.length + (confirmed?.unclaimedPersonIds?.length ?? 0);
+      publishedMeta = {
+        type: dto.eventType as EventType,
+        audience_preset: audiencePreset,
+        recipient_bucket: recipientBucket(totalRecipients),
+      };
       return this.detail(e,userId,client);
-    });}catch(error:any){
+    });
+      if (publishedMeta) {
+        this.analytics?.record(AnalyticsEventName.EVENT_PUBLISHED, userId, publishedMeta);
+      }
+      return created;
+    }catch(error:any){
       // selectionTransaction maps only serialization/deadlock errors to this
       // fixed conflict. Other conflicts (including payload reuse) never retry.
       if(creationKey&&attempt<2&&error instanceof ConflictException&&error.message==='Concurrent change; reload and preview again')continue;
@@ -526,7 +543,8 @@ export class CalendarService {
     if(!['GOING','MAYBE','DECLINED'].includes(dto.response))throw new BadRequestException('Invalid RSVP');
     if(dto.note!==undefined)textField(dto.note,'RSVP note',1000);
     const onBehalf=dto.onBehalfOfPersonId===undefined?null:uuid(dto.onBehalfOfPersonId,'person').toLowerCase();
-    return this.db.transaction(async client=>{
+    let rsvpMeta: { via: AnalyticsRsvpVia; first_or_change: AnalyticsRsvpFirstOrChange } | null = null;
+    const result = await this.db.transaction(async client=>{
       const e=(await client.query('SELECT * FROM calendar_events WHERE id=$1 FOR UPDATE',[uuid(id)])).rows[0];
       if(!e)throw new NotFoundException('Event not found');
       if(!await this.canViewEvent(e,{id:userId,roles:[]} as any,client))throw new ForbiddenException({errorCode:ErrorCode.FORBIDDEN,message:'Cannot RSVP to an event you cannot view'});
@@ -556,6 +574,10 @@ export class CalendarService {
         if(target.rsvp_status!==dto.response||target.proxy_by!==userId||(target.notes??null)!==(dto.note??null)){
           await this.delivery.recordProxyRsvp(e,userId,onBehalf,target.rsvp_status??null,dto.response,client);
         }
+        rsvpMeta = {
+          via: 'proxy',
+          first_or_change: target.rsvp_status && ['GOING', 'MAYBE', 'DECLINED'].includes(target.rsvp_status) ? 'change' : 'first',
+        };
         return {success:true,myRsvp:dto.response};
       }
       let previous:any;
@@ -588,8 +610,20 @@ export class CalendarService {
       if(previous?.rsvp_status!==dto.response){
         await this.delivery.recordRsvpChange(e,userId,previous?.rsvp_status??null,dto.response,client);
       }
+      rsvpMeta = {
+        via: 'self',
+        first_or_change: previous?.rsvp_status && ['GOING', 'MAYBE', 'DECLINED'].includes(previous.rsvp_status) ? 'change' : 'first',
+      };
       return {success:true,myRsvp:dto.response};
     });
+    if (rsvpMeta) {
+      this.analytics?.record(AnalyticsEventName.RSVP_SUBMITTED, userId, {
+        response: dto.response,
+        via: rsvpMeta.via,
+        first_or_change: rsvpMeta.first_or_change,
+      });
+    }
+    return result;
   }
   private async assertProxyAllowed(e:any,actor:any,inviteePersonId:string,client:any){
     if(e.host_user_id===actor.id)return;

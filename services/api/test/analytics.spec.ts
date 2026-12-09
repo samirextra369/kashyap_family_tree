@@ -9,6 +9,7 @@ import {
 } from '../src/modules/analytics';
 import { AnalyticsController } from '../src/modules/analytics/analytics.controller';
 import { AnalyticsExceptionFilter } from '../src/modules/analytics/analytics-exception.filter';
+import { NotificationInboxService } from '../src/modules/notifications/notification-inbox.service';
 import { RolesGuard } from '../src/modules/auth';
 
 const HASH_KEY = 'a'.repeat(32);
@@ -265,6 +266,72 @@ describe('E5-5 Pilot Analytics (A-14)', () => {
         switchToHttp: () => ({ getRequest: () => ({ user: { id: 'u1', roles: ['VERIFIED_MEMBER'] } }) }),
       };
       expect(() => guard.canActivate(ctx as never)).toThrow(ForbiddenException);
+    });
+
+    it('returns daily aggregate counts without actor keys and rejects invalid date ranges', async () => {
+      const dbImpl = jest.fn().mockResolvedValueOnce({
+        rows: [{ day: '2026-12-09', event_name: AnalyticsEventName.CALENDAR_OPENED, count: 4 }],
+      });
+      const config = loadAppConfig({ NODE_ENV: 'test', ANALYTICS_ENABLED: 'true', ANALYTICS_HASH_KEY: HASH_KEY });
+      const service = new AnalyticsService({ query: dbImpl } as never, config);
+      const summary = await service.dailySummary('2026-12-01', '2026-12-09');
+      expect(summary).toEqual({
+        timezone: 'Asia/Kathmandu',
+        from: '2026-12-01',
+        to: '2026-12-09',
+        items: [{ day: '2026-12-09', eventName: AnalyticsEventName.CALENDAR_OPENED, count: 4 }],
+      });
+      await expect(service.dailySummary('2026-12-10', '2026-12-01')).rejects.toThrow();
+    });
+
+    it('records push_received only on first device receipt via NotificationInboxService.recordDeviceReceipt', async () => {
+      const now = new Date('2026-12-09T10:02:00.000Z');
+      const dispatched = new Date('2026-12-09T10:00:00.000Z');
+      const intentId = '44444444-4444-4444-8444-444444444444';
+      const userId = '55555555-5555-4555-8555-555555555555';
+      const db = {
+        query: jest
+          .fn()
+          .mockResolvedValueOnce({
+            rows: [
+              {
+                id: intentId,
+                device_received_at: now,
+                prev_device_received_at: null,
+                event_type: 'CALENDAR_EVENT_DAY_REMINDER',
+                dispatched_at: dispatched,
+                created_at: dispatched,
+              },
+            ],
+          })
+          .mockResolvedValueOnce({
+            rows: [
+              {
+                id: intentId,
+                device_received_at: now,
+                prev_device_received_at: now,
+                event_type: 'CALENDAR_EVENT_DAY_REMINDER',
+                dispatched_at: dispatched,
+                created_at: dispatched,
+              },
+            ],
+          })
+          .mockResolvedValueOnce({ rows: [] }),
+      };
+      const record = jest.fn();
+      const inbox = new NotificationInboxService(db as never, { record } as never);
+
+      const first = await inbox.recordDeviceReceipt(userId, intentId);
+      expect(first).toEqual({ id: intentId, receivedAt: now });
+      expect(record).toHaveBeenCalledWith(AnalyticsEventName.PUSH_RECEIVED, userId, {
+        kind: 'reminder',
+        lag_bucket: '1-5 min',
+      });
+
+      await inbox.recordDeviceReceipt(userId, intentId);
+      expect(record).toHaveBeenCalledTimes(1);
+
+      await expect(inbox.recordDeviceReceipt(userId, intentId)).rejects.toThrow();
     });
   });
 });
