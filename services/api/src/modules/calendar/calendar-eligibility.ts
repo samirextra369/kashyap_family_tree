@@ -1,5 +1,6 @@
 import {
   SqlQueryExecutor,
+  SyncLateClaimerRemindersOptions,
   syncLateClaimerCalendarInboxWithVisibility,
   syncLateClaimerRemindersWithVisibility,
 } from './calendar-late-claimer';
@@ -73,6 +74,7 @@ export async function syncLateClaimerCalendarInbox(
 export async function syncLateClaimerReminders(
   executor: SqlQueryExecutor,
   onlyUserId?: string,
+  options?: SyncLateClaimerRemindersOptions,
 ): Promise<void> {
-  await syncLateClaimerRemindersWithVisibility(executor, eventVisibility('e', 'u'), onlyUserId);
+  await syncLateClaimerRemindersWithVisibility(executor, eventVisibility('e', 'u'), onlyUserId, options);
 }

@@ -15,7 +15,11 @@ export interface PushBatchPolicy {
   /** SQL predicate over aliases nr, o, e, cu (see calendarNoticeEligibility). */
   noticeEligibility: string;
   /** Next allowed send time while quiet hours apply, otherwise null. */
-  resumeAt: () => Date | null;
+  resumeAt: (timeZone?: string | null) => Date | null;
+  /** Optional E4-7 (D-12) switch; defaults to false when omitted. */
+  reminderEdgesEnabled?: boolean;
+  /** Optional virtual clock for deterministic tests; defaults to SQL clock_timestamp(). */
+  now?: Date;
 }
 
 export interface PushBatchRun { claimed: number; sent: number; deferred: number; skipped: number; backlog: boolean }
@@ -27,6 +31,7 @@ const MAX_TRANSIENT_ATTEMPTS = 5;
 const RESULT_STATUSES = ['ACCEPTED', 'INVALID_TOKEN', 'REJECTED', 'UNKNOWN', 'SKIPPED', 'TRANSIENT'];
 
 type Decision = 'SEND' | 'ACCOUNT' | 'CATEGORY' | 'CHANNEL' | 'REVOKED' | 'STALE' | 'ELAPSED' | 'COALESCED';
+interface DispatchDecision { decision: Decision; timeZone: string | null }
 const REASONS: Record<Exclude<Decision, 'SEND' | 'STALE'>, string> = {
   ACCOUNT: 'Account is no longer active', CATEGORY: 'Notification category disabled', CHANNEL: 'Delivery channel disabled',
   REVOKED: 'Event access or revision revoked', ELAPSED: 'Event day has elapsed', COALESCED: 'Coalesced with publication push',
@@ -67,34 +72,40 @@ export class PushBatchService {
   private async runPass(policy: PushBatchPolicy): Promise<PushBatchRun> {
     const owner = `push-batch:${randomUUID()}`;
     const limit = this.batchSize * this.parallel;
+    const nowIso = policy.now ? policy.now.toISOString() : null;
     const claimed = (await this.db.query<{ id: string }>(`UPDATE notification_dispatches SET worker_id=$1,
       lease_expires_at=clock_timestamp()+${DISPATCH_LEASE},delivery_status='PROCESSING'
       WHERE id IN (SELECT id FROM notification_dispatches WHERE channel='PUSH' AND event_type=ANY($2::text[])
-        AND ((delivery_status='PENDING' AND (next_retry_at IS NULL OR next_retry_at<=clock_timestamp())
+        AND ((delivery_status='PENDING' AND (next_retry_at IS NULL OR next_retry_at<=COALESCE($4::timestamptz,clock_timestamp()))
               AND (lease_expires_at IS NULL OR lease_expires_at<clock_timestamp()))
           OR (delivery_status='PROCESSING' AND lease_expires_at<clock_timestamp()))
-        ORDER BY created_at,id LIMIT $3 FOR UPDATE SKIP LOCKED) RETURNING id`, [owner, CALENDAR_PUSH_ACTIONS, limit])).rows.map(r => r.id);
+        ORDER BY created_at,id LIMIT $3 FOR UPDATE SKIP LOCKED) RETURNING id`, [owner, CALENDAR_PUSH_ACTIONS, limit, nowIso])).rows.map(r => r.id);
     const run: PushBatchRun = { claimed: claimed.length, sent: 0, deferred: 0, skipped: 0, backlog: claimed.length >= limit };
     if (!claimed.length) return run;
 
     const decisions = await this.decide(claimed, policy);
-    const resume = policy.resumeAt();
-    const skipIds: string[] = [], skipReasons: string[] = [], send: string[] = [], deferQuiet: string[] = [], deferStale: string[] = [];
+    const skipIds: string[] = [], skipReasons: string[] = [], send: string[] = [], deferStale: string[] = [];
+    const deferQuiet: { id: string; resume: Date }[] = [];
     for (const id of claimed) {
-      const decision = decisions.get(id) ?? 'REVOKED';
-      if (decision === 'STALE') deferStale.push(id);
-      else if (decision !== 'SEND') { skipIds.push(id); skipReasons.push(REASONS[decision]); }
-      else if (resume) deferQuiet.push(id);
-      else send.push(id);
+      const entry = decisions.get(id) ?? { decision: 'REVOKED' as Decision, timeZone: null };
+      if (entry.decision === 'STALE') deferStale.push(id);
+      else if (entry.decision !== 'SEND') { skipIds.push(id); skipReasons.push(REASONS[entry.decision]); }
+      else {
+        const resume = policy.resumeAt(entry.timeZone);
+        if (resume) deferQuiet.push({ id, resume });
+        else send.push(id);
+      }
     }
-    if (skipIds.length) run.skipped = (await this.db.query(`UPDATE notification_dispatches d SET delivery_status='SKIPPED',dispatched_at=NOW(),
+    if (skipIds.length) run.skipped = (await this.db.query(`UPDATE notification_dispatches d SET delivery_status='SKIPPED',dispatched_at=COALESCE($4::timestamptz,NOW()),
       worker_id=NULL,lease_expires_at=NULL,provider_response=jsonb_build_object('status','SKIPPED','reason',v.reason)
       FROM unnest($1::uuid[],$2::text[]) v(id,reason) WHERE d.id=v.id AND d.worker_id=$3 AND d.delivery_status='PROCESSING'`,
-      [skipIds, skipReasons, owner])).rowCount ?? 0;
+      [skipIds, skipReasons, owner, nowIso])).rowCount ?? 0;
     // Quiet hours and stale-audience fencing are non-terminal: keep the dispatch PENDING and its retry budget untouched.
-    if (deferQuiet.length && resume) run.deferred += (await this.db.query(`UPDATE notification_dispatches SET delivery_status='PENDING',next_retry_at=$2,
-      worker_id=NULL,lease_expires_at=NULL,dispatched_at=NULL,error_message=NULL
-      WHERE id=ANY($1::uuid[]) AND worker_id=$3 AND delivery_status='PROCESSING'`, [deferQuiet, resume.toISOString(), owner])).rowCount ?? 0;
+    if (deferQuiet.length) run.deferred += (await this.db.query(`UPDATE notification_dispatches d SET delivery_status='PENDING',
+      next_retry_at=v.resume_at,quiet_deferred=TRUE,worker_id=NULL,lease_expires_at=NULL,dispatched_at=NULL,error_message=NULL
+      FROM unnest($1::uuid[],$2::timestamptz[]) v(id,resume_at)
+      WHERE d.id=v.id AND d.worker_id=$3 AND d.delivery_status='PROCESSING'`,
+      [deferQuiet.map(q => q.id), deferQuiet.map(q => q.resume.toISOString()), owner])).rowCount ?? 0;
     if (deferStale.length) run.deferred += (await this.db.query(`UPDATE notification_dispatches SET delivery_status='PENDING',next_retry_at=${STALE_RETRY_SQL},
       worker_id=NULL,lease_expires_at=NULL,dispatched_at=NULL,error_message=NULL
       WHERE id=ANY($1::uuid[]) AND worker_id=$2 AND delivery_status='PROCESSING'`, [deferStale, owner])).rowCount ?? 0;
@@ -116,32 +127,65 @@ export class PushBatchService {
       }
     };
     await Promise.all(Array.from({ length: Math.min(this.parallel, chunks.length) }, lane));
-    await this.finalize(send, owner);
+    await this.finalize(send, owner, nowIso);
     return run;
   }
 
   /** Per-dispatch send decision, in the same order as the per-dispatch path's eligibility checks. */
-  private async decide(ids: string[], policy: PushBatchPolicy, executor: QueryExecutor = this.db): Promise<Map<string, Decision>> {
+  private async decide(ids: string[], policy: PushBatchPolicy, executor: QueryExecutor = this.db): Promise<Map<string, DispatchDecision>> {
     if (!ids.length) return new Map();
-    const rows = (await executor.query<{ id: string; decision: Decision }>(`SELECT d.id, CASE
-        WHEN u.id IS NULL THEN 'ACCOUNT'
-        WHEN p.family_events_enabled IS NOT DISTINCT FROM false THEN 'CATEGORY'
-        WHEN p.push_enabled IS NOT DISTINCT FROM false THEN 'CHANNEL'
-        WHEN el.ok IS NULL THEN 'REVOKED'
-        WHEN el.audience_stale THEN 'STALE'
-        WHEN d.event_type='CALENDAR_EVENT_DAY_REMINDER' AND NOT el.day_current THEN 'ELAPSED'
-        WHEN el.suppress_push THEN 'COALESCED'
-        ELSE 'SEND' END AS decision
+    const nowIso = policy.now ? policy.now.toISOString() : null;
+    const edges = Boolean(policy.reminderEdgesEnabled);
+    const rows = (await executor.query<{ id: string; decision: Decision; quiet_tz: string | null }>(`SELECT d.id,
+        CASE
+          WHEN u.id IS NULL THEN 'ACCOUNT'
+          WHEN p.family_events_enabled IS NOT DISTINCT FROM false THEN 'CATEGORY'
+          WHEN p.push_enabled IS NOT DISTINCT FROM false THEN 'CHANNEL'
+          WHEN el.ok IS NULL THEN 'REVOKED'
+          WHEN el.audience_stale THEN 'STALE'
+          WHEN d.event_type='CALENDAR_EVENT_DAY_REMINDER' AND NOT el.day_current THEN 'ELAPSED'
+          WHEN el.coalesced THEN 'COALESCED'
+          ELSE 'SEND' END AS decision,
+        CASE WHEN $3::boolean=TRUE AND p.quiet_hours_use_device_tz=TRUE THEN p.quiet_hours_timezone ELSE NULL END AS quiet_tz
       FROM notification_dispatches d
       LEFT JOIN user_accounts u ON u.id=d.recipient_user_id AND u.is_active=TRUE AND u.is_suspended=FALSE AND u.deleted_at IS NULL
       LEFT JOIN notification_preferences p ON p.user_id=d.recipient_user_id
-      LEFT JOIN LATERAL (SELECT TRUE AS ok,nr.suppress_push,(e.audience_stale_since IS NOT NULL) AS audience_stale,
-          ((e.starts_at AT TIME ZONE 'Asia/Kathmandu')::date=(clock_timestamp() AT TIME ZONE 'Asia/Kathmandu')::date) AS day_current
+      LEFT JOIN LATERAL (SELECT TRUE AS ok,(e.audience_stale_since IS NOT NULL) AS audience_stale,
+          CASE
+            WHEN dr.reminder_kind='EVENING_BEFORE' THEN
+              e.starts_at>COALESCE($2::timestamptz,clock_timestamp())
+              AND (COALESCE($2::timestamptz,clock_timestamp()) AT TIME ZONE 'Asia/Kathmandu')::date>=(dr.due_at AT TIME ZONE 'Asia/Kathmandu')::date
+            WHEN COALESCE(e.provenance->>'source','')='ORGANIZER_SUPPLIED_AD' THEN
+              (e.starts_at AT TIME ZONE 'Asia/Kathmandu')::date=(COALESCE($2::timestamptz,clock_timestamp()) AT TIME ZONE 'Asia/Kathmandu')::date
+              AND e.starts_at>COALESCE($2::timestamptz,clock_timestamp())
+            ELSE
+              (e.starts_at AT TIME ZONE 'Asia/Kathmandu')::date=(COALESCE($2::timestamptz,clock_timestamp()) AT TIME ZONE 'Asia/Kathmandu')::date
+          END AS day_current,
+          (nr.suppress_push OR (
+            $3::boolean=TRUE
+            AND d.event_type='CALENDAR_EVENT_DAY_REMINDER'
+            AND EXISTS(
+              SELECT 1
+              FROM notification_dispatches pub_d
+              JOIN audit_outbox pub_o ON pub_o.id=pub_d.outbox_id AND pub_o.action='CALENDAR_EVENT_CREATED'
+              JOIN calendar_notification_recipients pub_nr ON pub_nr.outbox_id=pub_d.outbox_id AND pub_nr.user_id=pub_d.recipient_user_id
+              WHERE pub_d.recipient_user_id=d.recipient_user_id
+                AND pub_d.channel='PUSH'
+                AND pub_d.event_type='CALENDAR_EVENT_CREATED'
+                AND pub_d.quiet_deferred=TRUE
+                AND pub_d.delivery_status IN ('SENT','SIMULATED','PENDING','PROCESSING')
+                AND pub_nr.event_id=nr.event_id
+                AND pub_nr.event_version=nr.event_version
+                AND (COALESCE(pub_d.dispatched_at,pub_d.next_retry_at) AT TIME ZONE 'Asia/Kathmandu')::date=
+                  (COALESCE(dr.due_at,(((e.starts_at AT TIME ZONE 'Asia/Kathmandu')::date+TIME '08:00') AT TIME ZONE 'Asia/Kathmandu')) AT TIME ZONE 'Asia/Kathmandu')::date
+            )
+          )) AS coalesced
         FROM calendar_notification_recipients nr JOIN audit_outbox o ON o.id=nr.outbox_id JOIN calendar_events e ON e.id=nr.event_id
         JOIN user_accounts cu ON cu.id=nr.user_id
+        LEFT JOIN calendar_event_day_reminders dr ON dr.outbox_id=o.id AND dr.recipient_user_id=nr.user_id
         WHERE nr.outbox_id=d.outbox_id AND nr.user_id=d.recipient_user_id AND ${policy.noticeEligibility}) el ON TRUE
-      WHERE d.id=ANY($1::uuid[])`, [ids])).rows;
-    return new Map(rows.map(r => [r.id, r.decision]));
+      WHERE d.id=ANY($1::uuid[])`, [ids, nowIso, edges])).rows;
+    return new Map(rows.map(r => [r.id, { decision: r.decision, timeZone: r.quiet_tz }]));
   }
 
   /** Immutable device roster per dispatch; dispatches that already have one keep it. At most 50 devices. */
@@ -183,17 +227,36 @@ export class PushBatchService {
         WHERE a.id=ANY($1::uuid[]) AND ${ELIGIBLE_REGISTRATION}`, [attemptIds])).rows;
       const dispatchOf = (await tx.query<{ id: string; dispatch_id: string }>('SELECT id,dispatch_id FROM push_delivery_attempts WHERE id=ANY($1::uuid[])', [attemptIds])).rows;
       const decisions = await this.decide([...new Set(dispatchOf.map(r => r.dispatch_id))], policy, tx);
-      const staleDispatchIds = [...new Set(dispatchOf.filter(r => decisions.get(r.dispatch_id) === 'STALE').map(r => r.dispatch_id))];
+      const staleDispatchIds = [...new Set(dispatchOf.filter(r => decisions.get(r.dispatch_id)?.decision === 'STALE').map(r => r.dispatch_id))];
       let deferred = 0;
       if (staleDispatchIds.length) {
-        deferred = (await tx.query(
+        deferred += (await tx.query(
           `UPDATE notification_dispatches SET delivery_status='PENDING',next_retry_at=${STALE_RETRY_SQL},
            worker_id=NULL,lease_expires_at=NULL,dispatched_at=NULL,error_message=NULL
            WHERE id=ANY($1::uuid[]) AND worker_id=$2 AND delivery_status='PROCESSING'`,
           [staleDispatchIds, owner],
         )).rowCount ?? 0;
       }
-      const go = policy.resumeAt() ? [] : dispatchOf.filter(r => decisions.get(r.dispatch_id) === 'SEND').map(r => r.id);
+      const go: string[] = [];
+      const quietByDispatch = new Map<string, Date>();
+      for (const row of dispatchOf) {
+        const entry = decisions.get(row.dispatch_id);
+        if (!entry || entry.decision !== 'SEND') continue;
+        const resume = policy.resumeAt(entry.timeZone);
+        if (resume) quietByDispatch.set(row.dispatch_id, resume);
+        else go.push(row.id);
+      }
+      if (quietByDispatch.size) {
+        const quietIds = [...quietByDispatch.keys()];
+        const quietResumes = quietIds.map(id => quietByDispatch.get(id)!.toISOString());
+        deferred += (await tx.query(
+          `UPDATE notification_dispatches d SET delivery_status='PENDING',next_retry_at=v.resume_at,quiet_deferred=TRUE,
+           worker_id=NULL,lease_expires_at=NULL,dispatched_at=NULL,error_message=NULL
+           FROM unnest($1::uuid[],$2::timestamptz[]) v(id,resume_at)
+           WHERE d.id=v.id AND d.worker_id=$3 AND d.delivery_status='PROCESSING'`,
+          [quietIds, quietResumes, owner],
+        )).rowCount ?? 0;
+      }
       return { regs, go, deferred };
     });
     const byAttempt = new Map(chunkCheck.regs.map(r => [r.attempt_id, r]));
@@ -266,7 +329,7 @@ export class PushBatchService {
   }
 
   /** Same aggregate as PushDeliveryService.result(), plus: devices waiting for a transient retry keep the dispatch PENDING. */
-  private async finalize(ids: string[], owner: string) {
+  private async finalize(ids: string[], owner: string, nowIso: string | null) {
     await this.db.query(`WITH eff AS (
         SELECT d.id,a.status,a.next_attempt_at,CASE WHEN a.status='UNKNOWN' AND o.outcome IS NOT NULL THEN o.outcome ELSE a.status END AS e
         FROM notification_dispatches d LEFT JOIN push_delivery_attempts a ON a.dispatch_id=d.id
@@ -282,10 +345,10 @@ export class PushBatchService {
         delivery_status=CASE WHEN agg.waiting>0 THEN 'PENDING' WHEN agg.unresolved>0 THEN 'RECONCILIATION_REQUIRED'
           WHEN agg.accepted>0 THEN 'SENT' ELSE 'SKIPPED' END,
         next_retry_at=CASE WHEN agg.waiting>0 THEN COALESCE(agg.next_at,clock_timestamp()) ELSE d.next_retry_at END,
-        dispatched_at=CASE WHEN agg.waiting>0 THEN NULL ELSE NOW() END,
+        dispatched_at=CASE WHEN agg.waiting>0 THEN NULL ELSE COALESCE($3::timestamptz,NOW()) END,
         worker_id=NULL,lease_expires_at=NULL,
         provider_response=jsonb_build_object('provider','FCM','acceptedDevices',agg.accepted,'unresolvedDevices',agg.unresolved,
           'skippedDevices',agg.total-agg.accepted-agg.unresolved-agg.waiting)
-      FROM agg WHERE d.id=agg.id AND d.worker_id=$2 AND d.delivery_status='PROCESSING'`, [ids, owner]);
+      FROM agg WHERE d.id=agg.id AND d.worker_id=$2 AND d.delivery_status='PROCESSING'`, [ids, owner, nowIso]);
   }
 }
