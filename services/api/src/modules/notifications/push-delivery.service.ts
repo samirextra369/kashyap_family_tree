@@ -6,7 +6,7 @@ import { PushTokensService } from './push-tokens.service';
 import { openPushToken } from './push-token.crypto';
 import { PUSH_NOTIFICATION_PROVIDER, PushNotificationProvider, PushProviderOutcome } from './push-provider.interface';
 
-const ELIGIBLE_REGISTRATION = `r.expires_at>clock_timestamp()
+export const ELIGIBLE_REGISTRATION = `r.expires_at>clock_timestamp()
  AND u.is_active AND NOT u.is_suspended AND u.deleted_at IS NULL
  AND COALESCE(p.push_enabled,true)
  AND EXISTS(SELECT 1 FROM user_sessions s WHERE s.user_id=r.user_id AND s.session_family_id=r.session_family_id

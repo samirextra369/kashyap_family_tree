@@ -1,9 +1,12 @@
 import { Injectable } from '@nestjs/common';
 import { createHash, createPrivateKey, sign } from 'crypto';
-import { PushNotificationProvider, PushProviderOutcome } from './push-provider.interface';
+import { PushBatchItem, PushBatchOutcome, PushNotificationProvider, PushProviderOutcome } from './push-provider.interface';
 
 const OAUTH_URL = 'https://oauth2.googleapis.com/token';
 const SCOPE = 'https://www.googleapis.com/auth/firebase.messaging';
+const BATCH_MAX = 500;
+const BATCH_HTTP_CONCURRENCY = 25;
+const FCM_ERROR_TYPE = 'type.googleapis.com/google.firebase.fcm.v1.FcmError';
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /** In-process HTTP v1 adapter. Provider URLs cannot come from a key file or caller. */
@@ -89,5 +92,49 @@ export class FcmPushProvider implements PushNotificationProvider {
       // Even definite rejection is held for reviewed remediation, never a hot retry loop.
       return {status:'REJECTED'};
     } catch { return {status:'UNKNOWN'}; } // Request may have reached FCM. Never retry it blindly.
+  }
+
+  /** FCM HTTP v1 has no multicast endpoint, so this is the Admin SDK sendEach shape: one OAuth token, bounded concurrent sends. */
+  async sendBatch(items: PushBatchItem[]): Promise<PushBatchOutcome[]> {
+    if (!Array.isArray(items) || items.length>BATCH_MAX) throw new Error('PUSH_BATCH_TOO_LARGE');
+    const out: PushBatchOutcome[]=items.map(()=>({status:'REJECTED'}));
+    let credentials: ReturnType<FcmPushProvider['credentials']>, access: string;
+    try { credentials=this.credentials(); } catch { return out; } // Malformed credentials are held, not retried.
+    try { access=await this.accessToken(credentials); } catch { return items.map(()=>({status:'TRANSIENT'})); } // Nothing was sent.
+    let next=0;
+    const worker=async()=>{
+      for (;;) {
+        const index=next++;
+        if (index>=items.length) return;
+        out[index]=await this.sendOneOfBatch(items[index],credentials,access);
+      }
+    };
+    await Promise.all(Array.from({length:Math.min(BATCH_HTTP_CONCURRENCY,items.length)},worker));
+    return out;
+  }
+
+  private async sendOneOfBatch(item: PushBatchItem, credentials: ReturnType<FcmPushProvider['credentials']>, access: string): Promise<PushBatchOutcome> {
+    const {token,deliveryId}=item;
+    if (deliveryId.length!==36 || !uuid.test(deliveryId) || typeof token!=='string' || token.length<16 || token.length>500 || /\s|[\x00-\x1f\x7f]/.test(token)) return {status:'REJECTED'};
+    try {
+      const result=await this.request(`https://fcm.googleapis.com/v1/projects/${credentials.project}/messages:send`,{
+        method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+access},
+        body:JSON.stringify({message:{token,notification:{title:'Nepali Bansawali',body:'You have a new update / नयाँ सूचना'},data:{deliveryId}}}),
+      });
+      if (result.ok) {
+        const prefix=`projects/${credentials.project}/messages/`, name=result.body?.name;
+        if (typeof name!=='string' || /\s/.test(name) || !name.startsWith(prefix) || !/^[A-Za-z0-9_:%.-]{1,200}$/.test(name.slice(prefix.length))) return {status:'UNKNOWN'};
+        return {status:'ACCEPTED',receiptHash:createHash('sha256').update(name).digest('hex')};
+      }
+      const details=result.body?.error?.details;
+      const code=Array.isArray(details) ? details.find(d=>d?.['@type']===FCM_ERROR_TYPE)?.errorCode : undefined;
+      if (result.status===401 || result.status===403) { this.cached=undefined; return {status:'TRANSIENT'}; }
+      // Only UNREGISTERED proves the token is dead (same rule as send()). INVALID_ARGUMENT is also what FCM
+      // returns for a malformed payload; treating it as a dead token would wipe every recipient's registration
+      // on one payload bug. Reject this attempt and keep the token.
+      if (code==='UNREGISTERED') return {status:'INVALID_TOKEN'};
+      if (code==='UNAVAILABLE' || code==='INTERNAL' || code==='QUOTA_EXCEEDED' || [429,500,502,503,504].includes(result.status)) return {status:'TRANSIENT'};
+      return {status:'REJECTED'};
+    } catch { return {status:'UNKNOWN'}; } // The request may have reached FCM. Never resend blindly.
   }
 }

@@ -20,12 +20,15 @@ const instance = (cls: any) => Object.assign(Object.create(cls.prototype), { mig
 
 describe('Process role (E0-3)', () => {
   const saved = { ...process.env };
-  let timers: jest.SpyInstance;
+  // The dispatcher self-reschedules with setTimeout (E0-6); every other loop uses setInterval.
+  let timers: jest.Mock, intervalSpy: jest.SpyInstance, timeoutSpy: jest.SpyInstance;
   beforeEach(() => {
     process.env = { ...saved, NODE_ENV: 'development' };
-    timers = jest.spyOn(global, 'setInterval').mockImplementation((() => ({ unref() {}, ref() {} })) as any);
+    timers = jest.fn(() => ({ unref() {}, ref() {} }));
+    intervalSpy = jest.spyOn(global, 'setInterval').mockImplementation(timers as any);
+    timeoutSpy = jest.spyOn(global, 'setTimeout').mockImplementation(timers as any);
   });
-  afterEach(() => { timers.mockRestore(); process.env = { ...saved }; });
+  afterEach(() => { intervalSpy.mockRestore(); timeoutSpy.mockRestore(); process.env = { ...saved }; });
 
   it('parses ROLE with a single-process default', () => {
     expect(processRole({})).toBe('all');
