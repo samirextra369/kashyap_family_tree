@@ -15,6 +15,7 @@ export interface UserAccountRecord {
   consent_version: string | null;
   consent_timestamp: Date | null;
   privacy_settings?: any;
+  analytics_opt_out?: boolean;
   unlinked_profile?: any;
   avatar_asset_id?: string | null;
   created_at: Date;

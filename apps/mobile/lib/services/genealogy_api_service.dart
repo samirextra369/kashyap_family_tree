@@ -1023,7 +1023,7 @@ class GenealogyApiService {
     String? education,
     String? biography,
     String? currentAddress,
-    Map<String, String>? privacy,
+    Map<String, dynamic>? privacy,
   }) async {
     final uri = Uri.parse('$baseUrl/profile/profile');
     final body = json.encode({

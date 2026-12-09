@@ -62,6 +62,8 @@ class _ProfilePrivacyScreenState extends State<ProfilePrivacyScreen> {
   final _savedScopes = <String, _Visibility>{};
   final _unknownScopes = <String, String>{};
   final _scopes = <String, _Visibility>{};
+  bool _savedAnalyticsOptOut = false;
+  bool _analyticsOptOut = false;
 
   @override
   void initState() {
@@ -79,6 +81,8 @@ class _ProfilePrivacyScreenState extends State<ProfilePrivacyScreen> {
     _savedScopes.clear();
     _unknownScopes.clear();
     _scopes.clear();
+    _savedAnalyticsOptOut = false;
+    _analyticsOptOut = false;
     _avatarAsset = null;
     _notice = null;
     _linked = _loaded = false;
@@ -120,8 +124,11 @@ class _ProfilePrivacyScreenState extends State<ProfilePrivacyScreen> {
         entry.value.text = person[entry.key] as String? ?? '';
       }
 
+      final privacy = profile['privacy'] as Map<String, dynamic>? ?? {};
+      _savedAnalyticsOptOut = privacy['analyticsOptOut'] == true;
+      _analyticsOptOut = _savedAnalyticsOptOut;
+
       if (_linked) {
-        final privacy = profile['privacy'] as Map<String, dynamic>? ?? {};
         for (final key in [
           'profileVisibility',
           'contactVisibility',
@@ -165,9 +172,11 @@ class _ProfilePrivacyScreenState extends State<ProfilePrivacyScreen> {
 
   Future<void> _saveSettings() async {
     if (!_editable) return;
-    final changedScopes = {
+    final changedPrivacy = <String, dynamic>{
       for (final entry in _scopes.entries)
         if (entry.value != _savedScopes[entry.key]) entry.key: entry.value.code,
+      if (_analyticsOptOut != _savedAnalyticsOptOut)
+        'analyticsOptOut': _analyticsOptOut,
     };
     setState(() {
       _saving = true;
@@ -180,11 +189,12 @@ class _ProfilePrivacyScreenState extends State<ProfilePrivacyScreen> {
         occupation: _controllers['occupation']!.text.trim(),
         education: _controllers['education']!.text.trim(),
         biography: _controllers['biography']!.text.trim(),
-        privacy: changedScopes.isEmpty ? null : changedScopes,
+        privacy: changedPrivacy.isEmpty ? null : changedPrivacy,
       );
       if (_current) {
         setState(() {
           _savedScopes.addAll(_scopes);
+          _savedAnalyticsOptOut = _analyticsOptOut;
           for (final key in _scopes.keys) {
             _unknownScopes.remove(key);
           }
@@ -392,6 +402,30 @@ class _ProfilePrivacyScreenState extends State<ProfilePrivacyScreen> {
           _detailsField('education', copy(ne: 'शिक्षा', en: 'Education')),
           _detailsField('biography', copy(ne: 'परिचय', en: 'Biography'),
               lines: 2),
+          HeritageHeading(
+            copy(ne: 'एप विश्लेषण', en: 'App analytics'),
+            icon: Icons.insights_outlined,
+          ),
+          SwitchListTile(
+            key: const Key('analytics-opt-out-toggle'),
+            contentPadding: EdgeInsets.zero,
+            title: Text(copy(
+              ne: 'एप सुधार गर्न मद्दत गर्नुहोस् (अनाम प्रयोग संख्या)',
+              en: 'Help improve the app (anonymous usage counts)',
+            )),
+            subtitle: Text(copy(
+              ne: 'नाम, जन्ममिति वा सन्देशको सामग्री नराखी आधारभूत एप कार्यहरू गणना गरिन्छ। यो बन्द गर्दा तपाईंका पहिलेका एनालिटिक्स पङ्क्तिहरू मेटिन्छन्।',
+              en: 'Basic app actions are counted without names, dates of birth, or message content. Turning this off deletes your existing rows.',
+            )),
+            value: !_analyticsOptOut,
+            onChanged: !_editable
+                ? null
+                : (enabled) {
+                    if (_editable) {
+                      setState(() => _analyticsOptOut = !enabled);
+                    }
+                  },
+          ),
           if (_notice case final notice?)
             Padding(
               padding: const EdgeInsets.only(top: 4, bottom: 12),

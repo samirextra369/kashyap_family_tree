@@ -427,4 +427,67 @@ describe('E5-5 Pilot Analytics (A-14, real PostgreSQL & HTTP)', () => {
     expect(stillThere).toHaveLength(0);
     expect((await db.query('SELECT count(*)::int AS c FROM analytics_events')).rows[0].c).toBeGreaterThanOrEqual(12);
   });
+
+  it('F-2: defaults analyticsOptOut=false, deletes rows and drops events on opt-out, records again when toggled back, and keeps anonymous events', async () => {
+    const adultKey = computeAnalyticsActorKey(adult.id, HASH_KEY);
+    const adminKey = computeAnalyticsActorKey(admin.id, HASH_KEY);
+
+    // Default state in /profile/me and /profile/privacy
+    const meBefore = await request(app.getHttpServer()).get('/profile/me').set(auth(adult)).expect(200);
+    expect(meBefore.body.privacy.analyticsOptOut).toBe(false);
+    const privacyBefore = await request(app.getHttpServer()).get('/profile/privacy').set(auth(adult)).expect(200);
+    expect(privacyBefore.body.analyticsOptOut).toBe(false);
+
+    // Ensure both adult and admin have rows, plus an anonymous (null actor) row
+    analytics.record(AnalyticsEventName.CALENDAR_OPENED, adult.id, { entry: 'tab' });
+    analytics.record(AnalyticsEventName.CALENDAR_OPENED, admin.id, { entry: 'tab' });
+    analytics.record(AnalyticsEventName.OTP_REQUESTED, null, { channel: 'sms' });
+    await analytics.flush();
+
+    expect((await db.query('SELECT count(*)::int AS c FROM analytics_events WHERE actor_key = $1', [adultKey])).rows[0].c).toBeGreaterThan(0);
+    const adminCountBefore = (await db.query('SELECT count(*)::int AS c FROM analytics_events WHERE actor_key = $1', [adminKey])).rows[0].c;
+    const anonCountBefore = (await db.query('SELECT count(*)::int AS c FROM analytics_events WHERE actor_key IS NULL')).rows[0].c;
+    expect(adminCountBefore).toBeGreaterThan(0);
+    expect(anonCountBefore).toBeGreaterThan(0);
+
+    // Member opts out via PUT /profile/privacy -> rows deleted immediately (doc 19 §3, doc 18 §4)
+    const putOptOut = await request(app.getHttpServer())
+      .put('/profile/privacy')
+      .set(auth(adult))
+      .send({ analyticsOptOut: true })
+      .expect(200);
+    expect(putOptOut.body.analyticsOptOut).toBe(true);
+
+    const meAfterOut = await request(app.getHttpServer()).get('/profile/me').set(auth(adult)).expect(200);
+    expect(meAfterOut.body.privacy.analyticsOptOut).toBe(true);
+    expect((await db.query('SELECT count(*)::int AS c FROM analytics_events WHERE actor_key = $1', [adultKey])).rows[0].c).toBe(0);
+    // Other users' rows and anonymous rows stay intact
+    expect((await db.query('SELECT count(*)::int AS c FROM analytics_events WHERE actor_key = $1', [adminKey])).rows[0].c).toBe(adminCountBefore);
+    expect((await db.query('SELECT count(*)::int AS c FROM analytics_events WHERE actor_key IS NULL')).rows[0].c).toBe(anonCountBefore);
+
+    // Opted-out account records nothing; anonymous (null actor) events remain unaffected
+    analytics.record(AnalyticsEventName.CALENDAR_OPENED, adult.id, { entry: 'home_header' });
+    analytics.record(AnalyticsEventName.OTP_REQUESTED, null, { channel: 'email' });
+    await analytics.flush();
+    expect((await db.query('SELECT count(*)::int AS c FROM analytics_events WHERE actor_key = $1', [adultKey])).rows[0].c).toBe(0);
+    expect((await db.query('SELECT count(*)::int AS c FROM analytics_events WHERE actor_key IS NULL')).rows[0].c).toBe(anonCountBefore + 1);
+
+    // Toggling back via PATCH /profile/profile re-enables recording
+    const patchOptIn = await request(app.getHttpServer())
+      .patch('/profile/profile')
+      .set(auth(adult))
+      .send({ privacy: { analyticsOptOut: false } })
+      .expect(200);
+    expect(patchOptIn.body.privacy.analyticsOptOut).toBe(false);
+
+    analytics.record(AnalyticsEventName.CALENDAR_OPENED, adult.id, { entry: 'deep_link' });
+    await analytics.flush();
+    expect((await db.query('SELECT count(*)::int AS c FROM analytics_events WHERE actor_key = $1', [adultKey])).rows[0].c).toBe(1);
+
+    // Minor remains excluded even with analyticsOptOut=false
+    const minorKey = computeAnalyticsActorKey(minor.id, HASH_KEY);
+    analytics.record(AnalyticsEventName.CALENDAR_OPENED, minor.id, { entry: 'tab' });
+    await analytics.flush();
+    expect((await db.query('SELECT count(*)::int AS c FROM analytics_events WHERE actor_key = $1', [minorKey])).rows[0].c).toBe(0);
+  });
 });

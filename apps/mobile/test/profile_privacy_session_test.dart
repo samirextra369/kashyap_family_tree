@@ -56,7 +56,7 @@ class SessionProfileApi extends GenealogyApiService {
     String? education,
     String? biography,
     String? currentAddress,
-    Map<String, String>? privacy,
+    Map<String, dynamic>? privacy,
   }) async {
     writes.add({
       'owner': chatAccountId,
@@ -64,7 +64,7 @@ class SessionProfileApi extends GenealogyApiService {
       'occupation': occupation,
       'education': education,
       'biography': biography,
-      'privacy': Map<String, String>.from(privacy ?? {}),
+      'privacy': Map<String, dynamic>.from(privacy ?? {}),
     });
     return finishSave == null ? {} : await finishSave!();
   }
@@ -80,6 +80,7 @@ void expectExpired(WidgetTester tester) {
   expect(find.byType(TextField), findsNothing);
   expect(find.byKey(const ValueKey('profileVisibility')), findsNothing);
   expect(find.byType(ProfilePhotoEditor), findsNothing);
+  expect(find.byKey(const Key('analytics-opt-out-toggle')), findsNothing);
   expect(find.text(saveLabel), findsNothing);
   expect(
       tester
@@ -251,6 +252,85 @@ void main() {
     ));
     await tester.pumpAndSettle();
     expect(find.text('नातेदार'), findsOneWidget);
+    expect(find.text('एप सुधार गर्न मद्दत गर्नुहोस् (अनाम प्रयोग संख्या)'),
+        findsOneWidget);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets(
+      'analytics opt-out toggle reflects server state and sends analyticsOptOut only when changed',
+      (tester) async {
+    final profile = privateProfile('A')
+      ..remove('personId')
+      ..remove('avatarAssetId')
+      ..['privacy'] = {
+        'profileVisibility': 'PRIVATE',
+        'contactVisibility': 'PRIVATE',
+        'addressVisibility': 'PRIVATE',
+        'analyticsOptOut': false,
+      };
+    final api = SessionProfileApi(() async => profile)
+      ..setAuthToken(accountToken('A'));
+    addTearDown(api.dispose);
+
+    await tester
+        .pumpWidget(MaterialApp(home: ProfilePrivacyScreen(apiService: api)));
+    await tester.pumpAndSettle();
+
+    final toggle = find.byKey(const Key('analytics-opt-out-toggle'));
+    expect(toggle, findsOneWidget);
+    expect(find.text('Help improve the app (anonymous usage counts)'),
+        findsOneWidget);
+    expect(tester.widget<SwitchListTile>(toggle).value, isTrue);
+
+    await tester.ensureVisible(toggle);
+    await tester.tap(toggle);
+    await tester.pumpAndSettle();
+    expect(tester.widget<SwitchListTile>(toggle).value, isFalse);
+
+    final save = find.byKey(const Key('profile-privacy-save'));
+    await tester.ensureVisible(save);
+    await tester.tap(save);
+    await tester.pumpAndSettle();
+    expect(api.writes.single['privacy'], {'analyticsOptOut': true});
+    expect(find.text(successLabel), findsOneWidget);
+
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets(
+      'opted-out account shows toggle off and toggling back on saves analyticsOptOut false',
+      (tester) async {
+    final profile = privateProfile('A')
+      ..remove('avatarAssetId')
+      ..['privacy'] = {
+        'profileVisibility': 'PRIVATE',
+        'contactVisibility': 'PRIVATE',
+        'addressVisibility': 'PRIVATE',
+        'analyticsOptOut': true,
+      };
+    final api = SessionProfileApi(() async => profile)
+      ..setAuthToken(accountToken('A'));
+    addTearDown(api.dispose);
+
+    await tester
+        .pumpWidget(MaterialApp(home: ProfilePrivacyScreen(apiService: api)));
+    await tester.pumpAndSettle();
+
+    final toggle = find.byKey(const Key('analytics-opt-out-toggle'));
+    expect(tester.widget<SwitchListTile>(toggle).value, isFalse);
+
+    await tester.ensureVisible(toggle);
+    await tester.tap(toggle);
+    await tester.pumpAndSettle();
+    expect(tester.widget<SwitchListTile>(toggle).value, isTrue);
+
+    final save = find.byKey(const Key('profile-privacy-save'));
+    await tester.ensureVisible(save);
+    await tester.tap(save);
+    await tester.pumpAndSettle();
+    expect(api.writes.single['privacy'], {'analyticsOptOut': false});
+
     await tester.pumpWidget(const SizedBox.shrink());
   });
 

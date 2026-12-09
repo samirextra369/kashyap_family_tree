@@ -122,10 +122,18 @@ describe('E5-5 Pilot Analytics (A-14)', () => {
     const makeService = (overrides?: {
       enabled?: boolean;
       isMinor?: boolean;
+      analyticsOptOut?: boolean;
       dbImpl?: jest.Mock;
       minorThrows?: boolean;
     }) => {
-      const query = overrides?.dbImpl ?? jest.fn().mockResolvedValue({ rows: [], rowCount: 1 });
+      const query =
+        overrides?.dbImpl ??
+        jest.fn(async (sql: string) => {
+          if (sql.includes('analytics_opt_out')) {
+            return { rows: [{ analytics_opt_out: overrides?.analyticsOptOut ?? false }], rowCount: 1 };
+          }
+          return { rows: [], rowCount: 1 };
+        });
       const db = { query };
       const minorPolicy = {
         isKnownMinor: overrides?.minorThrows
@@ -174,8 +182,9 @@ describe('E5-5 Pilot Analytics (A-14)', () => {
         first_or_change: 'first',
       });
       await service.flush();
-      expect(db.query).toHaveBeenCalledTimes(1);
-      const [sql, params] = db.query.mock.calls[0];
+      const insertCalls = db.query.mock.calls.filter(([sql]) => String(sql).includes('INSERT INTO analytics_events'));
+      expect(insertCalls).toHaveLength(1);
+      const [sql, params] = insertCalls[0];
       expect(sql).toContain('INSERT INTO analytics_events');
       expect(params[0]).toBe(AnalyticsEventName.RSVP_SUBMITTED);
       expect(params[1]).toBe(computeAnalyticsActorKey(userId, HASH_KEY));
@@ -234,6 +243,64 @@ describe('E5-5 Pilot Analytics (A-14)', () => {
       expect(sql).toContain('DELETE FROM analytics_events');
       const expectedCutoff = new Date(now.getTime() - 395 * 86_400_000).toISOString();
       expect(params[0]).toBe(expectedCutoff);
+    });
+
+    it('F-2: drops events for opted-out accounts and records again when toggled back', async () => {
+      let optedOut = true;
+      const dbImpl = jest.fn(async (sql: string) => {
+        if (sql.includes('analytics_opt_out')) {
+          return { rows: [{ analytics_opt_out: optedOut }], rowCount: 1 };
+        }
+        return { rows: [], rowCount: 1 };
+      });
+      const { service, db } = makeService({ enabled: true, isMinor: false, dbImpl });
+      const userId = '66666666-6666-4666-8666-666666666666';
+
+      service.record(AnalyticsEventName.CALENDAR_OPENED, userId, { entry: 'tab' });
+      await service.flush();
+      expect(db.query.mock.calls.filter(([sql]) => String(sql).includes('INSERT INTO analytics_events'))).toHaveLength(0);
+
+      optedOut = false;
+      service.record(AnalyticsEventName.CALENDAR_OPENED, userId, { entry: 'tab' });
+      await service.flush();
+      expect(db.query.mock.calls.filter(([sql]) => String(sql).includes('INSERT INTO analytics_events'))).toHaveLength(1);
+    });
+
+    it('F-2: keeps anonymous (null actor) events unaffected and fails closed when account lookup returns no row', async () => {
+      const dbImpl = jest.fn(async (sql: string) => {
+        if (sql.includes('analytics_opt_out')) {
+          return { rows: [], rowCount: 0 };
+        }
+        return { rows: [], rowCount: 1 };
+      });
+      const { service, db } = makeService({ enabled: true, isMinor: false, dbImpl });
+
+      service.record(AnalyticsEventName.OTP_REQUESTED, null, { channel: 'sms' });
+      await service.flush();
+      const anonInserts = db.query.mock.calls.filter(([sql]) => String(sql).includes('INSERT INTO analytics_events'));
+      expect(anonInserts).toHaveLength(1);
+      expect(anonInserts[0][1][1]).toBeNull();
+
+      service.record(AnalyticsEventName.CALENDAR_OPENED, '77777777-7777-4777-8777-777777777777', { entry: 'tab' });
+      await service.flush();
+      expect(db.query.mock.calls.filter(([sql]) => String(sql).includes('INSERT INTO analytics_events'))).toHaveLength(1);
+    });
+
+    it('F-2: deleteAccountEvents deletes rows by HMAC actor_key and skips when hashKey is unconfigured', async () => {
+      const { service, db } = makeService({ enabled: true });
+      const userId = '88888888-8888-4888-8888-888888888888';
+      const deleted = await service.deleteAccountEvents(userId);
+      expect(deleted).toBe(1);
+      expect(db.query).toHaveBeenCalledWith(
+        'DELETE FROM analytics_events WHERE actor_key = $1',
+        [computeAnalyticsActorKey(userId, HASH_KEY)],
+      );
+
+      const noKeyConfig = loadAppConfig({ NODE_ENV: 'test', ANALYTICS_ENABLED: 'false' });
+      const noKeyDb = { query: jest.fn() };
+      const noKeyService = new AnalyticsService(noKeyDb as never, noKeyConfig);
+      expect(await noKeyService.deleteAccountEvents(userId)).toBe(0);
+      expect(noKeyDb.query).not.toHaveBeenCalled();
     });
   });
 

@@ -12,6 +12,10 @@ const PURGE_MAX_BATCHES_PER_TICK = 10;
 const PURGE_INTERVAL_MS = 6 * 3600 * 1000;
 const ISO_DAY_REGEX = /^\d{4}-\d{2}-\d{2}$/;
 
+export interface AnalyticsQueryable {
+  query(sql: string, params?: unknown[]): Promise<{ rowCount?: number | null }>;
+}
+
 function shiftIsoDay(isoDay: string, deltaDays: number): string {
   const base = new Date(`${isoDay}T00:00:00.000Z`);
   base.setUTCDate(base.getUTCDate() + deltaDays);
@@ -72,7 +76,8 @@ export class AnalyticsService implements OnModuleInit, OnModuleDestroy {
 
   /**
    * Best-effort, post-commit analytics recorder. Never throws, never blocks the caller,
-   * drops events when ANALYTICS_ENABLED=false or actor is a minor, and hashes user IDs via HMAC-SHA256.
+   * drops events when ANALYTICS_ENABLED=false, actor is a minor, or actor opted out,
+   * and hashes user IDs via HMAC-SHA256.
    */
   record<K extends AnalyticsEventName>(
     eventName: K,
@@ -108,6 +113,13 @@ export class AnalyticsService implements OnModuleInit, OnModuleDestroy {
         if (!minorPolicy || (await minorPolicy.isKnownMinor(userId))) {
           return;
         }
+        const optOutRes = await this.db.query<{ analytics_opt_out: boolean }>(
+          'SELECT analytics_opt_out FROM user_accounts WHERE id = $1 AND deleted_at IS NULL',
+          [userId],
+        );
+        if (optOutRes.rows[0]?.analytics_opt_out !== false) {
+          return;
+        }
         const hashKey = this.appConfig.analytics.hashKey;
         if (!hashKey || hashKey.length < 32) {
           return;
@@ -122,6 +134,20 @@ export class AnalyticsService implements OnModuleInit, OnModuleDestroy {
     } catch {
       this.logger.warn('ANALYTICS_RECORD_UNAVAILABLE');
     }
+  }
+
+  async deleteAccountEvents(userId: string, client?: AnalyticsQueryable): Promise<number> {
+    const hashKey = this.appConfig?.analytics?.hashKey;
+    if (!hashKey || hashKey.length < 32) {
+      return 0;
+    }
+    const actorKey = computeAnalyticsActorKey(userId, hashKey);
+    const runner = client ?? this.db;
+    const result = await runner.query(
+      'DELETE FROM analytics_events WHERE actor_key = $1',
+      [actorKey],
+    );
+    return result.rowCount ?? 0;
   }
 
   async flush(): Promise<void> {
