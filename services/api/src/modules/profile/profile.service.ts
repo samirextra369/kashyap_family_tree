@@ -17,6 +17,7 @@ import {
   Optional,
   ConflictException,
 } from '@nestjs/common';
+import { APP_CONFIG, AppConfig } from '../../platform/config/app-config';
 import { readPersonalProfile, validatePersonalProfile } from './profile-onboarding';
 import { DatabaseService } from '../../database/database.service';
 import { PersonRecord, PersonRepository } from '../../database/repositories/person.repository';
@@ -87,6 +88,7 @@ export class ProfileService implements OnModuleInit, OnModuleDestroy {
     @Optional() private readonly images?: ImageDerivativesService,
     @Optional() private readonly processor: ImageProcessorService = new ImageProcessorService(),
     @Optional() private readonly emailProvider?: EmailProvider,
+    @Optional() @Inject(APP_CONFIG) private readonly appConfig?: AppConfig,
   ) {
     this.hmacSecret = getMediaHmacSecret();
 
@@ -201,7 +203,9 @@ export class ProfileService implements OnModuleInit, OnModuleDestroy {
   }
 
   async completePersonalProfile(userId: string, body: unknown) {
-    const profile = validatePersonalProfile(body);
+    const minAge = this.appConfig?.minAge;
+    const enforceAge = !!minAge?.enforcementEnabled;
+    const profile = validatePersonalProfile(body, new Date(), enforceAge ? minAge!.years : undefined);
     return this.db.transaction(async client => {
       const result = await client.query('SELECT * FROM user_accounts WHERE id = $1 FOR UPDATE', [userId]);
       const user = result.rows[0];
@@ -218,6 +222,9 @@ export class ProfileService implements OnModuleInit, OnModuleDestroy {
           oldValue: { completed: !!previousProfile },
           newValue: { completed: true, sourceCalendar: profile.birthDate.calendar },
         }, client);
+      }
+      if (enforceAge) {
+        await client.query('UPDATE user_accounts SET min_age_attested_at = COALESCE(min_age_attested_at, NOW()) WHERE id = $1', [userId]);
       }
       return this.getMe(userId, client);
     });
