@@ -129,7 +129,10 @@ export class FcmPushProvider implements PushNotificationProvider {
       const details=result.body?.error?.details;
       const code=Array.isArray(details) ? details.find(d=>d?.['@type']===FCM_ERROR_TYPE)?.errorCode : undefined;
       if (result.status===401 || result.status===403) { this.cached=undefined; return {status:'TRANSIENT'}; }
-      if (code==='UNREGISTERED' || code==='INVALID_ARGUMENT') return {status:'INVALID_TOKEN'};
+      // Only UNREGISTERED proves the token is dead (same rule as send()). INVALID_ARGUMENT is also what FCM
+      // returns for a malformed payload; treating it as a dead token would wipe every recipient's registration
+      // on one payload bug. Reject this attempt and keep the token.
+      if (code==='UNREGISTERED') return {status:'INVALID_TOKEN'};
       if (code==='UNAVAILABLE' || code==='INTERNAL' || code==='QUOTA_EXCEEDED' || [429,500,502,503,504].includes(result.status)) return {status:'TRANSIENT'};
       return {status:'REJECTED'};
     } catch { return {status:'UNKNOWN'}; } // The request may have reached FCM. Never resend blindly.

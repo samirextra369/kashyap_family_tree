@@ -46,7 +46,8 @@ describe('E0-6 FCM batch provider: per-token outcomes', () => {
     const out = await provider.sendBatch(Array.from({ length: 8 }, (_, i) => ({ token: tok(i), deliveryId: id })));
     expect(out).toEqual([
       { status: 'ACCEPTED', receiptHash: createHash('sha256').update(receipt).digest('hex') },
-      { status: 'INVALID_TOKEN' }, { status: 'INVALID_TOKEN' },
+      // INVALID_ARGUMENT keeps the token (it can be a payload error): rejected, not deactivated.
+      { status: 'INVALID_TOKEN' }, { status: 'REJECTED' },
       { status: 'TRANSIENT' }, { status: 'TRANSIENT' }, { status: 'TRANSIENT' },
       { status: 'REJECTED' }, { status: 'UNKNOWN' },
     ]);
