@@ -106,6 +106,24 @@ describe('E0-5 chat push', () => {
     expect(ctx.chat.messages).toHaveBeenCalledTimes(1);
   });
 
+  it('closes a revoked user at the 10 s auth re-check, long before the 60 s resync', async () => {
+    const ctx = setup(); await join(ctx);
+    ctx.chat.access.mockRejectedValue(new Error('suspended'));
+    await jest.advanceTimersByTimeAsync(9_000);
+    expect(ctx.ws.close).not.toHaveBeenCalled();
+    await jest.advanceTimersByTimeAsync(1_500);
+    expect(ctx.ws.close).toHaveBeenCalledWith(4403, expect.any(String));
+  });
+
+  it('auth re-check reads no messages and makes at most 3 access calls in 30 s', async () => {
+    const ctx = setup(); await join(ctx);
+    ctx.chat.messages.mockClear(); ctx.chat.access.mockClear();
+    await jest.advanceTimersByTimeAsync(30_500);
+    expect(ctx.chat.messages).not.toHaveBeenCalled();
+    expect(ctx.chat.access.mock.calls.length).toBeLessThanOrEqual(3);
+    expect(ctx.ws.close).not.toHaveBeenCalled();
+  });
+
   it('unregisters from the subscriber when the socket closes', async () => {
     const ctx = setup(); await join(ctx);
     expect(ctx.listeners.get('c1')!.size).toBe(1);
@@ -146,8 +164,9 @@ describe('E0-5 chat push', () => {
   });
 
   it('validates the new chat config ranges', () => {
-    expect(loadAppConfig({ NODE_ENV: 'test' } as NodeJS.ProcessEnv).chat).toEqual({ resyncSeconds: 60, degradedPollSeconds: 5 });
+    expect(loadAppConfig({ NODE_ENV: 'test' } as NodeJS.ProcessEnv).chat).toEqual({ resyncSeconds: 60, degradedPollSeconds: 5, authRecheckSeconds: 10 });
     expect(() => loadAppConfig({ NODE_ENV: 'test', CHAT_RESYNC_SECONDS: '5' } as NodeJS.ProcessEnv)).toThrow(/CHAT_RESYNC_SECONDS/);
+    expect(() => loadAppConfig({ NODE_ENV: 'test', CHAT_AUTH_RECHECK_SECONDS: '4' } as NodeJS.ProcessEnv)).toThrow(/CHAT_AUTH_RECHECK_SECONDS/);
     expect(() => loadAppConfig({ NODE_ENV: 'test', CHAT_DEGRADED_POLL_SECONDS: '60' } as NodeJS.ProcessEnv)).toThrow(/CHAT_DEGRADED_POLL_SECONDS/);
   });
 });

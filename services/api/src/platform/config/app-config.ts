@@ -49,6 +49,7 @@ const schema = z.object({
   MIN_AGE_YEARS: int(13, 21).optional(),
   CHAT_RESYNC_SECONDS: int(15, 600).optional(),
   CHAT_DEGRADED_POLL_SECONDS: int(2, 30).optional(),
+  CHAT_AUTH_RECHECK_SECONDS: int(5, 60).optional(),
   THROTTLE_LIMIT: int(1, 1_000_000).optional(),
   THROTTLE_TTL_MS: int(1_000, 3_600_000).optional(),
   DATABASE_URL: z.string().optional().refine(v => v === undefined || /^postgres(ql)?:\/\//.test(v),
@@ -72,7 +73,7 @@ export interface AppConfig {
   /** IAM-08 / D-07 (pending sign-off): reject profile saves below the minimum age. Default off. */
   minAge: { enforcementEnabled: boolean; years: number };
   /** E0-5: chat sockets are pushed by Redis signals; these are the safety nets. */
-  chat: { resyncSeconds: number; degradedPollSeconds: number };
+  chat: { resyncSeconds: number; degradedPollSeconds: number; authRecheckSeconds: number };
   devLoginEnabled: boolean;
   devHeuristicOnlyScan: boolean;
   /** api | worker | all (default). See platform/runtime/process-role.ts. */
@@ -135,7 +136,7 @@ export function loadAppConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
       ttlMs: data.THROTTLE_TTL_MS ?? 60_000,
     },
     minAge: { enforcementEnabled: env.MIN_AGE_ENFORCEMENT_ENABLED === 'true', years: data.MIN_AGE_YEARS ?? 16 },
-    chat: { resyncSeconds: data.CHAT_RESYNC_SECONDS ?? 60, degradedPollSeconds: data.CHAT_DEGRADED_POLL_SECONDS ?? 5 },
+    chat: { resyncSeconds: data.CHAT_RESYNC_SECONDS ?? 60, degradedPollSeconds: data.CHAT_DEGRADED_POLL_SECONDS ?? 5, authRecheckSeconds: data.CHAT_AUTH_RECHECK_SECONDS ?? 10 },
     devLoginEnabled: devLogin,
     devHeuristicOnlyScan: devScan,
     role,

@@ -52,8 +52,8 @@ export class ChatGateway implements OnApplicationBootstrap, OnModuleDestroy {
  private connect(ws:WebSocket){
   let token:string|null=null,conversation:string|null=null,lastSnapshot='',busy=false,again=false;
   let serial=Promise.resolve(),windowAt=Date.now(),frames=0;
-  let unregister:(()=>void)|null=null,debounce:NodeJS.Timeout|null=null,typingTimer:NodeJS.Timeout|null=null,expTimer:NodeJS.Timeout|null=null,resync:NodeJS.Timeout|null=null;
-  const resyncMs=(this.config?.chat.resyncSeconds??60)*1000,degradedMs=(this.config?.chat.degradedPollSeconds??5)*1000;
+  let unregister:(()=>void)|null=null,debounce:NodeJS.Timeout|null=null,typingTimer:NodeJS.Timeout|null=null,expTimer:NodeJS.Timeout|null=null,resync:NodeJS.Timeout|null=null,recheck:NodeJS.Timeout|null=null;
+  const resyncMs=(this.config?.chat.resyncSeconds??60)*1000,degradedMs=(this.config?.chat.degradedPollSeconds??5)*1000,recheckMs=(this.config?.chat.authRecheckSeconds??10)*1000;
   const send=(value:unknown)=>{if(ws.readyState===WebSocket.OPEN){if(ws.bufferedAmount>1048576)ws.close(1008,'Slow consumer');else ws.send(JSON.stringify(value));}};
   const deadline=setTimeout(()=>{if(!token)ws.close(4401,'Authentication required');},5000);
   const currentUser=async()=>{
@@ -105,6 +105,13 @@ export class ChatGateway implements OnApplicationBootstrap, OnModuleDestroy {
    if(wait<=0){ws.close(4401,'Session expired');return;}
    expTimer=setTimeout(armExpiry,Math.min(wait,MAX_TIMER_MS));expTimer.unref();
   };
+  /** Cheap authorization re-check (no message or typing reads): catches suspension, protection and role removal. */
+  const authCheck=async()=>{
+   if(!token||!conversation||ws.readyState!==WebSocket.OPEN)return;
+   let user;try{user=await currentUser();}catch{ws.close(4401,'Session expired');return;}
+   try{await this.chat.access(conversation,user);}catch{ws.close(4403,'Session or conversation access expired');}
+  };
+  recheck=setInterval(()=>{void authCheck();},recheckMs);recheck.unref();
   armResync();deadline.unref();
   const unState=this.subscriber.onStateChange(armResync);
   ws.on('message',(data,isBinary)=>{
@@ -138,7 +145,7 @@ export class ChatGateway implements OnApplicationBootstrap, OnModuleDestroy {
   ws.on('close',()=>{
    unregister?.();unState();
    for(const t of [debounce,typingTimer,expTimer])if(t)clearTimeout(t);
-   if(resync)clearInterval(resync);clearTimeout(deadline);
+   if(resync)clearInterval(resync);if(recheck)clearInterval(recheck);clearTimeout(deadline);
   });
   ws.on('error',()=>ws.terminate());
  }
