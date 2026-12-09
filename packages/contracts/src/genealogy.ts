@@ -37,9 +37,15 @@ export interface PersonDetailDto extends PersonSummaryDto {
   names: PersonNameDto[];
   birthDateBs?: string;
   birthDateAd?: string;
+  /** CAL-08: BS date outside BS 2000-2090; stored without an AD date. */
+  birthDateBsOnly?: boolean;
+  /** e.g. "1985-05-10 BS (BS only)"; absent when an AD date exists or the date is in the table. */
+  birthDateLabel?: string;
   birthPlace?: string;
   deathDateBs?: string;
   deathDateAd?: string;
+  deathDateBsOnly?: boolean;
+  deathDateLabel?: string;
   deathPlace?: string;
   gotra: string;
   kuldevata?: string;

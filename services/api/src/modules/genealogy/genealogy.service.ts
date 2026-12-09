@@ -34,6 +34,7 @@ import { AuditOutboxRepository } from '../../database/repositories/audit-outbox.
 import { DatabaseService } from '../../database/database.service';
 import { PrivacyEngineService, ViewerContext } from './privacy/privacy-engine.service';
 import { DuplicateService } from './duplicate.service';
+import { bsOnlyLabel, isBsOnlyDate } from './bs-only-date';
 import { PoolClient } from 'pg';
 
 export const GENEALOGY_TEST_FIXTURE_MODE = 'GENEALOGY_TEST_FIXTURE_MODE';
@@ -458,6 +459,8 @@ export class GenealogyService {
   }
 
   async createPerson(dto: CreatePersonDto | AdminCreatePersonDto, actor?: ActorContext): Promise<PersonDetailDto> {
+    isBsOnlyDate(dto.birthDateBs, dto.birthDateAd, 'birthDateBs');
+    isBsOnlyDate(dto.deathDateBs, dto.deathDateAd, 'deathDateBs');
     // 1. Mandatory Justification Validation (minimum 10 characters, non-boilerplate)
     const justification = (dto as AdminCreatePersonDto).justificationReason?.trim();
     if (!justification || justification.length < 10 || /^(test|none|n\/a|asdf|created|person created|admin create)$/i.test(justification)) {
@@ -696,6 +699,8 @@ export class GenealogyService {
   }
 
   async updatePerson(id: string, dto: AdminUpdatePersonDto, actor: ActorContext): Promise<PersonDetailDto> {
+    isBsOnlyDate(dto.birthDateBs, dto.birthDateAd, 'birthDateBs');
+    isBsOnlyDate(dto.deathDateBs, dto.deathDateAd, 'deathDateBs');
     if (dto.version === undefined || dto.version === null || typeof dto.version !== 'number') {
       throw new BadRequestException({
         errorCode: ErrorCode.STALE_UPDATE_DETECTED,
@@ -946,10 +951,14 @@ export class GenealogyService {
         birthYearBs: person.birth_year_bs,
         birthDateBs: person.birth_date_bs,
         birthDateAd: person.birth_date_ad,
+        birthDateBsOnly: !!bsOnlyLabel(person.birth_date_bs, person.birth_date_ad),
+        birthDateLabel: bsOnlyLabel(person.birth_date_bs, person.birth_date_ad) ?? undefined,
         birthPlace: person.birth_place,
         deathYearBs: person.death_year_bs,
         deathDateBs: person.death_date_bs,
         deathDateAd: person.death_date_ad,
+        deathDateBsOnly: !!bsOnlyLabel(person.death_date_bs, person.death_date_ad),
+        deathDateLabel: bsOnlyLabel(person.death_date_bs, person.death_date_ad) ?? undefined,
         deathPlace: person.death_place,
         gotra: person.gotra,
         kuldevata: person.kuldevata,

@@ -161,6 +161,19 @@ export class PrivacyEngineService {
    * Removes unconditional admin bypass so user-level PRIVATE fields and minor protections are respected.
    */
   public filterPersonDetail(detail: PersonDetailDto, viewer?: ViewerContext): PersonDetailDto {
+    return this.dropRedactedBsOnly(detail, this.projectPersonDetail(detail, viewer));
+  }
+
+  /** CAL-08: a BS-only label must never outlive a redacted birth date. */
+  private dropRedactedBsOnly(detail: PersonDetailDto, filtered: PersonDetailDto): PersonDetailDto {
+    if (filtered.birthDateBs !== detail.birthDateBs) {
+      filtered.birthDateBsOnly = undefined;
+      filtered.birthDateLabel = undefined;
+    }
+    return filtered;
+  }
+
+  private projectPersonDetail(detail: PersonDetailDto, viewer?: ViewerContext): PersonDetailDto {
     const isAdmin = this.isAuthorizedAdmin(viewer, detail.branchId);
     const isMinor = this.isMinorOrUncertainAge(detail);
     const isDeceased = detail.livingStatus === LivingStatus.DECEASED;
@@ -181,10 +194,14 @@ export class PrivacyEngineService {
       birthYearAd: detail.birthYearAd,
       birthDateBs: detail.birthDateBs,
       birthDateAd: detail.birthDateAd,
+      birthDateBsOnly: detail.birthDateBsOnly,
+      birthDateLabel: detail.birthDateLabel,
       birthPlace: detail.birthPlace,
       deathYearBs: detail.deathYearBs,
       deathDateBs: detail.deathDateBs,
       deathDateAd: detail.deathDateAd,
+      deathDateBsOnly: detail.deathDateBsOnly,
+      deathDateLabel: detail.deathDateLabel,
       deathPlace: detail.deathPlace,
       gotra: detail.gotra,
       kuldevata: detail.kuldevata,
