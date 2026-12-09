@@ -1,25 +1,62 @@
-import { Injectable, Logger, OnApplicationBootstrap } from '@nestjs/common';
+import { Injectable, Logger, OnApplicationBootstrap, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
 import { runsBackgroundJobs } from '../platform/runtime/process-role';
 import { DatabaseService } from './database.service';
 import { NAME_KEY_VERSION, personNameKeyColumns } from './repositories/name-keys';
+
+const BACKFILL_INTERVAL_MS = 5 * 60 * 1000;
+const BACKFILL_TICK_BATCH_SIZE = 500;
 
 /**
  * Fills person_names.name_key / phonetic_key (migration 084) for rows that have none or an older translit
  * version. Batched, idempotent and safe to run on several workers at once (FOR UPDATE SKIP LOCKED): a row
  * leaves the work set as soon as it carries the current version. It also picks up rows written by code that
- * does not compute keys itself. Logs counts only, never names.
+ * does not compute keys itself, both at startup and via a periodic worker tick. Logs counts only, never names.
  */
 @Injectable()
-export class NameKeyBackfillService implements OnApplicationBootstrap {
+export class NameKeyBackfillService implements OnModuleInit, OnApplicationBootstrap, OnModuleDestroy {
   private readonly logger = new Logger(NameKeyBackfillService.name);
+  private timer?: NodeJS.Timeout;
+  private running?: Promise<number>;
 
   constructor(private readonly db: DatabaseService) {}
+
+  onModuleInit(): void {
+    if (process.env.NODE_ENV === 'test' || !runsBackgroundJobs() || this.db?.getIsMemoryDb?.()) return;
+    this.timer = setInterval(() => {
+      if (this.running) return;
+      this.running = this.tick()
+        .catch((err: unknown) => {
+          this.logger.error(`Name key backfill tick failed: ${err instanceof Error ? err.message : 'unknown error'}`);
+          return 0;
+        })
+        .finally(() => {
+          this.running = undefined;
+        });
+    }, BACKFILL_INTERVAL_MS);
+    this.timer.unref();
+  }
 
   onApplicationBootstrap(): void {
     if (process.env.NODE_ENV === 'test' || !runsBackgroundJobs() || this.db.getIsMemoryDb()) return;
     void this.backfillAll().catch((err: unknown) =>
       this.logger.error(`Name key backfill failed: ${err instanceof Error ? err.message : 'unknown error'}`),
     );
+  }
+
+  async onModuleDestroy(): Promise<void> {
+    if (this.timer) {
+      clearInterval(this.timer);
+      this.timer = undefined;
+    }
+    await this.running;
+  }
+
+  /** Processes one bounded batch (for periodic background ticks and direct test invocation). */
+  async tick(limit = BACKFILL_TICK_BATCH_SIZE): Promise<number> {
+    if (this.db.getIsMemoryDb()) return 0;
+    const updated = await this.backfillBatch(limit);
+    if (updated > 0) this.logger.log(`Name key backfill tick updated ${updated} rows`);
+    return updated;
   }
 
   /** Processes at most `limit` rows and returns how many were updated. */
