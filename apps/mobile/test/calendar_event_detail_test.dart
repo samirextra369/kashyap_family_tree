@@ -155,4 +155,70 @@ void main() {
     expect(find.text('Do not display'), findsNothing);
     expect(find.textContaining('Event unavailable'), findsOneWidget);
   });
+
+  testWidgets(
+      'event detail renders deviceLocal.label below Nepal time without sending unverified tz',
+      (tester) async {
+    final api = GenealogyApiService(client: MockClient((r) async {
+      expect(r.url.path, '/calendar/events/event');
+      expect(r.url.queryParameters.containsKey('tz'), isFalse);
+      return jsonResponse({
+        'id': 'event',
+        'title': 'Timed gathering',
+        'canManage': false,
+        'isAllDay': false,
+        'lifecycleState': 'ACTIVE',
+        'startsAt': '2026-11-10T04:15:00Z',
+        'deviceLocal': {
+          'timeZone': 'Europe/London',
+          'date': '2026-11-10',
+          'time': '04:15',
+          'utcOffsetMinutes': 0,
+          'label': '10:00 NPT · 04:15 London',
+        },
+      });
+    }))
+      ..setAuthToken('mock');
+    addTearDown(api.dispose);
+    await tester.pumpWidget(MaterialApp(
+        home: CalendarEventDetailScreen(api: api, eventId: 'event')));
+    await tester.pumpAndSettle();
+
+    final nepalFinder = find.textContaining('2026-11-10 10:00');
+    final localFinder = find.byKey(const ValueKey('detail-device-local-time'));
+    expect(nepalFinder, findsOneWidget);
+    expect(localFinder, findsOneWidget);
+    expect(find.text('10:00 NPT · 04:15 London'), findsOneWidget);
+    expect(tester.getTopLeft(nepalFinder).dy,
+        lessThan(tester.getTopLeft(localFinder).dy));
+  });
+
+  testWidgets('all-day event hides deviceLocal even if present in payload',
+      (tester) async {
+    final api = GenealogyApiService(
+        client: MockClient((_) async => jsonResponse({
+              'id': 'event',
+              'title': 'All-day gathering',
+              'canManage': false,
+              'isAllDay': true,
+              'lifecycleState': 'ACTIVE',
+              'startsAt': '2026-11-10T04:15:00Z',
+              'solarDate': '2083-07-24',
+              'deviceLocal': {
+                'timeZone': 'Europe/London',
+                'date': '2026-11-10',
+                'time': '04:15',
+                'utcOffsetMinutes': 0,
+                'label': '10:00 NPT · 04:15 London',
+              },
+            })))
+      ..setAuthToken('mock');
+    addTearDown(api.dispose);
+    await tester.pumpWidget(MaterialApp(
+        home: CalendarEventDetailScreen(api: api, eventId: 'event')));
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(const ValueKey('detail-device-local-time')), findsNothing);
+    expect(find.text('10:00 NPT · 04:15 London'), findsNothing);
+  });
 }

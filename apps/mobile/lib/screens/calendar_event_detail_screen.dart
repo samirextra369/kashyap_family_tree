@@ -251,6 +251,22 @@ class _CalendarEventDetailScreenState extends State<CalendarEventDetailScreen>
                                 if (event['startsAt'] is String)
                                   Text(formatNepalInstant(
                                       event['startsAt'] as String)),
+                                if (event['startsAt'] is String &&
+                                    event['isAllDay'] != true &&
+                                    event['deviceLocal'] is Map &&
+                                    event['deviceLocal']['label'] is String &&
+                                    (event['deviceLocal']['label'] as String)
+                                        .trim()
+                                        .isNotEmpty)
+                                  Padding(
+                                    padding: const EdgeInsets.only(top: 4),
+                                    child: Text(
+                                      (event['deviceLocal']['label'] as String)
+                                          .trim(),
+                                      key: const ValueKey(
+                                          'detail-device-local-time'),
+                                    ),
+                                  ),
                                 if (event['solarDate'] is String)
                                   Text(
                                       'विक्रम संवत् (BS): ${event['solarDate']}'),
