@@ -239,7 +239,7 @@ class PersonDetail extends PersonSummary {
       branchId: json['branchId'],
       branchName: json['branchName'] ?? json['branchNameNepali'],
       birthYearBs: json['birthYearBs'],
-      birthYearAd: json['birthYearAd'],
+      birthYearAd: json['birthDateBsOnly'] == true ? null : json['birthYearAd'],
       deathYearBs: json['deathYearBs'],
       avatarUrl: json['avatarUrl'],
       isClaimed: json['isClaimed'] == true,
@@ -249,14 +249,14 @@ class PersonDetail extends PersonSummary {
       isMinorProtected: json['isMinorProtected'] == true,
       names: namesList,
       birthDateBs: json['birthDateBs'] ?? json['dateOfBirthBs'],
-      birthDateAd: json['birthDateAd'],
+      birthDateAd: json['birthDateBsOnly'] == true ? null : json['birthDateAd'],
       birthDateBsOnly: json['birthDateBsOnly'] == true,
       birthDateLabel: json['birthDateLabel'] is String
           ? json['birthDateLabel'] as String
           : null,
       birthPlace: json['birthPlace'],
       deathDateBs: json['deathDateBs'] ?? json['dateOfDeathBs'],
-      deathDateAd: json['deathDateAd'],
+      deathDateAd: json['deathDateBsOnly'] == true ? null : json['deathDateAd'],
       deathDateBsOnly: json['deathDateBsOnly'] == true,
       deathDateLabel: json['deathDateLabel'] is String
           ? json['deathDateLabel'] as String

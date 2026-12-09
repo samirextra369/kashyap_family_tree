@@ -319,7 +319,8 @@ class _PersonDetailScreenState extends State<PersonDetailScreen> {
     required String? label,
   }) {
     if (bsOnly) {
-      if (label != null && label.isNotEmpty) return label;
+      final trimmed = label?.trim();
+      if (trimmed != null && trimmed.isNotEmpty) return trimmed;
       if (dateBs != null && dateBs.isNotEmpty) return '$dateBs BS (BS only)';
       if (yearBs != null) return '$yearBs BS (BS only)';
       return '—';
