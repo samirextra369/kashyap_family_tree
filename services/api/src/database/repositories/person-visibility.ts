@@ -47,7 +47,8 @@ export function appendPersonVisibilityConditions(
   if (isSuperAdmin) return;
   if (viewer?.userId) {
     const isVerified = Boolean(viewer.isVerifiedMember || viewer.roles?.includes('VERIFIED_MEMBER') || viewer.roles?.includes('SUPER_ADMIN'));
-    const allowedVisibilities = isVerified ? "('PUBLIC', 'VERIFIED_COMMUNITY')" : "('PUBLIC')";
+    // RELATIVES lists the record for verified members (field-level distance gating is in the privacy engine).
+    const allowedVisibilities = isVerified ? "('PUBLIC', 'VERIFIED_COMMUNITY', 'RELATIVES')" : "('PUBLIC')";
     params.push(viewer.userId);
     const uParam = params.length;
 
@@ -55,7 +56,7 @@ export function appendPersonVisibilityConditions(
     if (viewer.personId) {
       params.push(viewer.personId);
       const pParam = params.length;
-      immFamilyCond = ` OR (p.profile_visibility = 'IMMEDIATE_FAMILY' AND (p.id = $${pParam} OR p.id IN (SELECT spouse_id FROM spouse_links WHERE person_id = $${pParam} AND (status IS NULL OR status <> 'CANCELLED') AND confidence = 'VERIFIED' UNION SELECT person_id FROM spouse_links WHERE spouse_id = $${pParam} AND (status IS NULL OR status <> 'CANCELLED') AND confidence = 'VERIFIED' UNION SELECT parent_id FROM parent_links WHERE child_id = $${pParam} AND confidence = 'VERIFIED' UNION SELECT child_id FROM parent_links WHERE parent_id = $${pParam} AND confidence = 'VERIFIED')))`;
+      immFamilyCond = ` OR (p.profile_visibility IN ('IMMEDIATE_FAMILY', 'RELATIVES') AND (p.id = $${pParam} OR p.id IN (SELECT spouse_id FROM spouse_links WHERE person_id = $${pParam} AND (status IS NULL OR status <> 'CANCELLED') AND confidence = 'VERIFIED' UNION SELECT person_id FROM spouse_links WHERE spouse_id = $${pParam} AND (status IS NULL OR status <> 'CANCELLED') AND confidence = 'VERIFIED' UNION SELECT parent_id FROM parent_links WHERE child_id = $${pParam} AND confidence = 'VERIFIED' UNION SELECT child_id FROM parent_links WHERE parent_id = $${pParam} AND confidence = 'VERIFIED')))`;
     }
 
     if (branchAdminBranches.length > 0) {

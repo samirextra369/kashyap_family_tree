@@ -4,14 +4,17 @@ import { createHash } from 'crypto';
 import { DatabaseService } from '../../database/database.service';
 import { AuditOutboxRepository } from '../../database/repositories/audit-outbox.repository';
 import { allowedFields, uuid } from '../../common/validation/request-fields';
-import { EventAudienceScope, GenealogyAudienceSelection } from '@kashyap/contracts';
+import { EventAudienceScope, GenealogyAudienceSelection, PrivacyVisibility, Role } from '@kashyap/contracts';
+import { PrivacyEngineService } from '../genealogy';
 import { verifiedCalendarIdentity } from './calendar-eligibility';
 import { assertOrganizerLinkedForFamilyScope } from './calendar-organizer-policy';
 
-const visible="p.is_archived=FALSE AND p.is_minor_protected=FALSE AND p.profile_visibility IN ('PUBLIC','VERIFIED_COMMUNITY')";
+const visible="p.is_archived=FALSE AND p.is_minor_protected=FALSE AND p.profile_visibility IN ('PUBLIC','VERIFIED_COMMUNITY','RELATIVES')";
 
 @Injectable()
 export class CalendarAudienceService {
+ // PRF-04 / AC-PRF-04-4: the preview lists Persons through the same engine decision as profile, search and tree.
+ private readonly privacy=new PrivacyEngineService();
  constructor(private readonly db:DatabaseService,private readonly audit:AuditOutboxRepository,private readonly settings:ApplicationSettingsService){}
  selection(input:any):GenealogyAudienceSelection {
   allowedFields(input,['type','branchId','generation','ancestorPersonId']);
@@ -50,6 +53,11 @@ export class CalendarAudienceService {
    (r.role IN ('SUPER_ADMIN','CENTRAL_ADMIN') OR (r.branch_id=$2 AND r.role NOT IN ('GUEST','REGISTERED_USER'))) LIMIT 1`,[userId,branchId])).rows.length)
    throw new ForbiddenException('Selection is outside current branch membership');
  }
+ /** Same engine decision as profile, search and tree: Persons the organizer may not see are never listed. */
+ private listed<T extends {id:string;profile_visibility?:PrivacyVisibility;is_archived?:boolean;branch_id?:string}>(nodes:T[],actor:{person_id:string|null;roles:string[]},userId:string):T[]{
+  const viewer={userId,personId:actor.person_id??undefined,roles:actor.roles as Role[],isVerifiedMember:true};
+  return nodes.filter(p=>this.privacy.isRecordVisible(p,viewer));
+ }
  private async context(tx:any){return (await tx.query("SELECT txid_current_snapshot()::text AS snapshot,clock_timestamp() AS captured_at")).rows[0];}
  async resolve(userId:string,selection:GenealogyAudienceSelection,audienceScope:string,branchId:string|null,tx:any){
   const actor=await this.member(userId,tx,audienceScope);
@@ -69,6 +77,7 @@ export class CalendarAudienceService {
     UNION SELECT p.id FROM walk w JOIN parent_links l ON l.parent_id=w.id AND l.confidence='VERIFIED' AND l.parent_type IN ('BIOLOGICAL','ADOPTIVE')
      JOIN persons p ON p.id=l.child_id WHERE ${visible})
     SELECT p.id,p.version,p.branch_id,p.generation,p.profile_visibility,p.is_minor_protected,p.is_archived FROM walk w JOIN persons p ON p.id=w.id LIMIT $2`,[root.id,policy.maxPersons+1])).rows;
+   nodes=this.listed(nodes,actor,userId);
    if(nodes.length>policy.maxPersons)throw new BadRequestException(`Selection exceeds ${policy.maxPersons} visible Persons; select a narrower audience`);
    const ids=nodes.map(p=>p.id);
    edges=(await tx.query(`SELECT id,parent_id,child_id,parent_type,confidence FROM parent_links
@@ -78,6 +87,7 @@ export class CalendarAudienceService {
    await this.scope(userId,selection.branchId,tx);
    nodes=(await tx.query(`SELECT p.id,p.version,p.branch_id,p.generation,p.profile_visibility,p.is_minor_protected,p.is_archived FROM persons p WHERE ${visible}
     AND p.branch_id=$1 AND ($2::int IS NULL OR p.generation=$2) ORDER BY p.id LIMIT $3`,[selection.branchId,selection.type==='GENERATION'?selection.generation:null,policy.maxPersons+1])).rows;
+   nodes=this.listed(nodes,actor,userId);
    if(nodes.length>policy.maxPersons)throw new BadRequestException(`Selection exceeds ${policy.maxPersons} visible Persons; select a narrower audience`);
   }
   nodes.sort((a,b)=>a.id.localeCompare(b.id));

@@ -168,6 +168,8 @@ export enum PostStatus {
 export enum PrivacyVisibility {
   PUBLIC = 'PUBLIC',
   VERIFIED_COMMUNITY = 'VERIFIED_COMMUNITY',
+  /** PRF-04: kinship distance <= visibility.relatives_max_distance. Between IMMEDIATE_FAMILY and VERIFIED_COMMUNITY. */
+  RELATIVES = 'RELATIVES',
   IMMEDIATE_FAMILY = 'IMMEDIATE_FAMILY',
   PRIVATE = 'PRIVATE'
 }

@@ -841,6 +841,7 @@ export class DuplicateService {
         phoneVisibility: person.phone_visibility,
         addressVisibility: person.address_visibility,
         dobVisibility: person.dob_visibility,
+        profileVisibility: person.profile_visibility,
       },
       parents: parents.filter((p) => p.person !== null),
       spouses: spouses.filter((s) => s.person !== null),

@@ -1,4 +1,4 @@
-export type ApplicationSettingKey = 'calendar.max_invitees' | 'calendar.max_audience_persons' | 'calendar.max_audience_edges' | 'calendar.preview_ttl_minutes';
+export type ApplicationSettingKey = 'calendar.max_invitees' | 'calendar.max_audience_persons' | 'calendar.max_audience_edges' | 'calendar.preview_ttl_minutes' | 'visibility.relatives_max_distance';
 export interface ApplicationSettingDto {
  key: ApplicationSettingKey;
  type: 'INTEGER';
