@@ -20,7 +20,7 @@ describe('Governed cultural revision CMS (fictional content only)',()=>{
  async function create(){const res=await call(author,'/documents',draft());expect(res.status).toBe(201);return res.json() as Promise<any>;}
  async function step(d:any,actor:any,action:string,revision=1){const res=await call(actor,`/documents/${d.id}/transition`,{version:d.version,revision,action,reason:'Fictional independent '+action});expect(res.status).toBe(201);Object.assign(d,await res.json());}
  async function prepare(d:any,revision=1){
-  let res=await call(author,`/documents/${d.id}/approver`,{version:d.version,approverId:approver.id,reason:'Explicit fictional test representative designation'});expect(res.status).toBe(201);Object.assign(d,await res.json());
+  const res=await call(author,`/documents/${d.id}/approver`,{version:d.version,approverId:approver.id,reason:'Explicit fictional test representative designation'});expect(res.status).toBe(201);Object.assign(d,await res.json());
   await step(d,author,'SUBMIT',revision);await step(d,reviewer,'REVIEW',revision);await step(d,approver,'APPROVE',revision);
  }
  beforeAll(async()=>{

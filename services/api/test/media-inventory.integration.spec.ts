@@ -54,7 +54,7 @@ describe('Resumable private media inventory and guarded recovery (real PostgreSQ
   await module.get(UserRepository).assignRole(author.id,Role.SUPER_ADMIN,null);author.roleAssignments.push({role:Role.SUPER_ADMIN,branchId:null});author.roles.push(Role.SUPER_ADMIN);
  });
  afterAll(async()=>{if(app)await app.close();if(iso)await iso.drop();if(storage)await files.rm(storage,{recursive:true,force:true});if(oldStorage===undefined)delete process.env.STORAGE_PATH;else process.env.STORAGE_PATH=oldStorage;});
- let runId:string;let assets:any[]=[];let oldOrphan:string,youngOrphan:string;
+ let runId:string;const assets:any[]=[];let oldOrphan:string,youngOrphan:string;
  const inventory=()=>app.get(MediaInventoryService);
  async function complete(id:string){for(let i=0;i<40;i++){if((await inventory().report(author,id)).run.status==='COMPLETE')return;await inventory().advance(author,id);}throw new Error('Inventory did not complete');}
  it('enforces current global authority and never returns content or storage paths',async()=>{
