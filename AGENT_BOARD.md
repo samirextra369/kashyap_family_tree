@@ -27,8 +27,8 @@ Anything outside your lane (`app.module.ts`, `package.json`, `pnpm-lock.yaml`, a
 | E4-6 unlinked organizer, late claimers | agy | After E4-1 | |
 | E2-6 device-local start time | agy | After E4-6 | |
 | E2-5 BS-only dates before 2000 | agy | After E2-6 | Never invent an AD date |
-| E1-3 access invites | opencode | **In progress** (plan approved with 5 fixes) | Migration 077, own hash key, no timing leak, no docs edits |
-| E0-3b Reels transcoding in the worker | opencode | After E1-3 | Respect `runsBackgroundJobs()` |
+| E1-3 access invites | Sonnet (reassigned) | Queued: next free slot | opencode's free model hit its usage cap before writing code. Build from `../E1-3-plan.md` + the 5 approved fixes. Migration 077 |
+| E0-3b Reels transcoding in the worker | opencode | Ready (low priority) | Respect `runsBackgroundJobs()`. opencode runs on free models only: no security-sensitive stories |
 | E1-1 age floor 16 | Sonnet | Merged (`dfb8d8d`) | Switch default off (D-07 open); migration 076 |
 | E1-2 minor defaults 16–17 | Sonnet | Ready (starts when a RAM slot frees) | Behind the same switch |
 | E4-2 event card, E4-3 event group | TBD | After E0-5 | Chat lane |
