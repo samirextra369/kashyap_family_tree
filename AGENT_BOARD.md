@@ -22,7 +22,7 @@ Anything outside your lane (`app.module.ts`, `package.json`, `pnpm-lock.yaml`, a
 | E0-1, E0-2, E0-3 | Supervisor | Merged | |
 | P0 seed + HTTP, E1-4, E2-1, E4-4 | opencode | Merged | Reviewed. E4-4 got a 409 fix for proxy answers to app users |
 | E0-4 strict TS, `any` ratchet, boundary ratchet | Supervisor | Done (this commit) | Jest-based because ESLint is not set up; `auth/index.ts` is the public surface |
-| E0-4b restore ESLint (flat config, typescript-eslint) | Sonnet | After E0-6 | `pnpm lint` currently cannot run anywhere |
+| E0-4b restore ESLint (flat config, typescript-eslint) | Sonnet | Merged (`455b5f97`) | 0 errors, 158 warnings (6 rules at warn); CI lint step; admin lint skipped |
 | E0-5 chat push via Redis pub/sub | Sonnet | Merged (`4a8bd236`) | Review fix: 10 s auth re-check (closes revoked sockets in about 10.6 s) |
 | E0-6 push batching | Sonnet (agy out of credits) | **In progress** | Migration 082 reserved. Fake FCM; 10,000 reminders by 08:15 |
 | E4-1 RSVP roster | agy | Merged (`a750df58`) | Organizer-only `GET /calendar/events/:id/roster` |
@@ -35,7 +35,7 @@ Anything outside your lane (`app.module.ts`, `package.json`, `pnpm-lock.yaml`, a
 | E4-2 event card | agy #2 | Merged (`0b08fe4e`) | Passed review with no fixes. Migration 079 |
 | E4-3 event group | agy #2 | Merged (`81524c06`) | Supervisor fix: migration renumbered 080 → 081 (parallel clash) |
 | E3-1 matching and transliteration | Sonnet | Merged (`245ed874`) | Migration 084. Dart copy is generated (CI-only check) |
-| E3-6 revert cascade, E3-7 visibility freshness | Supervisor | Queued | Critical: privacy after a link is undone. Supervisor builds |
+| E3-6 revert cascade, E3-7 visibility freshness | Supervisor | **In progress** | Critical: privacy after a link is undone. Supervisor builds. Migration 085 reserved |
 
 ## Capacity
 At most **two builder agents run at once** (5.6 GB laptop), and one agy run at a time. agy owns two lanes, so its stories run in this order: E4-1 → E1-3 → E4-6 → E0-3b → E2-6 → E2-5.
@@ -52,7 +52,7 @@ At most **two builder agents run at once** (5.6 GB laptop), and one agy run at a
 - **Mobile:** show `deviceLocal.label`, the BS-only labels and event-group and event-card UI. Needs a time-zone plugin.
 
 ## Migration numbers
-The supervisor reserves a number for each story in its prompt (parallel agents clashed on 080). Next free: 085 (083 was reserved but unused).
+The supervisor reserves a number for each story in its prompt (parallel agents clashed on 080). Next free: 086 (083 was reserved but unused).
 
 ## Test notes
 - Run `calendar-audience.integration.spec.ts` on its own: inside a large hosted batch it timed out (7 of 10 failed after 19 min), alone it passes 10/10.
