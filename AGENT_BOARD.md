@@ -34,7 +34,7 @@ Anything outside your lane (`app.module.ts`, `package.json`, `pnpm-lock.yaml`, a
 | E1-2 minor defaults 16–17 | Sonnet | Merged (`16f888ef`) | Migration 078; `MinorPolicyService` via `'../profile'` for other lanes |
 | E4-2 event card | agy #2 | Merged (`0b08fe4e`) | Passed review with no fixes. Migration 079 |
 | E4-3 event group | agy #2 | Merged (`81524c06`) | Supervisor fix: migration renumbered 080 → 081 (parallel clash) |
-| E3-1 matching and transliteration | Sonnet | **In progress** | Spec in doc 15; fixtures M-01…M-12. Migration 084 reserved |
+| E3-1 matching and transliteration | Sonnet | Merged (`245ed874`) | Migration 084. Dart copy is generated (CI-only check) |
 | E3-6 revert cascade, E3-7 visibility freshness | Supervisor | Queued | Critical: privacy after a link is undone. Supervisor builds |
 
 ## Capacity
@@ -44,6 +44,12 @@ At most **two builder agents run at once** (5.6 GB laptop), and one agy run at a
 1. The builder works in its own worktree and branch (`agent/<story>-<slug>`), then **commits on that branch** once its tests pass. It never merges or pushes.
 2. It writes the hand-off summary (format in `AGENTS.md`) at the end of `opencode_output.md`, `agy_output.md` or `sonnet_output.md` in its worktree root. These files are not committed.
 3. The supervisor reviews the diff, runs the unit and hosted integration tests, fixes or returns the work, merges, and updates this board.
+
+## Follow-ups from reviews
+- **E3-2:** the create-person duplicate stop (`POST /people`, admins and verifiers) returns full `candidateMatches`, including Persons hidden from the actor. This is pre-existing. Return neutral candidates and no scores (doc 15 §7).
+- **Change requests:** gender defaults to `MALE` when missing. With the E3-1 sex signal, this penalises real female duplicates. Make the default unknown.
+- **person_names writers outside genealogy** (auth, change requests, seed) don't set match keys. The startup backfill and trigram fallback cover them; a periodic backfill tick would close the gap.
+- **Mobile:** show `deviceLocal.label`, the BS-only labels and event-group and event-card UI. Needs a time-zone plugin.
 
 ## Migration numbers
 The supervisor reserves a number for each story in its prompt (parallel agents clashed on 080). Next free: 085 (083 was reserved but unused).
