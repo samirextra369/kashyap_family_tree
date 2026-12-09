@@ -8,6 +8,7 @@ import { BS_CALENDAR_DATASET_VERSION } from '@kashyap/localization';
 export interface Capabilities {
   communityReels: boolean;
   chatCalls: boolean;
+  bsConversionApproved: boolean;
   minAppVersion: string;
   calendarDatasetVersion: string;
 }
@@ -15,10 +16,15 @@ export interface Capabilities {
 export const communityReelsEnabled = (env: NodeJS.ProcessEnv = process.env) => env.COMMUNITY_REELS_ENABLED === 'true';
 export const chatCallsEnabled = (env: NodeJS.ProcessEnv = process.env) => env.CHAT_CALLS_ENABLED === 'true';
 
-export function capabilities(env: NodeJS.ProcessEnv = process.env, minAppVersion = '0.0.0'): Capabilities {
+export function capabilities(
+  env: NodeJS.ProcessEnv = process.env,
+  minAppVersion = '0.0.0',
+  bsConversionApproved = false,
+): Capabilities {
   return {
     communityReels: communityReelsEnabled(env),
     chatCalls: chatCallsEnabled(env),
+    bsConversionApproved,
     minAppVersion,
     calendarDatasetVersion: BS_CALENDAR_DATASET_VERSION,
   };

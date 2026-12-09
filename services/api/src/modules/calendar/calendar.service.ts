@@ -1,9 +1,10 @@
+import type { PoolClient } from 'pg';
 import { createHash } from 'crypto';
 import { ApplicationSettingsService } from '../application-settings/application-settings.service';
 import { CalendarAudienceService } from './calendar-audience.service';
 import { calendarPeriod,periodCursor } from './calendar-period';
 import { validateViewerTimeZone,withDeviceLocal } from './calendar-local-time';
-import { isValidBsDate } from '@kashyap/localization';
+import { BS_CALENDAR_DATASET_VERSION, bsToAdApproved, getBsYearConfidence, isValidBsDate } from '@kashyap/localization';
 import { Injectable, BadRequestException, NotFoundException, ForbiddenException, ConflictException } from '@nestjs/common';
 import { DatabaseService } from '../../database/database.service';
 import { AuthenticatedUser } from '../auth/decorators/current-user.decorator';
@@ -29,7 +30,7 @@ export class CalendarService {
     if(year!==undefined&&year!==null&&(!Number.isInteger(year)||year<2000||year>2090))
       throw new BadRequestException(`Bikram Sambat year ${year} is outside supported range (BS 2000 - BS 2090)`);
   }
-  private validateDate(dto:any){
+  private validateDate(dto:any,bsConversionApproved=false){
     if(dto.startsAt){
       if(dto.solarDate||dto.tithiYearBs||dto.tithiMonthBs||dto.tithiPaksha||dto.tithiNumber)
         throw new BadRequestException('Use an explicit Gregorian time or a BS/Tithi source date; no inferred conversion is supported');
@@ -40,6 +41,13 @@ export class CalendarService {
       if(typeof dto.solarDate!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(dto.solarDate))throw new BadRequestException('Invalid solarDate format. Expected YYYY-MM-DD');
       const [year,month,day]=dto.solarDate.split('-').map(Number);this.validateBsYear(year);
       if(!isValidBsDate(year,month,day))throw new BadRequestException(`Invalid Bikram Sambat date: ${dto.solarDate}`);
+      if(bsConversionApproved){
+        const confidence=getBsYearConfidence(year);
+        const converted=confidence==='verified'?bsToAdApproved(year,month,day):null;
+        if(converted){
+          return {dateBs:dto.solarDate,startsAt:converted.toISOString(),provenance:{source:'SOLAR_BS',dateBs:dto.solarDate,conversionStatus:'CONVERTED',datasetVersion:BS_CALENDAR_DATASET_VERSION,confidence}};
+        }
+      }
       return {dateBs:dto.solarDate,startsAt:null,provenance:{source:'SOLAR_BS',dateBs:dto.solarDate}};
     }
     if(!dto.tithiYearBs||!dto.tithiMonthBs||!dto.tithiPaksha||!dto.tithiNumber)throw new BadRequestException('Complete valid Tithi metadata is mandatory when solarDate is not provided');
@@ -49,7 +57,7 @@ export class CalendarService {
     if(!Number.isInteger(dto.tithiNumber)||dto.tithiNumber<1||dto.tithiNumber>15)throw new BadRequestException('tithiNumber: Must be between 1 and 15');
     return {dateBs:null,startsAt:null,provenance:{source:'TITHI_ONLY',conversionStatus:'UNAVAILABLE',reason:'Authority-approved HG-004 conversion is required'}};
   }
-  private validate(dto:any){
+  private async validate(dto:any,client?:PoolClient){
     allowedFields(dto,keys);
     if(dto.audienceSelection!==undefined){
       this.audiences.selection(dto.audienceSelection);
@@ -60,7 +68,10 @@ export class CalendarService {
     if(!Object.values(EventAudienceScope).includes(dto.audienceScope))throw new BadRequestException('Invalid event audience');
     if(dto.branchId)uuid(dto.branchId,'branch');
     if(dto.location!==undefined&&dto.location!==null&&dto.location!=='')textField(dto.location,'Venue',255);
-    const date=this.validateDate(dto);
+    const bsApproved=Boolean(dto.solarDate)&&typeof this.settings?.bsConversionApproved==='function'
+      ?await this.settings.bsConversionApproved(client)
+      :false;
+    const date=this.validateDate(dto,bsApproved);
     const offsets=dto.reminderOffsets??[];
     if(!Array.isArray(offsets)||offsets.length>3||new Set(offsets).size!==offsets.length||offsets.some((x:any)=>![30,60,1440,10080].includes(x)))throw new BadRequestException('Choose up to three distinct reminder offsets: 30, 60, 1440 or 10080 minutes');
     if(offsets.length&&(!date.startsAt||new Date(date.startsAt).getTime()<=Date.now()))throw new BadRequestException('Reminders require an explicit future Gregorian event time; BS/Tithi conversion is unavailable');
@@ -239,7 +250,7 @@ export class CalendarService {
         }
       }
       // Replay precedes time-sensitive validation and preview consumption.
-      const date=this.validate(payload);
+      const date=await this.validate(payload,client);
       const confirmed=dto.audienceSelection!==undefined?await this.audiences.confirm(userId,dto,client):null;
       const preview=confirmed??await this.previewInvitations(userId,{invitedUserIds:dto.invitedUserIds??[],audienceScope:dto.audienceScope,branchId:dto.branchId},client);
       const e=(await client.query(`INSERT INTO calendar_events(host_user_id,title,description,event_type,audience_scope,branch_id,location,
@@ -314,11 +325,12 @@ export class CalendarService {
     return this.selectionTransaction(async client=>{
       const e=await this.locked(eventId,actor,client,dto.version);
       if(e.recurrence_rule_id)throw new ConflictException('Annual occurrences cannot be edited or shared; withdraw the recurring rule');
+      const isDerivedBsStart=Boolean(e.date_bs)&&e.provenance?.source==='SOLAR_BS';
       const current={title:e.title,description:e.description,eventType:e.event_type,audienceScope:e.audience_scope,branchId:e.branch_id,
         location:e.location,solarDate:e.date_bs,tithiYearBs:e.tithi_year_bs,tithiMonthBs:e.tithi_month_bs,tithiPaksha:e.tithi_paksha,tithiNumber:e.tithi_number,
-        startsAt:e.starts_at?new Date(e.starts_at).toISOString():undefined,reminderOffsets:e.reminder_offsets};
+        startsAt:!isDerivedBsStart&&e.starts_at?new Date(e.starts_at).toISOString():undefined,reminderOffsets:e.reminder_offsets};
       const next={...current,...dto};
-      const date=this.validate(next);await this.authorizeScope(actor.id,next,client);
+      const date=await this.validate(next,client);await this.authorizeScope(actor.id,next,client);
       if(e.audience_preview_id&&(dto.audienceScope!==undefined||dto.branchId!==undefined)&&dto.audienceSelection===undefined&&dto.invitedUserIds===undefined)
         throw new BadRequestException('Visibility changed; preview the genealogy audience again');
       const confirmed=dto.audienceSelection!==undefined?await this.audiences.confirm(actor.id,next,client):null;
@@ -628,7 +640,7 @@ export class CalendarService {
        LEFT JOIN LATERAL(SELECT full_name FROM person_names WHERE person_id=pu.person_id ORDER BY is_primary DESC,id LIMIT 1)pn ON TRUE
        WHERE i.event_id=$1 AND i.revoked_at IS NULL AND i.proxy_by IS NOT NULL ORDER BY i.updated_at,i.id`,[e.id],client)).rows:undefined;
     return {recurrenceRuleId:e.recurrence_rule_id??null,recurrenceYear:e.recurrence_year??null,audienceSelection:selection,id:e.id,createdByUserId:e.host_user_id,title:e.title,description:e.description??undefined,eventType:e.event_type,
-      audienceScope:e.audience_scope,branchId:e.branch_id,location:e.location,isAllDay:!e.starts_at,solarDate:e.date_bs,
+      audienceScope:e.audience_scope,branchId:e.branch_id,location:e.location,isAllDay:!e.starts_at||e.provenance?.source==='SOLAR_BS',solarDate:e.date_bs,
       tithiYearBs:e.tithi_year_bs,tithiMonthBs:e.tithi_month_bs,tithiPaksha:e.tithi_paksha,tithiNumber:e.tithi_number,
       startsAt:e.starts_at?new Date(e.starts_at).toISOString():null,reminderOffsets:e.reminder_offsets,version:e.version,lifecycleState:e.lifecycle_state,
       invitedUserIds:canManage?(await this.db.query('SELECT invited_user_id FROM event_invitations WHERE event_id=$1 AND revoked_at IS NULL ORDER BY invited_user_id',[e.id],client)).rows.map(r=>r.invited_user_id).filter((v:any)=>v):undefined,
