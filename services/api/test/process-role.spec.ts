@@ -6,15 +6,17 @@ import { ProfileService } from '../src/modules/profile/profile.service';
 import { ImageDerivativesService } from '../src/media/image-derivatives.service';
 import { OrphanCleanupService } from '../src/media/orphan-cleanup.service';
 import { LegacyMediaMigrationService } from '../src/media/legacy-media-migration.service';
+import { NameKeyBackfillService } from '../src/database/name-key-backfill.service';
 import { processRole, runsBackgroundJobs } from '../src/platform/runtime/process-role';
 import { loadAppConfig } from '../src/platform/config/app-config';
 
-// All 8 background loops (review A-5). Built without DI: only onModuleInit is exercised.
+// All 9 background loops (review A-5 + F-1). Built without DI: only onModuleInit is exercised.
 const LOOPS: Array<[string, any]> = [
   ['audit delivery', AuditDeliveryService], ['notification dispatcher', NotificationDispatcherService],
   ['calendar recurrence', CalendarRecurrenceService], ['calendar reminders', CalendarDeliveryService],
   ['media deletion queue', ProfileService], ['image derivatives', ImageDerivativesService],
   ['orphan cleanup', OrphanCleanupService], ['legacy media migration', LegacyMediaMigrationService],
+  ['name key backfill', NameKeyBackfillService],
 ];
 const instance = (cls: any) => Object.assign(Object.create(cls.prototype), { migrations: { runMigrations: async () => {} } });
 

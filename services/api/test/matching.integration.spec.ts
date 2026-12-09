@@ -129,6 +129,34 @@ describe('Matching v1 (doc 15) against Postgres', () => {
     ]);
   });
 
+  it('a person_names row written without keys gets them after one periodic tick (F-1)', async () => {
+    const id = await person([name('Bishnu Adhikari', 'en', true)]);
+    const inserted = await db.query<{ id: string }>(
+      `INSERT INTO person_names (person_id, language, first_name, last_name, full_name, is_primary)
+       VALUES ($1, 'ne', 'विष्णु', 'अधिकारी', 'विष्णु अधिकारी', FALSE) RETURNING id`,
+      [id],
+    );
+    const before = await db.query<{ name_key: string | null; phonetic_key: string | null; name_key_version: string | null }>(
+      'SELECT name_key, phonetic_key, name_key_version FROM person_names WHERE id = $1',
+      [inserted.rows[0].id],
+    );
+    expect(before.rows[0]).toEqual({ name_key: null, phonetic_key: null, name_key_version: null });
+
+    const updated = await backfill.tick();
+    expect(updated).toBe(1);
+
+    const after = await db.query<{ name_key: string | null; phonetic_key: string | null; name_key_version: string | null }>(
+      'SELECT name_key, phonetic_key, name_key_version FROM person_names WHERE id = $1',
+      [inserted.rows[0].id],
+    );
+    expect(after.rows[0]).toEqual({
+      name_key: 'bisnu adhikari',
+      phonetic_key: 'bisnu adikari',
+      name_key_version: 'translit.v1',
+    });
+    expect(await backfill.tick()).toBe(0);
+  });
+
   it('M-01: a Devanagari query with a BS year finds the Latin record with an AD date (old scorer: similarity 0)', async () => {
     const id = await person([name('Ram Prasad Adhikari', 'en', true)], { birth_date_ad: '1985-06-15', gender: 'MALE' });
     const matches = await duplicateRepo.findPotentialDuplicateMatches('राम प्रसाद अधिकारी', branchId, 2042, undefined, undefined, { gender: 'MALE' });
