@@ -37,7 +37,7 @@ Anything outside your lane (`app.module.ts`, `package.json`, `pnpm-lock.yaml`, a
 | E3-2 Find my family (scoped, rate limits) | agy #2 | Merged (`f4d8a453`) | Migration 087. Also fixed the create-person candidate leak. Passed review with no fixes |
 | E5-6 OEM background checklist + M-2 send ?tz= | agy #2 | **In progress** | Mobile; Flutter is CI-only; may add flutter_timezone (pinned) |
 | E4-7 reminder edge cases | agy #1 | **In progress** | Migration 091 reserved |
-| E5-5 pilot analytics (privacy-reviewed, off by default) | agy #3 | **In progress (resumed)** | WIP commit on its branch: migration 090, contracts, config, tests; no service yet |
+| E5-5 pilot analytics (privacy-reviewed, off by default) | agy #3 | Merged (`602a6439`) | Supervisor fix: minors excluded even with the age gate off, fail closed. No analytics opt-out yet (needed before closed beta) |
 | F-1 review follow-ups (gender default, name-key tick) | agy #2 | Merged (`baa4fa88`) | No fixes; 089 unused |
 | M-1 mobile follow-ups (RELATIVES option, BS-only labels, event card/group, device-local time) | agy #2 | Merged (`cf187459`) | All 4 items; Flutter verified by CI only. `?tz=` not sent yet (needs a timezone plugin, follow-up) |
 | E2-2 BS conversion gate (audited, default off) | agy #3 | Merged (`253aab40`) | Migration 088. Turning it on needs D-04 approval |
