@@ -151,9 +151,13 @@ class PersonDetail extends PersonSummary {
   final List<PersonName> names;
   final String? birthDateBs;
   final String? birthDateAd;
+  final bool birthDateBsOnly;
+  final String? birthDateLabel;
   final String? birthPlace;
   final String? deathDateBs;
   final String? deathDateAd;
+  final bool deathDateBsOnly;
+  final String? deathDateLabel;
   final String? deathPlace;
   final String? gotra;
   final String? kuldevata;
@@ -189,9 +193,13 @@ class PersonDetail extends PersonSummary {
     this.names = const [],
     this.birthDateBs,
     this.birthDateAd,
+    this.birthDateBsOnly = false,
+    this.birthDateLabel,
     this.birthPlace,
     this.deathDateBs,
     this.deathDateAd,
+    this.deathDateBsOnly = false,
+    this.deathDateLabel,
     this.deathPlace,
     this.gotra,
     this.kuldevata,
@@ -242,9 +250,17 @@ class PersonDetail extends PersonSummary {
       names: namesList,
       birthDateBs: json['birthDateBs'] ?? json['dateOfBirthBs'],
       birthDateAd: json['birthDateAd'],
+      birthDateBsOnly: json['birthDateBsOnly'] == true,
+      birthDateLabel: json['birthDateLabel'] is String
+          ? json['birthDateLabel'] as String
+          : null,
       birthPlace: json['birthPlace'],
       deathDateBs: json['deathDateBs'] ?? json['dateOfDeathBs'],
       deathDateAd: json['deathDateAd'],
+      deathDateBsOnly: json['deathDateBsOnly'] == true,
+      deathDateLabel: json['deathDateLabel'] is String
+          ? json['deathDateLabel'] as String
+          : null,
       deathPlace: json['deathPlace'],
       gotra: json['gotra'],
       kuldevata: json['kuldevata'],
