@@ -18,6 +18,7 @@ import {
   ConflictException,
 } from '@nestjs/common';
 import { APP_CONFIG, AppConfig } from '../../platform/config/app-config';
+import { ApplicationSettingsService } from '../application-settings';
 import { readPersonalProfile, validatePersonalProfile } from './profile-onboarding';
 import { MINOR_LOCK_REASON, MINOR_MAX_SCOPE, MinorPrivacyField, Queryable, isMinor, loadAccountBirthDate, minorVisibilityLocked, scopeExceeds, todayInNepal, turnedAdultSince } from './minor-policy';
 import { DatabaseService } from '../../database/database.service';
@@ -91,6 +92,7 @@ export class ProfileService implements OnModuleInit, OnModuleDestroy {
     @Optional() private readonly processor: ImageProcessorService = new ImageProcessorService(),
     @Optional() private readonly emailProvider?: EmailProvider,
     @Optional() @Inject(APP_CONFIG) private readonly appConfig?: AppConfig,
+    @Optional() private readonly settings?: ApplicationSettingsService,
   ) {
     this.hmacSecret = getMediaHmacSecret();
 
@@ -243,7 +245,9 @@ export class ProfileService implements OnModuleInit, OnModuleDestroy {
   async completePersonalProfile(userId: string, body: unknown) {
     const minAge = this.appConfig?.minAge;
     const enforceAge = !!minAge?.enforcementEnabled;
-    const profile = validatePersonalProfile(body, new Date(), enforceAge ? minAge!.years : undefined);
+    const wantsBs = (body as { birthDate?: { calendar?: unknown } } | null)?.birthDate?.calendar === 'BS';
+    const bsConversionApproved = wantsBs && this.settings ? await this.settings.bsConversionApproved() : false;
+    const profile = validatePersonalProfile(body, new Date(), enforceAge ? minAge!.years : undefined, { bsConversionApproved });
     return this.db.transaction(async client => {
       const result = await client.query('SELECT * FROM user_accounts WHERE id = $1 FOR UPDATE', [userId]);
       const user = result.rows[0];

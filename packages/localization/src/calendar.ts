@@ -232,3 +232,37 @@ export function bsToAd(year: number, month: number, day: number): Date | null {
 export function getCurrentBsDate(now: Date = new Date()): BsDate | null {
   return adToBs(now);
 }
+
+/** Returns the dataset confidence for a supported BS year, or null outside BS 2000..2090. */
+export function getBsYearConfidence(
+  year: number,
+  years: Record<number, BsCalendarYear> = BS_CALENDAR_YEARS,
+): BsCalendarConfidence | null {
+  if (!Number.isInteger(year) || !isSupportedBsYear(year)) return null;
+  return years[year]?.confidence ?? null;
+}
+
+/** True only when the BS year is within BS 2000..2090 and marked `verified`. */
+export function isBsYearApprovedForConversion(
+  year: number,
+  years: Record<number, BsCalendarYear> = BS_CALENDAR_YEARS,
+): boolean {
+  return getBsYearConfidence(year, years) === 'verified';
+}
+
+/**
+ * Converts a BS date to Gregorian midnight NPT only when the year's confidence is `verified`.
+ * Never extrapolates outside BS 2000..2090 or converts `unverified`/`provisional` years.
+ */
+export function bsToAdApproved(
+  year: number,
+  month: number,
+  day: number,
+  years: Record<number, BsCalendarYear> = BS_CALENDAR_YEARS,
+): Date | null {
+  if (!isBsYearApprovedForConversion(year, years)) return null;
+  if (!Number.isInteger(month) || !Number.isInteger(day) || month < 1 || month > 12) return null;
+  const entry = years[year];
+  if (!entry || day < 1 || day > entry.months[month - 1]) return null;
+  return bsToAd(year, month, day);
+}

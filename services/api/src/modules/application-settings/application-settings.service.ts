@@ -4,7 +4,9 @@ import {ApplicationSettingDto,ApplicationSettingHistoryDto} from '@kashyap/contr
 import {DatabaseService} from '../../database/database.service';
 import {AuditOutboxRepository} from '../../database/repositories/audit-outbox.repository';
 import { allowedFields, textField } from '../../common/validation/request-fields';
-import {settingCatalog,settingDefinition,settingValue,RELATIVES_MAX_DISTANCE_KEY} from './application-settings.catalog';
+import {settingCatalog,settingDefinition,settingValue,integerSettingValue,booleanSettingValue,RELATIVES_MAX_DISTANCE_KEY,BS_CONVERSION_APPROVED_KEY} from './application-settings.catalog';
+
+ const CALENDAR_POLICY_KEYS = ['calendar.max_invitees','calendar.max_audience_persons','calendar.max_audience_edges','calendar.preview_ttl_minutes'] as const;
 
 @Injectable()
 export class ApplicationSettingsService {
@@ -49,17 +51,23 @@ export class ApplicationSettingsService {
   return {items:rows.slice(0,50),nextBefore:rows.length>50?rows[49].version:null};
  });}
  async calendarPolicy(tx?:any){
-  const rows=(await this.db.query("SELECT setting_key,value,version FROM application_settings WHERE setting_key LIKE 'calendar.%' ORDER BY setting_key FOR SHARE",[],tx)).rows;
-  if(rows.length!==4)throw new Error('Incomplete calendar settings');
+  const rows=(await this.db.query('SELECT setting_key,value,version FROM application_settings WHERE setting_key = ANY($1::text[]) ORDER BY setting_key FOR SHARE',[CALENDAR_POLICY_KEYS],tx)).rows;
+  if(rows.length!==CALENDAR_POLICY_KEYS.length)throw new Error('Incomplete calendar settings');
   const values:Record<string,number>={},versions:Record<string,number>={};
-  for(const row of rows){values[row.setting_key]=settingValue(row.setting_key,row.value);versions[row.setting_key]=row.version;}
-  for(const key of Object.keys(settingCatalog).filter(k=>k.startsWith('calendar.')))if(values[key]===undefined)throw new Error('Missing calendar setting');
+  for(const row of rows){values[row.setting_key]=integerSettingValue(row.setting_key,row.value);versions[row.setting_key]=row.version;}
+  for(const key of CALENDAR_POLICY_KEYS)if(values[key]===undefined)throw new Error('Missing calendar setting');
   return {maxInvitees:values['calendar.max_invitees'],maxPersons:values['calendar.max_audience_persons'],maxEdges:values['calendar.max_audience_edges'],previewTtlMinutes:values['calendar.preview_ttl_minutes'],versions};
  }
  /** PRF-04: read per request, never cached, so a change applies to the next request (AC-PRF-04-2). */
  async relativesMaxDistance(tx?:PoolClient):Promise<number>{
   const row=(await this.db.query('SELECT value FROM application_settings WHERE setting_key=$1',[RELATIVES_MAX_DISTANCE_KEY],tx)).rows[0];
   if(!row)throw new Error('Missing relatives distance setting');
-  return settingValue(RELATIVES_MAX_DISTANCE_KEY,row.value);
+  return integerSettingValue(RELATIVES_MAX_DISTANCE_KEY,row.value);
+ }
+ /** E2-2 / D-04: read per request, never cached, so a toggle applies to the next request (AC-BS-SWITCH-1). */
+ async bsConversionApproved(tx?:PoolClient):Promise<boolean>{
+  const row=(await this.db.query('SELECT value FROM application_settings WHERE setting_key=$1',[BS_CONVERSION_APPROVED_KEY],tx)).rows[0];
+  if(!row)throw new Error('Missing BS conversion gate setting');
+  return booleanSettingValue(BS_CONVERSION_APPROVED_KEY,row.value);
  }
 }

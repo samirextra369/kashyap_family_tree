@@ -5,10 +5,11 @@ import { ProfileService } from './profile.service';
 import { MalwareScannerService } from './malware-scanner.service';
 import { MinorPolicyService } from './minor-policy';
 import { AuthModule } from '../auth/auth.module';
+import { ApplicationSettingsModule } from '../application-settings/application-settings.module';
 import { DatabaseModule } from '../../database/database.module';
 
 @Module({
-  imports: [DatabaseModule, forwardRef(() => AuthModule)],
+  imports: [DatabaseModule, ApplicationSettingsModule, forwardRef(() => AuthModule)],
   controllers: [ProfileController],
   providers: [ProfileService, MalwareScannerService, PolicyAcknowledgementService, MinorPolicyService],
   exports: [ProfileService, MalwareScannerService, MinorPolicyService],

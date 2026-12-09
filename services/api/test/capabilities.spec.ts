@@ -19,13 +19,14 @@ describe('Server-driven capabilities (ADR-0010, E1-4)', () => {
     expect(capabilities({}, '1.2.3')).toEqual({
       communityReels: false,
       chatCalls: false,
+      bsConversionApproved: false,
       minAppVersion: '1.2.3',
       calendarDatasetVersion: BS_CALENDAR_DATASET_VERSION,
     });
     expect(capabilities({ COMMUNITY_REELS_ENABLED: 'TRUE', CHAT_CALLS_ENABLED: '1' }))
-      .toMatchObject({ communityReels: false, chatCalls: false });
-    expect(capabilities({ COMMUNITY_REELS_ENABLED: 'true', CHAT_CALLS_ENABLED: 'true' }))
-      .toMatchObject({ communityReels: true, chatCalls: true });
+      .toMatchObject({ communityReels: false, chatCalls: false, bsConversionApproved: false });
+    expect(capabilities({ COMMUNITY_REELS_ENABLED: 'true', CHAT_CALLS_ENABLED: 'true' }, '1.2.3', true))
+      .toMatchObject({ communityReels: true, chatCalls: true, bsConversionApproved: true });
   });
 
   it('builds a stable strong ETag and matches If-None-Match variants', () => {
@@ -58,6 +59,7 @@ describe('Server-driven capabilities (ADR-0010, E1-4)', () => {
     expect(first.body).toEqual({
       communityReels: true,
       chatCalls: false,
+      bsConversionApproved: false,
       minAppVersion: '2.0.0',
       calendarDatasetVersion: BS_CALENDAR_DATASET_VERSION,
     });

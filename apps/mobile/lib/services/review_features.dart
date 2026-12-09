@@ -12,13 +12,18 @@ const chatCallsPermitted =
 /// Features the server has enabled for this member, already narrowed by the
 /// build permits. Anything unknown or unreadable is treated as off.
 class Capabilities {
-  final bool communityReels, chatCalls;
-  const Capabilities({this.communityReels = false, this.chatCalls = false});
+  final bool communityReels, chatCalls, bsConversionApproved;
+  const Capabilities({
+    this.communityReels = false,
+    this.chatCalls = false,
+    this.bsConversionApproved = false,
+  });
   static const none = Capabilities();
 
   factory Capabilities.fromServer(Object? body) => body is Map
       ? Capabilities(
           communityReels: communityReelsPermitted && body['communityReels'] == true,
-          chatCalls: chatCallsPermitted && body['chatCalls'] == true)
+          chatCalls: chatCallsPermitted && body['chatCalls'] == true,
+          bsConversionApproved: body['bsConversionApproved'] == true)
       : none;
 }
