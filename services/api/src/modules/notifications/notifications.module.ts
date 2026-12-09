@@ -11,6 +11,7 @@ import { NotificationBroadcastsController } from './notification-broadcasts.cont
 import { PushTokensController } from './push-tokens.controller';
 import { PushTokensService } from './push-tokens.service';
 import { PushDeliveryService } from './push-delivery.service';
+import { PushBatchService } from './push-batch.service';
 import { FcmPushProvider } from './fcm-push.provider';
 import { PUSH_NOTIFICATION_PROVIDER } from './push-provider.interface';
 
@@ -18,7 +19,7 @@ import { PUSH_NOTIFICATION_PROVIDER } from './push-provider.interface';
   imports: [DatabaseModule, GenealogyModule, forwardRef(() => AuthModule)],
   controllers: [NotificationsController, NotificationBroadcastsController, PushTokensController],
   providers: [NotificationDispatcherService, NotificationInboxService, NotificationFollowsService, NotificationBroadcastsService, PushTokensService,
-    PushDeliveryService, {provide:PUSH_NOTIFICATION_PROVIDER,useClass:FcmPushProvider}],
+    PushDeliveryService, PushBatchService, {provide:PUSH_NOTIFICATION_PROVIDER,useClass:FcmPushProvider}],
   exports: [NotificationDispatcherService, NotificationInboxService, NotificationFollowsService],
 })
 export class NotificationsModule {}

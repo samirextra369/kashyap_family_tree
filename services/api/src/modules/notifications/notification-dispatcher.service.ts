@@ -15,6 +15,8 @@ import { PushDeliveryService } from './push-delivery.service';
 import { MigrationService } from '../../database/migration.service';
 import { directParticipantsEligible } from '../chat/direct-chat-safety';
 import { IN_WORKER_PROCESS, runsBackgroundJobs } from '../../platform/runtime/process-role';
+import { APP_CONFIG, AppConfig } from '../../platform/config/app-config';
+import { CALENDAR_PUSH_ACTIONS, PushBatchRun, PushBatchService } from './push-batch.service';
 
 // Never persist/log external exception text: providers may echo credentials or private payloads.
 const DELIVERY_FAILURE = 'NOTIFICATION_DELIVERY_UNAVAILABLE';
@@ -34,9 +36,10 @@ export interface NotificationDispatchResult {
 @Injectable()
 export class NotificationDispatcherService implements OnModuleInit, OnModuleDestroy {
   private readonly logger = new Logger(NotificationDispatcherService.name);
-  private workerInterval: NodeJS.Timeout | null = null;
+  private workerTimer: NodeJS.Timeout | null = null;
   private workerCycle: Promise<void> | null = null;
   private stopped = false;
+  private lastOutboxClaimed = 0;
   private initialization?: Promise<void>;
   private lifecycle: 'STARTING'|'RUNNING'|'TEST_DISABLED'|'STOPPED'|typeof IN_WORKER_PROCESS = 'STARTING';
   private lastStartedAt: string|null = null;
@@ -54,7 +57,14 @@ export class NotificationDispatcherService implements OnModuleInit, OnModuleDest
     @Optional() private readonly pushTokens?: PushTokensService,
     @Optional() private readonly pushDelivery?: PushDeliveryService,
     @Optional() private readonly migrations?: MigrationService,
+    @Optional() private readonly pushBatch?: PushBatchService,
+    @Optional() @Inject(APP_CONFIG) private readonly config?: AppConfig,
   ) {}
+
+  private get idleIntervalMs() { return this.config?.push.idleIntervalMs ?? 5000; }
+  private get backlogIntervalMs() { return this.config?.push.backlogIntervalMs ?? 250; }
+  /** Parallel outbox claimers. Each claims one record at a time with FOR UPDATE SKIP LOCKED, so lanes never share a record. */
+  private get outboxLanes() { return this.config?.push.maxParallelBatches ?? 1; }
 
   onModuleInit(): Promise<void> {
     if (this.stopped) return Promise.resolve();
@@ -63,19 +73,46 @@ export class NotificationDispatcherService implements OnModuleInit, OnModuleDest
     if (this.initialization) return this.initialization;
     this.initialization=(async()=>{
       await this.migrations?.runMigrations();
-      if (this.stopped || this.workerInterval) return;
-      this.workerInterval = setInterval(() => {
-        // A slow provider must not create another cycle every five seconds.
-        if (this.stopped || this.workerCycle) return;
-        this.workerCycle = this.runWorkerCycle().finally(() => { this.workerCycle = null; });
-      }, 5000);
-      this.workerInterval.unref();
+      if (this.stopped || this.workerTimer) return;
+      this.scheduleCycle(this.idleIntervalMs);
       this.lifecycle='RUNNING';
     })();
     return this.initialization;
   }
 
-  private async runWorkerCycle(): Promise<void> {
+  /**
+   * One cycle at a time (a slow provider never overlaps cycles). The next cycle starts after the idle interval, or after the
+   * much shorter backlog interval while the previous cycle found more work than it could claim (E0-6).
+   */
+  private scheduleCycle(delayMs: number): void {
+    if (this.stopped) return;
+    this.workerTimer = setTimeout(() => {
+      this.workerTimer = null;
+      if (this.stopped) return;
+      this.workerCycle = this.runWorkerCycle().then(backlog => backlog, () => false).then(backlog => {
+        this.workerCycle = null;
+        this.scheduleCycle(backlog ? this.backlogIntervalMs : this.idleIntervalMs);
+      });
+    }, delayMs);
+    this.workerTimer.unref();
+  }
+
+  /** Runs the batched push lane once. No-op unless the FCM batch provider is active. */
+  async runPushBatchLane(): Promise<PushBatchRun | null> {
+    if (!this.pushBatch?.enabled()) return null;
+    return this.pushBatch.runOnce({
+      noticeEligibility: calendarNoticeEligibility('nr', 'o', 'e', 'cu'),
+      resumeAt: () => calendarPushResumeAt(new Date(Date.now())),
+    });
+  }
+
+  private batchLaneActive(action: string): boolean {
+    return !!this.pushBatch?.enabled() && CALENDAR_PUSH_ACTIONS.includes(action);
+  }
+
+  /** @returns true when work remains beyond what this cycle claimed. */
+  private async runWorkerCycle(): Promise<boolean> {
+    let backlog=false;
     this.lastStartedAt=new Date().toISOString();
     const failures:string[]=[];
     try { await this.pushTokens?.retireStale(); }
@@ -83,7 +120,15 @@ export class NotificationDispatcherService implements OnModuleInit, OnModuleDest
     try { await this.pushDelivery?.reconcileConfirmed(); }
     catch { failures.push('PUSH_PROVIDER_RECONCILIATION_UNAVAILABLE');this.logger.error('PUSH_PROVIDER_RECONCILIATION_UNAVAILABLE'); }
     try {
-      await this.processOutboxBatch(20);
+      const lanes=this.outboxLanes;
+      if (lanes<=1) await this.processOutboxBatch(20);
+      else {
+        this.lastOutboxClaimed=0;
+        await Promise.all(Array.from({length:lanes},()=>this.processOutboxBatch(20)));
+        if (this.lastOutboxClaimed>=20*lanes) backlog=true;
+      }
+      const lane=await this.runPushBatchLane();
+      if (lane?.backlog) backlog=true;
       await this.recoverStrandedJobs();
       await this.retryFailedDispatches(5);
     } catch {
@@ -93,20 +138,21 @@ export class NotificationDispatcherService implements OnModuleInit, OnModuleDest
     this.lastFailureCodes=failures;
     if (failures.length) this.lastFailureAt=new Date().toISOString();
     else this.lastCompletedAt=new Date().toISOString();
+    return backlog;
   }
 
   async onModuleDestroy(): Promise<void> {
     this.stopped=true;this.lifecycle='STOPPED';
-    if (this.workerInterval) {
-      clearInterval(this.workerInterval);
-      this.workerInterval = null;
+    if (this.workerTimer) {
+      clearTimeout(this.workerTimer);
+      this.workerTimer = null;
     }
     await this.workerCycle;
   }
 
   workerStatus() {
     return {scope:'THIS_API_PROCESS',lifecycle:this.lifecycle,inFlight:!!this.workerCycle,
-      intervalSeconds:5,outboxBatchSize:20,retryBatchSize:5,lastStartedAt:this.lastStartedAt,
+      intervalSeconds:this.idleIntervalMs/1000,backlogIntervalMs:this.backlogIntervalMs,outboxBatchSize:20,retryBatchSize:5,lastStartedAt:this.lastStartedAt,
       lastCompletedAt:this.lastCompletedAt,lastFailureAt:this.lastFailureAt,lastFailureCodes:[...this.lastFailureCodes]};
   }
 
@@ -134,6 +180,7 @@ export class NotificationDispatcherService implements OnModuleInit, OnModuleDest
         FROM candidate c WHERE o.id=c.id RETURNING o.*`, [claimId]);
       const record = claimed.rows[0];
       if (!record) break;
+      this.lastOutboxClaimed++;
       try {
         const dispatches = await this.processRecord(record);
         if (await this.finishNotificationClaim(record.id, claimId, 'PROCESSED')) results.push(...dispatches);
@@ -297,6 +344,12 @@ export class NotificationDispatcherService implements OnModuleInit, OnModuleDest
           }
 
           dispatchId = insRes.rows[0].id;
+
+          // E0-6: calendar pushes wait for the batched lane (one set-based pass for the whole burst).
+          if (channel === 'PUSH' && this.batchLaneActive(action)) {
+            results.push({ outboxId: record.id, recipientUserId: userId, channel, status: 'PENDING' });
+            continue;
+          }
 
           // Perform delivery
           const providerOutcome = await this.deliverNotification(channel, userId, payload, dispatchId);

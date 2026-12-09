@@ -51,6 +51,10 @@ const schema = z.object({
   CHAT_RESYNC_SECONDS: int(15, 600).optional(),
   CHAT_DEGRADED_POLL_SECONDS: int(2, 30).optional(),
   CHAT_AUTH_RECHECK_SECONDS: int(5, 60).optional(),
+  PUSH_BATCH_SIZE: int(1, 500).optional(),
+  PUSH_MAX_PARALLEL_BATCHES: int(1, 16).optional(),
+  NOTIFICATION_IDLE_INTERVAL_MS: int(1_000, 60_000).optional(),
+  NOTIFICATION_BACKLOG_INTERVAL_MS: int(0, 5_000).optional(),
   THROTTLE_LIMIT: int(1, 1_000_000).optional(),
   THROTTLE_TTL_MS: int(1_000, 3_600_000).optional(),
   DATABASE_URL: z.string().optional().refine(v => v === undefined || /^postgres(ql)?:\/\//.test(v),
@@ -78,6 +82,8 @@ export interface AppConfig {
   auth: { accessInvites: { enforced: boolean; hashKey: string } };
   /** E0-5: chat sockets are pushed by Redis signals; these are the safety nets. */
   chat: { resyncSeconds: number; degradedPollSeconds: number; authRecheckSeconds: number };
+  /** E0-6: batched push sends. batchSize is the FCM tokens per call (max 500); the dispatcher polls faster while a backlog exists. */
+  push: { batchSize: number; maxParallelBatches: number; idleIntervalMs: number; backlogIntervalMs: number };
   devLoginEnabled: boolean;
   devHeuristicOnlyScan: boolean;
   /** api | worker | all (default). See platform/runtime/process-role.ts. */
@@ -148,6 +154,8 @@ export function loadAppConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     minAge: { enforcementEnabled: env.MIN_AGE_ENFORCEMENT_ENABLED === 'true', years: data.MIN_AGE_YEARS ?? 16 },
     auth: { accessInvites: { enforced: accessInvitesEnforced, hashKey: accessInviteHashKey } },
     chat: { resyncSeconds: data.CHAT_RESYNC_SECONDS ?? 60, degradedPollSeconds: data.CHAT_DEGRADED_POLL_SECONDS ?? 5, authRecheckSeconds: data.CHAT_AUTH_RECHECK_SECONDS ?? 10 },
+    push: { batchSize: data.PUSH_BATCH_SIZE ?? 500, maxParallelBatches: data.PUSH_MAX_PARALLEL_BATCHES ?? 4,
+      idleIntervalMs: data.NOTIFICATION_IDLE_INTERVAL_MS ?? 5000, backlogIntervalMs: data.NOTIFICATION_BACKLOG_INTERVAL_MS ?? 250 },
     devLoginEnabled: devLogin,
     devHeuristicOnlyScan: devScan,
     role,
