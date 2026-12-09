@@ -181,17 +181,21 @@ class _PersonDetailScreenState extends State<PersonDetailScreen> {
                         p.generation != null ? 'G${p.generation}' : 'अज्ञात'),
                     _infoRow(
                         'जन्म मिति / वर्ष',
-                        p.birthDateBs ??
-                            (p.birthYearBs != null
-                                ? '${p.birthYearBs} BS'
-                                : '—')),
+                        _formatPersonDate(
+                          dateBs: p.birthDateBs,
+                          yearBs: p.birthYearBs,
+                          bsOnly: p.birthDateBsOnly,
+                          label: p.birthDateLabel,
+                        )),
                     if (p.livingStatus == LivingStatus.deceased)
                       _infoRow(
                           'स्वर्गारोहण मिति / वर्ष',
-                          p.deathDateBs ??
-                              (p.deathYearBs != null
-                                  ? '${p.deathYearBs} BS'
-                                  : '—')),
+                          _formatPersonDate(
+                            dateBs: p.deathDateBs,
+                            yearBs: p.deathYearBs,
+                            bsOnly: p.deathDateBsOnly,
+                            label: p.deathDateLabel,
+                          )),
                     _infoRow('जन्मस्थान (Birth Place)', p.birthPlace ?? '—'),
                     _infoRow('मूलघर (Mool Ghar)', p.moolGhar ?? '—'),
                     _infoRow('गोत्र (Gotra)', p.gotra ?? '—'),
@@ -306,6 +310,24 @@ class _PersonDetailScreenState extends State<PersonDetailScreen> {
         ),
       ),
     );
+  }
+
+  String _formatPersonDate({
+    required String? dateBs,
+    required int? yearBs,
+    required bool bsOnly,
+    required String? label,
+  }) {
+    if (bsOnly) {
+      final trimmed = label?.trim();
+      if (trimmed != null && trimmed.isNotEmpty) return trimmed;
+      if (dateBs != null && dateBs.isNotEmpty) return '$dateBs BS (BS only)';
+      if (yearBs != null) return '$yearBs BS (BS only)';
+      return '—';
+    }
+    if (dateBs != null && dateBs.isNotEmpty) return dateBs;
+    if (yearBs != null) return '$yearBs BS';
+    return '—';
   }
 
   Widget _infoRow(String label, String value) {

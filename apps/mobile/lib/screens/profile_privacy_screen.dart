@@ -19,6 +19,7 @@ enum _Visibility {
   private('PRIVATE', 'गोप्य', 'Private'),
   family('IMMEDIATE_FAMILY', 'प्रमाणित नजिकको परिवार',
       'Verified immediate family'),
+  relatives('RELATIVES', 'नातेदार', 'Relatives'),
   community('VERIFIED_COMMUNITY', 'प्रमाणित समुदाय', 'Verified community'),
   public('PUBLIC', 'सार्वजनिक', 'Public');
 
@@ -59,6 +60,7 @@ class _ProfilePrivacyScreenState extends State<ProfilePrivacyScreen> {
     'biography': TextEditingController(),
   };
   final _savedScopes = <String, _Visibility>{};
+  final _unknownScopes = <String, String>{};
   final _scopes = <String, _Visibility>{};
 
   @override
@@ -75,6 +77,7 @@ class _ProfilePrivacyScreenState extends State<ProfilePrivacyScreen> {
       controller.clear();
     }
     _savedScopes.clear();
+    _unknownScopes.clear();
     _scopes.clear();
     _avatarAsset = null;
     _notice = null;
@@ -124,8 +127,18 @@ class _ProfilePrivacyScreenState extends State<ProfilePrivacyScreen> {
           'contactVisibility',
           'addressVisibility'
         ]) {
+          final raw = privacy[key];
+          _Visibility? matched;
           for (final scope in _Visibility.values) {
-            if (privacy[key] == scope.code) _savedScopes[key] = scope;
+            if (raw == scope.code) {
+              matched = scope;
+              break;
+            }
+          }
+          if (matched != null) {
+            _savedScopes[key] = matched;
+          } else if (raw is String && raw.isNotEmpty) {
+            _unknownScopes[key] = raw;
           }
         }
         _scopes.addAll(_savedScopes);
@@ -172,6 +185,9 @@ class _ProfilePrivacyScreenState extends State<ProfilePrivacyScreen> {
       if (_current) {
         setState(() {
           _savedScopes.addAll(_scopes);
+          for (final key in _scopes.keys) {
+            _unknownScopes.remove(key);
+          }
           _notice = _Notice.saved;
         });
       }
@@ -200,20 +216,43 @@ class _ProfilePrivacyScreenState extends State<ProfilePrivacyScreen> {
 
   Widget _scopeField(String key, String title, String description) {
     final value = _scopes[key];
+    final hasUnknown = _unknownScopes.containsKey(key);
     final copy = context.launchText;
+    final String helper;
+    if (value == null) {
+      helper = hasUnknown
+          ? copy(
+              ne: 'हालको सर्भर मान चिनिएन। तपाईंले नबदलेसम्म यो यथावत् रहनेछ।',
+              en: 'Current setting is unrecognised and will stay unchanged unless you choose another.',
+            )
+          : copy(
+              ne: 'दायरा पुष्टि भएन। विवरण मात्र सुरक्षित गर्न सक्नुहुन्छ।',
+              en: 'Visibility unavailable. You can still save your details.',
+            );
+    } else if (value == _Visibility.relatives) {
+      helper =
+          '$description ${copy(ne: 'कन्फिगर गरिएअनुसार N पुस्ताभित्रका नातेदारका लागि।', en: 'Applies to relatives within N generations as configured.')}';
+    } else {
+      helper = description;
+    }
     return Padding(
       padding: const EdgeInsets.only(bottom: 16),
       child: DropdownButtonFormField<_Visibility>(
         key: ValueKey(key),
         initialValue: value,
         isExpanded: true,
+        hint: value == null && hasUnknown
+            ? Text(
+                copy(
+                  ne: 'अज्ञात विकल्प (यथावत् राखिएको)',
+                  en: 'Unrecognised option (kept unchanged)',
+                ),
+                overflow: TextOverflow.ellipsis,
+              )
+            : null,
         decoration: InputDecoration(
           labelText: title,
-          helperText: value == null
-              ? copy(
-                  ne: 'दायरा पुष्टि भएन। विवरण मात्र सुरक्षित गर्न सक्नुहुन्छ।',
-                  en: 'Visibility unavailable. You can still save your details.')
-              : description,
+          helperText: helper,
           helperMaxLines: 4,
           border: const OutlineInputBorder(),
         ),
@@ -225,7 +264,7 @@ class _ProfilePrivacyScreenState extends State<ProfilePrivacyScreen> {
                   Text(scope.label(context), overflow: TextOverflow.ellipsis),
             ),
         ],
-        onChanged: !_editable || value == null
+        onChanged: !_editable || (value == null && !hasUnknown)
             ? null
             : (selected) {
                 if (_editable && selected != null) {
@@ -313,8 +352,8 @@ class _ProfilePrivacyScreenState extends State<ProfilePrivacyScreen> {
             icon: Icons.lock_outline,
             subtitle: _linked
                 ? copy(
-                    ne: 'हरेक विवरणको पहुँच रोज्नुहोस्। सुरक्षा र उमेरसम्बन्धी नियमले पहुँच थप सीमित गर्न सक्छन्।',
-                    en: 'Choose who can see each type of information. Safety rules and age protections can further limit access.',
+                    ne: 'हरेक विवरणको पहुँच रोज्नुहोस्। “नातेदार” ले कन्फिगर गरिएअनुसार N पुस्ताभित्रका परिवारलाई समेट्छ। सुरक्षा र उमेरसम्बन्धी नियमले पहुँच थप सीमित गर्न सक्छन्।',
+                    en: 'Choose who can see each type of information. “Relatives” covers family within N generations as configured. Safety rules and age protections can further limit access.',
                   )
                 : copy(
                     ne: 'तपाईंको ठेगाना, पेशा, शिक्षा र परिचय समुदायको प्रोफाइलमा देखाइँदैनन्। परिवारसँग जोडिएपछि वंशावलीमा भएका विवरणको पहुँच यहाँ हेर्न र बदल्न सक्नुहुन्छ।',
