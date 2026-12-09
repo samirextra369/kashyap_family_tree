@@ -5,7 +5,7 @@ import { SessionManagementController } from './session-management.controller';
 import { SessionManagementService } from './session-management.service';
 import { MfaService } from './mfa.service';
 import { MfaController } from './mfa.controller';
-import { Module, Global } from '@nestjs/common';
+import { Module, Global, forwardRef } from '@nestjs/common';
 import { JwtModule } from '@nestjs/jwt';
 import { PassportModule } from '@nestjs/passport';
 import { AuthController } from './auth.controller';
@@ -27,12 +27,17 @@ import {
 } from './auth.constants';
 import { DevLoginController } from './dev/dev-login.controller';
 import { DevLoginService } from './dev/dev-login.service';
+import { AccessInvitesController } from './access-invites/access-invites.controller';
+import { AccessInvitesService } from './access-invites/access-invites.service';
+import { AccessInviteImportService } from './access-invites/access-invite-import.service';
+import { ProfileModule } from '../profile/profile.module';
 
 const isProd = process.env.NODE_ENV === 'production';
 
 @Global()
 @Module({
   imports: [
+    forwardRef(() => ProfileModule),
     PassportModule.register({ defaultStrategy: 'jwt' }),
     JwtModule.registerAsync({
       useFactory: () => ({
@@ -51,10 +56,19 @@ const isProd = process.env.NODE_ENV === 'production';
       }),
     }),
   ],
-  controllers: [EmailAuthController, DevLoginController, AuthController, MfaController, SessionManagementController],
+  controllers: [
+    EmailAuthController,
+    DevLoginController,
+    AuthController,
+    MfaController,
+    SessionManagementController,
+    AccessInvitesController,
+  ],
   providers: [
     EmailAuthService,
     DevLoginService,
+    AccessInvitesService,
+    AccessInviteImportService,
     { provide: EmailProvider, useClass: ['development', 'test'].includes(process.env.NODE_ENV || '') && process.env.EMAIL_PROVIDER === 'capture' ? CaptureEmailProvider : BrevoEmailProvider },
     SessionManagementService,
     AuthService,

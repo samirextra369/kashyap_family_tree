@@ -1,5 +1,6 @@
 import { BrevoEmailProvider, CaptureEmailProvider } from '../src/modules/auth/email/email-provider';
 import { EmailAuthService, normalizeEmail } from '../src/modules/auth/email/email-auth.service';
+import { loadAppConfig } from '../src/platform/config/app-config';
 
 describe('Email identity and delivery boundaries', () => {
   afterEach(() => { jest.restoreAllMocks(); delete process.env.EMAIL_API_KEY; delete process.env.EMAIL_SENDER; });
@@ -26,6 +27,46 @@ describe('Email identity and delivery boundaries', () => {
       await expect(auth.verify({otpSessionId: denied.otpSessionId, code: '123456'} as any, 'test', 'test'))
         .rejects.toThrow('Invalid or expired verification code');
       expect(db.transaction).not.toHaveBeenCalled();
+    } finally {
+      process.env = env;
+    }
+  });
+
+  it('AC-IAM-09-1: writes a decoy Redis challenge without provider delivery when access invites are enforced', async () => {
+    const env = process.env;
+    process.env = { ...env, EMAIL_OTP_HASH_KEY: 'x'.repeat(32) };
+    try {
+      const redis = { isReady: () => true, eval: jest.fn().mockResolvedValue(1) };
+      const provider = { sendCode: jest.fn() };
+      const audit = { recordAuditIntent: jest.fn().mockResolvedValue({}) };
+      const invites = { destinationAllowed: jest.fn().mockResolvedValue(false) };
+      const cfg = loadAppConfig({
+        NODE_ENV: 'test',
+        AUTH_ACCESS_INVITES_ENFORCED: 'true',
+        ACCESS_INVITE_HASH_KEY: 'y'.repeat(32),
+      });
+      const auth = new EmailAuthService(
+        redis as any,
+        {} as any,
+        {} as any,
+        {} as any,
+        audit as any,
+        {} as any,
+        provider as any,
+        cfg,
+        invites as any,
+      );
+      const denied = await auth.request('uninvited@example.org', 'test');
+      expect(denied).toMatchObject({ expiresInSeconds: 300, cooldownSeconds: 60 });
+      expect(redis.eval).toHaveBeenCalledTimes(1);
+      expect(provider.sendCode).not.toHaveBeenCalled();
+      expect(audit.recordAuditIntent).toHaveBeenCalledWith(
+        expect.objectContaining({
+          action: 'ACCESS_INVITE_DENIED',
+          entityId: denied.otpSessionId,
+          newValue: { reason: 'NOT_INVITED', channel: 'email' },
+        }),
+      );
     } finally {
       process.env = env;
     }
