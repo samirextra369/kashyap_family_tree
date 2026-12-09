@@ -12,8 +12,10 @@ import '../theme/app_theme.dart';
 import 'chat_group_management_screen.dart';
 import 'social_membership.dart';
 import '../localization/launch_copy.dart';
+import '../services/calendar_time.dart';
 import '../widgets/heritage.dart';
 import '../localization/chat_group_labels.dart';
+import 'calendar_event_detail_screen.dart';
 
 class ChatScreen extends StatefulWidget {
   final GenealogyApiService apiService;
@@ -636,6 +638,227 @@ class _ChatConversationState extends State<ChatConversationScreen> with WidgetsB
     try{await widget.api.requestJson('$_path/${action.toLowerCase()}',method:'POST');if(mounted){Navigator.pop(context);}}
     catch(e){if(mounted){setState(()=>_error=e.toString());}}
   }
+  String _eventCardRsvpLabel(BuildContext context, String rsvp) {
+    return switch (rsvp) {
+      'GOING' =>
+        context.launchText(ne: 'मेरो उपस्थिति: जानेछु', en: 'My RSVP: Going'),
+      'MAYBE' =>
+        context.launchText(ne: 'मेरो उपस्थिति: सम्भवतः', en: 'My RSVP: Maybe'),
+      'DECLINED' =>
+        context.launchText(ne: 'मेरो उपस्थिति: जान्न', en: 'My RSVP: Declined'),
+      _ => '${context.launchText(ne: 'मेरो उपस्थिति', en: 'My RSVP')}: $rsvp',
+    };
+  }
+
+  Widget _buildEventCard(BuildContext context, Map<dynamic, dynamic> card) {
+    if (card['available'] != true) {
+      return Padding(
+        padding: const EdgeInsets.only(top: 6),
+        child: Card(
+          key: const ValueKey('chat-event-card-unavailable'),
+          elevation: 0,
+          color: AppTheme.fieldBg,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(8),
+            side: const BorderSide(color: AppTheme.outline),
+          ),
+          child: Padding(
+            padding: const EdgeInsets.all(10),
+            child: Row(
+              children: [
+                const Icon(Icons.event_busy_outlined,
+                    size: 18, color: AppTheme.textMuted),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    context.launchText(
+                      ne: 'कार्यक्रम उपलब्ध छैन',
+                      en: 'Event unavailable',
+                    ),
+                    style: const TextStyle(color: AppTheme.textMuted),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+    }
+
+    final eventId =
+        card['eventId'] is String ? card['eventId'] as String : null;
+    final title =
+        card['title'] is String && (card['title'] as String).trim().isNotEmpty
+            ? (card['title'] as String).trim()
+            : context.launchText(ne: 'कार्यक्रम', en: 'Event');
+    final solarDate = card['solarDate'] is String &&
+            (card['solarDate'] as String).trim().isNotEmpty
+        ? (card['solarDate'] as String).trim()
+        : null;
+    final startsAt = card['startsAt'] is String &&
+            (card['startsAt'] as String).trim().isNotEmpty
+        ? (card['startsAt'] as String).trim()
+        : null;
+    final location = card['location'] is String &&
+            (card['location'] as String).trim().isNotEmpty
+        ? (card['location'] as String).trim()
+        : null;
+    final myRsvp =
+        card['myRsvp'] is String && (card['myRsvp'] as String).trim().isNotEmpty
+            ? (card['myRsvp'] as String).trim()
+            : null;
+
+    return Padding(
+      padding: const EdgeInsets.only(top: 6),
+      child: Card(
+        key: eventId != null ? ValueKey('chat-event-card-$eventId') : null,
+        elevation: 0,
+        color: AppTheme.warmCream,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(8),
+          side: const BorderSide(color: AppTheme.outline),
+        ),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(8),
+          onTap: eventId == null || eventId.isEmpty
+              ? null
+              : () {
+                  if (!mounted || widget.api.chatAccountId != widget.userId) {
+                    return;
+                  }
+                  Navigator.of(context).push(MaterialPageRoute(
+                    builder: (_) => CalendarEventDetailScreen(
+                      api: widget.api,
+                      eventId: eventId,
+                    ),
+                  ));
+                },
+          child: Padding(
+            padding: const EdgeInsets.all(10),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    const Icon(Icons.event_outlined,
+                        size: 18, color: AppTheme.heritageBrown),
+                    const SizedBox(width: 6),
+                    Expanded(
+                      child: Text(
+                        title,
+                        style: const TextStyle(fontWeight: FontWeight.w600),
+                      ),
+                    ),
+                    if (eventId != null && eventId.isNotEmpty)
+                      const Icon(Icons.chevron_right,
+                          size: 18, color: AppTheme.textMuted),
+                  ],
+                ),
+                if (solarDate != null) ...[
+                  const SizedBox(height: 4),
+                  Text('वि.सं. (BS): $solarDate'),
+                ],
+                if (startsAt != null) ...[
+                  const SizedBox(height: 4),
+                  Text(formatNepalInstant(startsAt)),
+                ],
+                if (solarDate == null && startsAt == null) ...[
+                  const SizedBox(height: 4),
+                  Text(
+                    context.launchText(
+                      ne: 'तिथिमा आधारित · मिति रूपान्तरण उपलब्ध छैन',
+                      en: 'Tithi-based · date conversion unavailable',
+                    ),
+                  ),
+                ],
+                if (location != null) ...[
+                  const SizedBox(height: 4),
+                  Text(
+                      '${context.launchText(ne: 'स्थान', en: 'Location')}: $location'),
+                ],
+                if (myRsvp != null) ...[
+                  const SizedBox(height: 4),
+                  Text(_eventCardRsvpLabel(context, myRsvp)),
+                ],
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildMessageTile(BuildContext context, Map<dynamic, dynamic> m) {
+    final deleted = m['isDeleted'] == true;
+    final own = m['senderUserId'] == widget.userId;
+    final content = m['content'] is String ? m['content'] as String : '';
+    final rawCard =
+        !deleted && m['eventCard'] is Map ? m['eventCard'] as Map : null;
+    final readBy = m['readByUserIds'] is List
+        ? m['readByUserIds'] as List
+        : const <dynamic>[];
+    final deliveredTo = m['deliveredToUserIds'] is List
+        ? m['deliveredToUserIds'] as List
+        : const <dynamic>[];
+    final receipt = own && readBy.any((id) => id != widget.userId)
+        ? chatReceiptLabels['read']
+        : own && deliveredTo.any((id) => id != widget.userId)
+            ? chatReceiptLabels['delivered']
+            : chatReceiptLabels['sent'];
+    return Align(
+      alignment: own ? Alignment.centerRight : Alignment.centerLeft,
+      child: FractionallySizedBox(
+        widthFactor: .88,
+        child: Card(
+          color: own ? AppTheme.softPeach : Colors.white,
+          child: ListTile(
+            title: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                if (deleted)
+                  const Text('Message removed')
+                else ...[
+                  if (content.isNotEmpty || rawCard == null) Text(content),
+                  if (rawCard != null) _buildEventCard(context, rawCard),
+                  if (m['attachment'] != null)
+                    TextButton(
+                      onPressed: () => _downloadAttachment(m),
+                      child: const Text('डाउनलोड (Download attachment)'),
+                    ),
+                ],
+              ],
+            ),
+            subtitle: Text('${own ? 'You' : 'Member'} · $receipt'),
+            trailing: own && !deleted
+                ? IconButton(
+                    tooltip: 'Remove message',
+                    icon: const Icon(Icons.delete_outline),
+                    onPressed: () async {
+                      try {
+                        await widget.api.requestJson(
+                          '$_path/messages/${m['id']}',
+                          method: 'DELETE',
+                        );
+                      } catch (e) {
+                        if (mounted) {
+                          setState(() => _error = e.toString());
+                        }
+                      }
+                    },
+                  )
+                : !own && !deleted
+                    ? IconButton(
+                        tooltip: 'उजुरी (Report message)',
+                        icon: const Icon(Icons.flag_outlined),
+                        onPressed: () => _report(m['id'] as String),
+                      )
+                    : null,
+          ),
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context)=>Scaffold(appBar:AppBar(title:Text(widget.conversation['title'] as String,maxLines:1,overflow:TextOverflow.ellipsis),actions:[
     if (_callsEnabled) ...[
@@ -648,7 +871,8 @@ class _ChatConversationState extends State<ChatConversationScreen> with WidgetsB
       Text(_live?'Live':'Connecting…'),if(_error!=null)Text(_error!,style:const TextStyle(color:Colors.red)),
       Expanded(child:ListView(padding:const EdgeInsets.all(16),children:[
         if(_messages.length>=100)TextButton(onPressed:_older,child:const Text('Load earlier messages')),
-        ..._messages.map((m){final own=m['senderUserId']==widget.userId;return Align(alignment:own?Alignment.centerRight:Alignment.centerLeft,child:FractionallySizedBox(widthFactor:.88,child:Card(color:own?AppTheme.softPeach:Colors.white,child:ListTile(title:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[Text(m['isDeleted']==true?'Message removed':m['content'] as String),if(m['attachment']!=null&&m['isDeleted']!=true)TextButton(onPressed:()=>_downloadAttachment(m as Map),child:const Text('डाउनलोड (Download attachment)'))]),subtitle:Text('${own?'You':'Member'} · ${own&&(m['readByUserIds'] as List).any((id)=>id!=widget.userId)?chatReceiptLabels['read']:own&&(m['deliveredToUserIds'] as List? ?? []).any((id)=>id!=widget.userId)?chatReceiptLabels['delivered']:chatReceiptLabels['sent']}'),trailing:own&&m['isDeleted']!=true?IconButton(tooltip:'Remove message',icon:const Icon(Icons.delete_outline),onPressed:()async{try{await widget.api.requestJson('$_path/messages/${m['id']}',method:'DELETE');}catch(e){if(mounted){setState(()=>_error=e.toString());}}}):!own&&m['isDeleted']!=true?IconButton(tooltip:'उजुरी (Report message)',icon:const Icon(Icons.flag_outlined),onPressed:()=>_report(m['id'] as String)):null))));}),
+        for (final m in _messages)
+          if (m is Map) _buildMessageTile(context, m),
       ])),
       if(_pending.isNotEmpty)ConstrainedBox(constraints:const BoxConstraints(maxHeight:160),child:ListView(shrinkWrap:true,children:_pending.map((row)=>ListTile(key:ValueKey('queued-${row.id}'),title:Text(row.content),subtitle:Text(row.state=='failed'?chatOutboxLabels['failed']!:chatOutboxLabels['queued']!),trailing:Row(mainAxisSize:MainAxisSize.min,children:[IconButton(tooltip:chatOutboxLabels['retry'],onPressed:()=>_queuedAction(row,false),icon:const Icon(Icons.refresh)),IconButton(tooltip:chatOutboxLabels['discard'],onPressed:()=>_queuedAction(row,true),icon:const Icon(Icons.close))]))).toList())),
       if(_attachment!=null)Row(children:[const Expanded(child:Text('संलग्न फाइल चयन गरियो (Attachment selected)')),TextButton(onPressed:()=>setState(()=>_attachment=null),child:const Text('हटाउनुहोस् (Clear attachment)'))]),
