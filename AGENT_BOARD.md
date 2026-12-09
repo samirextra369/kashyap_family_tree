@@ -1,6 +1,6 @@
 # Agent board
 
-Supervisor: **Claude Code (Opus)**. It writes story specs, reviews every branch, runs the real tests, and merges into `feat/application-completion`. It implements only critical work (privacy or trust-model core) or work an agent failed at. Builders: **two agy instances** (trial from 9 Dec 2026; Claude Sonnet is the fallback). **agy ran out of credits again on 9 Dec 2026** (second time). Two stories are paused with WIP commits. Sonnet is not used unless the user says so. **opencode is paused** (free models only, usage-capped).
+Supervisor: **Claude Code (Opus)**. It writes story specs, reviews every branch, runs the real tests, and merges into `feat/application-completion`. It implements only critical work (privacy or trust-model core) or work an agent failed at. Builders: **two agy instances** (trial from 9 Dec 2026; Claude Sonnet is the fallback). agy credits restored again: **up to three agy agents, one story each, as RAM allows**. Sonnet is not used unless the user says so. **opencode is paused** (free models only, usage-capped).
 Rules for everyone: `AGENTS.md`. Story specs: `docs/redesign/16-R0-Backlog.md`. Acceptance criteria: `docs/redesign/14-Acceptance-Criteria.md`.
 
 ## Lanes (one agent per module area at a time, so branches never conflict)
@@ -35,9 +35,10 @@ Anything outside your lane (`app.module.ts`, `package.json`, `pnpm-lock.yaml`, a
 | E4-2 event card | agy #2 | Merged (`0b08fe4e`) | Passed review with no fixes. Migration 079 |
 | E4-3 event group | agy #2 | Merged (`81524c06`) | Supervisor fix: migration renumbered 080 → 081 (parallel clash) |
 | E3-2 Find my family (scoped, rate limits) | agy #2 | Merged (`f4d8a453`) | Migration 087. Also fixed the create-person candidate leak. Passed review with no fixes |
-| E5-5 pilot analytics (privacy-reviewed, off by default) | agy #3 | **Paused (agy credits)** | WIP commit on its branch: migration 090, contracts, config, tests; no service yet |
+| E4-7 reminder edge cases | agy #1 | **In progress** | Migration 091 reserved |
+| E5-5 pilot analytics (privacy-reviewed, off by default) | agy #3 | **In progress (resumed)** | WIP commit on its branch: migration 090, contracts, config, tests; no service yet |
 | F-1 review follow-ups (gender default, name-key tick) | agy #2 | Merged (`baa4fa88`) | No fixes; 089 unused |
-| M-1 mobile follow-ups (RELATIVES option, BS-only labels, event card/group, device-local time) | agy #2 | **Paused (agy credits)** | Item 1 committed; item 2 WIP; items 3-4 not started. Flutter is CI-only |
+| M-1 mobile follow-ups (RELATIVES option, BS-only labels, event card/group, device-local time) | agy #2 | **In progress (resumed)** | Item 1 committed; item 2 WIP; items 3-4 not started. Flutter is CI-only |
 | E2-2 BS conversion gate (audited, default off) | agy #3 | Merged (`253aab40`) | Migration 088. Turning it on needs D-04 approval |
 | E3-1 matching and transliteration | Sonnet | Merged (`245ed874`) | Migration 084. Dart copy is generated (CI-only check) |
 | E3-6 revert cascade | agy #1 | Merged (`14df4598`) | Critical. Migration 085. Supervisor race run: 123/123 reverts-before-check held, 0 sends. AC-REV-1 waits for D-02 |
@@ -59,7 +60,7 @@ At most **two builder agents run at once** (5.6 GB laptop), and one agy run at a
 - **Mobile:** add the RELATIVES option to the privacy screen (unknown values are not preselected today). Show `deviceLocal.label`, the BS-only labels and event-group and event-card UI. Needs a time-zone plugin.
 
 ## Migration numbers
-The supervisor reserves a number for each story in its prompt (parallel agents clashed on 080). Next free: 091 (083 was reserved but unused). 089 reserved for F-1, 090 for E5-5.
+The supervisor reserves a number for each story in its prompt (parallel agents clashed on 080). Next free: 092 (083 and 089 unused). 090 E5-5, 091 E4-7.
 
 ## Test notes
 - Run `calendar-audience.integration.spec.ts` on its own: inside a large hosted batch it timed out (7 of 10 failed after 19 min), alone it passes 10/10.
