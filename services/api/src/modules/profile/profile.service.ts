@@ -376,7 +376,7 @@ export class ProfileService implements OnModuleInit, OnModuleDestroy {
     client?: any,
   ): Promise<PrivacySettingsDto> {
     const fields = ['profileVisibility', 'contactVisibility', 'addressVisibility', 'dobVisibility'];
-    const scopes = ['PUBLIC', 'VERIFIED_COMMUNITY', 'IMMEDIATE_FAMILY', 'PRIVATE'];
+    const scopes = ['PUBLIC', 'VERIFIED_COMMUNITY', 'RELATIVES', 'IMMEDIATE_FAMILY', 'PRIVATE'];
     allowedFields(dto, fields);
     for (const field of Object.keys(dto)) {
       if (!scopes.includes((dto as any)[field])) {

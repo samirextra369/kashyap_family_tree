@@ -4,6 +4,8 @@ import { GenealogyService, GENEALOGY_TEST_FIXTURE_MODE } from './genealogy.servi
 import { SearchService } from './search.service';
 import { DuplicateService } from './duplicate.service';
 import { PrivacyEngineService } from './privacy/privacy-engine.service';
+import { KinshipReadPort, LiveKinshipReadService } from './privacy/kinship-read';
+import { RelativesContextService } from './privacy/relatives-context.service';
 
 @Module({
   controllers: [GenealogyController],
@@ -12,11 +14,14 @@ import { PrivacyEngineService } from './privacy/privacy-engine.service';
     SearchService,
     DuplicateService,
     PrivacyEngineService,
+    LiveKinshipReadService,
+    { provide: KinshipReadPort, useExisting: LiveKinshipReadService },
+    RelativesContextService,
     {
       provide: GENEALOGY_TEST_FIXTURE_MODE,
       useValue: false,
     },
   ],
-  exports: [GenealogyService, SearchService, DuplicateService, PrivacyEngineService],
+  exports: [GenealogyService, SearchService, DuplicateService, PrivacyEngineService, KinshipReadPort],
 })
 export class GenealogyModule {}

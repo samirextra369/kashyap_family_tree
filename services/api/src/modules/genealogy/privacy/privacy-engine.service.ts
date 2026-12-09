@@ -31,6 +31,12 @@ export interface ViewerContext {
   isVerifiedMember?: boolean;
   /** Server-populated from current VERIFIED database links for this request. */
   verifiedFamilyPersonIds?: ReadonlySet<string>;
+  /**
+   * Server-populated per request (PRF-04): live kinship distances from the viewer's Person over verified
+   * links, already bounded by `relativesMaxDistance`. Absent means distance infinity (fail closed).
+   */
+  kinshipDistances?: ReadonlyMap<string, number>;
+  relativesMaxDistance?: number;
 }
 
 @Injectable()
@@ -46,6 +52,17 @@ export class PrivacyEngineService {
   public getCurrentBsYear(now: Date = new Date()): number | null {
     const bs = this.getCurrentBsDate(now);
     return bs ? bs.year : null;
+  }
+
+  /**
+   * PRF-04: true when the viewer's Person is the target or is within `relativesMaxDistance` of it.
+   * Without a populated context (unlinked viewer, or a caller that did not load distances) it is false.
+   */
+  public isRelativeOf(viewer: ViewerContext | undefined, targetPersonId: string | undefined): boolean {
+    if (!viewer?.personId || !targetPersonId || viewer.relativesMaxDistance === undefined) return false;
+    if (viewer.personId === targetPersonId) return true;
+    const distance = viewer.kinshipDistances?.get(targetPersonId);
+    return distance !== undefined && distance <= viewer.relativesMaxDistance;
   }
 
   /**
@@ -281,6 +298,25 @@ export class PrivacyEngineService {
       return filtered;
     }
 
+    // RELATIVES level (PRF-04, AC-PRF-04-1): a field the viewer may not see is OMITTED (key absent), never
+    // null or "hidden". Applies to living and deceased adults; minors were handled above.
+    const isImmediateFamilyViewer = Boolean(viewer?.personId && viewer.verifiedFamilyPersonIds?.has(detail.id));
+    if (!isAdmin && !isImmediateFamilyViewer && !this.isRelativeOf(viewer, detail.id)) {
+      if (detail.privacy?.profileVisibility === PrivacyVisibility.RELATIVES) {
+        filtered.biography = undefined;
+        filtered.occupation = undefined;
+        filtered.education = undefined;
+        filtered.avatarUrl = undefined;
+      }
+      if (detail.privacy?.addressVisibility === PrivacyVisibility.RELATIVES) {
+        filtered.currentAddress = undefined;
+      }
+      if (detail.privacy?.dobVisibility === PrivacyVisibility.RELATIVES) {
+        filtered.birthDateBs = filtered.birthYearBs ? `${filtered.birthYearBs} B.S.` : undefined;
+        filtered.birthDateAd = undefined;
+      }
+    }
+
     // Adult Living Person Visibility Rules (PRIV-FR-001, PRIV-FR-002):
     if (!isDeceased) {
       const isImmediateFamily = isSelf || Boolean(
@@ -319,7 +355,7 @@ export class PrivacyEngineService {
       }
 
       // Profile visibility (separate from dobVisibility):
-      const profVis = (detail.privacy as any)?.profileVisibility || PrivacyVisibility.PUBLIC;
+      const profVis = detail.privacy?.profileVisibility || PrivacyVisibility.PUBLIC;
       if (
         (profVis === PrivacyVisibility.PRIVATE && !isSelf && !isAdmin) ||
         (profVis === PrivacyVisibility.IMMEDIATE_FAMILY && !isSelf && !isImmediateFamily && !isAdmin)
@@ -523,6 +559,16 @@ export class PrivacyEngineService {
 
     if (profileVis === PrivacyVisibility.VERIFIED_COMMUNITY) {
       return Boolean(viewer?.isVerifiedMember || viewer?.roles?.includes(Role.VERIFIED_MEMBER));
+    }
+
+    if (profileVis === PrivacyVisibility.RELATIVES) {
+      // The record is listed for verified members and immediate family. RELATIVES-level FIELDS are gated by
+      // kinship distance in projectPersonDetail. Record visibility never depends on distance, so SQL search
+      // (person-visibility.ts) and every other list agree without a graph walk.
+      return Boolean(
+        viewer?.isVerifiedMember || viewer?.roles?.includes(Role.VERIFIED_MEMBER) ||
+        (viewer?.personId && record.id && viewer.verifiedFamilyPersonIds?.has(record.id)),
+      );
     }
 
     return true;

@@ -23,7 +23,7 @@ export interface UpdateProfileDto {
   preferences?: NotificationPreferencesDto;
 }
 
-export type VisibilityScope = 'PUBLIC' | 'VERIFIED_COMMUNITY' | 'IMMEDIATE_FAMILY' | 'PRIVATE';
+export type VisibilityScope = 'PUBLIC' | 'VERIFIED_COMMUNITY' | 'RELATIVES' | 'IMMEDIATE_FAMILY' | 'PRIVATE';
 
 export interface PrivacySettingsDto {
   profileVisibility: VisibilityScope;

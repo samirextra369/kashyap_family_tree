@@ -19,7 +19,7 @@ export const MINOR_MAX_SCOPE = {
 } as const satisfies Record<string, VisibilityScope>;
 export type MinorPrivacyField = keyof typeof MINOR_MAX_SCOPE;
 
-const SCOPE_RANK: readonly VisibilityScope[] = ['PRIVATE', 'IMMEDIATE_FAMILY', 'VERIFIED_COMMUNITY', 'PUBLIC'];
+const SCOPE_RANK: readonly VisibilityScope[] = ['PRIVATE', 'IMMEDIATE_FAMILY', 'RELATIVES', 'VERIFIED_COMMUNITY', 'PUBLIC'];
 
 /** Today's civil date in Asia/Kathmandu (UTC+05:45, no DST), as YYYY-MM-DD. */
 export function todayInNepal(now: Date = new Date()): string {

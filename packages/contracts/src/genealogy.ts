@@ -58,6 +58,8 @@ export interface PersonDetailDto extends PersonSummaryDto {
     phoneVisibility: PrivacyVisibility;
     addressVisibility: PrivacyVisibility;
     dobVisibility: PrivacyVisibility;
+    /** Governs biography, occupation, education and avatar. Optional: older payloads omit it. */
+    profileVisibility?: PrivacyVisibility;
   };
   parents: Array<{
     id: string;

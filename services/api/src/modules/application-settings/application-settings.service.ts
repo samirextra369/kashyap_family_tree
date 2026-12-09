@@ -1,9 +1,10 @@
+import type {PoolClient} from 'pg';
 import {Injectable,ForbiddenException,BadRequestException,ConflictException} from '@nestjs/common';
 import {ApplicationSettingDto,ApplicationSettingHistoryDto} from '@kashyap/contracts';
 import {DatabaseService} from '../../database/database.service';
 import {AuditOutboxRepository} from '../../database/repositories/audit-outbox.repository';
 import { allowedFields, textField } from '../../common/validation/request-fields';
-import {settingCatalog,settingDefinition,settingValue} from './application-settings.catalog';
+import {settingCatalog,settingDefinition,settingValue,RELATIVES_MAX_DISTANCE_KEY} from './application-settings.catalog';
 
 @Injectable()
 export class ApplicationSettingsService {
@@ -48,11 +49,17 @@ export class ApplicationSettingsService {
   return {items:rows.slice(0,50),nextBefore:rows.length>50?rows[49].version:null};
  });}
  async calendarPolicy(tx?:any){
-  const rows=(await this.db.query('SELECT setting_key,value,version FROM application_settings ORDER BY setting_key FOR SHARE',[],tx)).rows;
+  const rows=(await this.db.query("SELECT setting_key,value,version FROM application_settings WHERE setting_key LIKE 'calendar.%' ORDER BY setting_key FOR SHARE",[],tx)).rows;
   if(rows.length!==4)throw new Error('Incomplete calendar settings');
   const values:Record<string,number>={},versions:Record<string,number>={};
   for(const row of rows){values[row.setting_key]=settingValue(row.setting_key,row.value);versions[row.setting_key]=row.version;}
-  for(const key of Object.keys(settingCatalog))if(values[key]===undefined)throw new Error('Missing calendar setting');
+  for(const key of Object.keys(settingCatalog).filter(k=>k.startsWith('calendar.')))if(values[key]===undefined)throw new Error('Missing calendar setting');
   return {maxInvitees:values['calendar.max_invitees'],maxPersons:values['calendar.max_audience_persons'],maxEdges:values['calendar.max_audience_edges'],previewTtlMinutes:values['calendar.preview_ttl_minutes'],versions};
+ }
+ /** PRF-04: read per request, never cached, so a change applies to the next request (AC-PRF-04-2). */
+ async relativesMaxDistance(tx?:PoolClient):Promise<number>{
+  const row=(await this.db.query('SELECT value FROM application_settings WHERE setting_key=$1',[RELATIVES_MAX_DISTANCE_KEY],tx)).rows[0];
+  if(!row)throw new Error('Missing relatives distance setting');
+  return settingValue(RELATIVES_MAX_DISTANCE_KEY,row.value);
  }
 }

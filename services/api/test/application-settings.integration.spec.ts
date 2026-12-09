@@ -35,7 +35,7 @@ describe('Typed bounded settings with durable authority and calendar enforcement
   await request(app.getHttpServer()).get('/admin/settings').expect(401);
   await request(app.getHttpServer()).get('/admin/settings').set(auth(member)).expect(403);
   for(const role of [Role.CENTRAL_ADMIN,Role.BRANCH_ADMIN]){await users.assignRole(member.id,role,branch);await request(app.getHttpServer()).get('/admin/settings').set(auth(member)).expect(403);}
-  const response=await request(app.getHttpServer()).get('/admin/settings').set(auth()).expect(200);expect(response.headers['cache-control']).toBe('private, no-store');expect(response.body).toHaveLength(4);expect(JSON.stringify(response.body)).not.toContain('+977');
+  const response=await request(app.getHttpServer()).get('/admin/settings').set(auth()).expect(200);expect(response.headers['cache-control']).toBe('private, no-store');expect(response.body).toHaveLength(5);expect(JSON.stringify(response.body)).not.toContain('+977');
   await db.query("DELETE FROM user_roles WHERE user_id=$1 AND role='SUPER_ADMIN'",[admin.id]);try{await request(app.getHttpServer()).get('/admin/settings').set(auth()).expect(403);}finally{await users.assignRole(admin.id,Role.SUPER_ADMIN);}
   await users.setPhoneVerified(admin.id,false);try{await request(app.getHttpServer()).get('/admin/settings').set(auth()).expect(403);}finally{await users.setPhoneVerified(admin.id,true);}
  });
@@ -81,6 +81,6 @@ describe('Typed bounded settings with durable authority and calendar enforcement
   for(let i=0;i<52;i++)await db.query('UPDATE application_settings SET value=$2,version=version+1,updated_by=$3,reason=$4,updated_at=clock_timestamp() WHERE setting_key=$1',['calendar.max_audience_edges',JSON.stringify(i%2?10000:9999),admin.id,reason]);
   const first=(await request(app.getHttpServer()).get('/admin/settings/calendar.max_audience_edges/history').set(auth()).expect(200)).body;expect(first.items).toHaveLength(50);expect(first.nextBefore).toBe(first.items[49].version);
   const second=(await request(app.getHttpServer()).get(`/admin/settings/calendar.max_audience_edges/history?before=${first.nextBefore}`).set(auth()).expect(200)).body;expect(second.items).toHaveLength(5);expect(second.nextBefore).toBeNull();expect(new Set([...first.items,...second.items].map(r=>r.version)).size).toBe(55);
-  const fs=require('fs'),path=require('path');await expect(db.query(fs.readFileSync(path.resolve(__dirname,'../../../database/migrations/044_typed_application_settings.down.sql'),'utf8'))).rejects.toThrow();expect(await read()).toHaveLength(4);
+  const fs=require('fs'),path=require('path');await expect(db.query(fs.readFileSync(path.resolve(__dirname,'../../../database/migrations/044_typed_application_settings.down.sql'),'utf8'))).rejects.toThrow();expect(await read()).toHaveLength(5);
  });
 });

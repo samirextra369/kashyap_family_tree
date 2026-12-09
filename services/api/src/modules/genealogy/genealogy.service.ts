@@ -33,6 +33,7 @@ import { GenealogyLinkRepository } from '../../database/repositories/genealogy-l
 import { AuditOutboxRepository } from '../../database/repositories/audit-outbox.repository';
 import { DatabaseService } from '../../database/database.service';
 import { PrivacyEngineService, ViewerContext } from './privacy/privacy-engine.service';
+import { RelativesContextService } from './privacy/relatives-context.service';
 import { DuplicateService } from './duplicate.service';
 import { bsOnlyLabel, isBsOnlyDate } from './bs-only-date';
 import { PoolClient } from 'pg';
@@ -94,6 +95,7 @@ export class GenealogyService {
     @Optional() private readonly privacyEngine?: PrivacyEngineService,
     @Optional() private readonly duplicateService?: DuplicateService,
     @Optional() @Inject(GENEALOGY_TEST_FIXTURE_MODE) explicitTestFixtureMode?: boolean,
+    @Optional() private readonly relativesContext?: RelativesContextService,
   ) {
     // Support legacy unit test constructor signature where 4th argument was boolean
     const isFixtureMode =
@@ -900,6 +902,15 @@ export class GenealogyService {
         });
       }
 
+      // PRF-04: walk the live graph once per request, and only when this Person has a RELATIVES-level field.
+      // Without the context (e.g. a unit test) the engine treats the distance as infinity and omits the fields.
+      if (
+        this.relativesContext &&
+        [person.profile_visibility, person.address_visibility, person.dob_visibility].includes(PrivacyVisibility.RELATIVES)
+      ) {
+        viewer = await this.relativesContext.withKinship(viewer);
+      }
+
       const primaryNameNe = names.find((n) => n.language === 'ne' && n.is_primary)?.full_name
         || names.find((n) => n.language === 'ne')?.full_name
         || names[0]?.full_name
@@ -986,6 +997,7 @@ export class GenealogyService {
           phoneVisibility: person.phone_visibility,
           addressVisibility: person.address_visibility,
           dobVisibility: person.dob_visibility,
+          profileVisibility: person.profile_visibility,
         },
         parents: parentSummaries.filter((p) => p.person !== null),
         spouses: spouseSummaries.filter((s) => s.person !== null),
