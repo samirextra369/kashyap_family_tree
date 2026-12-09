@@ -53,4 +53,11 @@ describe('Typed app config (E0-2)', () => {
     expect(p.length).toBeGreaterThanOrEqual(7);
     expect(p.join(' ')).not.toMatch(/hunter2|eighty|prod\b|yes/);
   });
+  it('IAM-08: minimum age enforcement defaults off at 16 and validates its inputs', () => {
+    expect(loadAppConfig({}).minAge).toEqual({ enforcementEnabled: false, years: 16 });
+    expect(loadAppConfig({ MIN_AGE_ENFORCEMENT_ENABLED: 'true', MIN_AGE_YEARS: '18' }).minAge).toEqual({ enforcementEnabled: true, years: 18 });
+    expect(problems({ MIN_AGE_YEARS: '12' }).join()).toContain('MIN_AGE_YEARS');
+    expect(problems({ MIN_AGE_YEARS: '22' }).join()).toContain('MIN_AGE_YEARS');
+    expect(problems({ MIN_AGE_ENFORCEMENT_ENABLED: 'yes' }).join()).toContain('MIN_AGE_ENFORCEMENT_ENABLED');
+  });
 });

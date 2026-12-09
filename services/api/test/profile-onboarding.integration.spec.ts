@@ -78,6 +78,26 @@ describe('Unlinked personal onboarding with real PostgreSQL', () => {
     expect((await db.query('SELECT birth_date_ad::text AS dob FROM persons WHERE id=$1', [person.id])).rows[0].dob).toBe('1990-01-01');
     expect((await db.query("SELECT count(*)::int AS total FROM audit_outbox WHERE actor_id=$1 AND action='PERSONAL_PROFILE_COMPLETED'", [userId])).rows[0].total).toBe(0);
   });
+  it('AC-IAM-08-1/2: with enforcement on, a 15y364d DOB is a 422 with no write; exactly 16 saves and sets min_age_attested_at', async () => {
+    const original = (service as any).appConfig;
+    (service as any).appConfig = { minAge: { enforcementEnabled: true, years: 16 } };
+    const npt = new Date(Date.now() + (5 * 60 + 45) * 60000);
+    const ymd = (y: number, d: Date) => `${String(d.getUTCFullYear() - y).padStart(4, '0')}-${String(d.getUTCMonth() + 1).padStart(2, '0')}-${String(d.getUTCDate()).padStart(2, '0')}`;
+    const turns16Today = ymd(16, npt);
+    const under = ymd(16, new Date(npt.getTime() + 86400000)); // turns 16 tomorrow
+    try {
+      expect(npt.getUTCMonth() === 1 && npt.getUTCDate() === 29).toBe(false); // avoid leap-day flake; covered by unit tests
+      await expect(service.completePersonalProfile(userId, { ...body, birthDate: { calendar: 'AD', value: under } })).rejects.toMatchObject({ status: 422 });
+      expect((await db.query('SELECT unlinked_profile, min_age_attested_at FROM user_accounts WHERE id=$1', [userId])).rows[0]).toMatchObject({ unlinked_profile: expect.not.objectContaining({ personalProfile: expect.anything() }), min_age_attested_at: null });
+      await service.completePersonalProfile(userId, { ...body, birthDate: { calendar: 'AD', value: turns16Today } });
+      expect((await db.query('SELECT min_age_attested_at FROM user_accounts WHERE id=$1', [userId])).rows[0].min_age_attested_at).not.toBeNull();
+    } finally { (service as any).appConfig = original; }
+  });
+  it('with enforcement off (default) an under-age DOB is saved and not attested', async () => {
+    const today = new Date().toISOString().slice(0, 10);
+    await service.completePersonalProfile(userId, { ...body, birthDate: { calendar: 'AD', value: today } });
+    expect((await db.query('SELECT min_age_attested_at FROM user_accounts WHERE id=$1', [userId])).rows[0].min_age_attested_at).toBeNull();
+  });
   async function tokenFor(accountId: string): Promise<string> {
     const session = await module.get(SessionRepository).createSession({
       userId: accountId, refreshTokenHash: randomUUID(), devicePlatform: 'web', expiresAt: new Date(Date.now() + 3600000),

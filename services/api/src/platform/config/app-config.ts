@@ -20,7 +20,7 @@ const BOOLEAN_FLAGS = [
   'SEED_ADMINS', 'RUN_ORPHAN_WORKER', 'RUN_LEGACY_MEDIA_WORKER', 'RUN_IMAGE_WORKER', 'CHAT_MEDIA_ENABLED',
   'COMMUNITY_REELS_ENABLED', 'CHAT_CALLS_ENABLED', 'AUTH_EMAIL_PILOT_ENABLED', 'ALLOW_SIMULATED_NOTIFICATIONS',
   'ALLOW_IN_MEMORY_AUTH_FALLBACK', 'MEDIA_S3_FORCE_PATH_STYLE', 'MEDIA_REQUIRE_BUCKET_VERSIONING',
-  'SIMULATE_SCANNER_FAILURE', 'USE_SPARROW_SMS',
+  'SIMULATE_SCANNER_FAILURE', 'USE_SPARROW_SMS', 'MIN_AGE_ENFORCEMENT_ENABLED',
 ] as const;
 
 /** Flags that must never be on in a deployed environment. */
@@ -46,6 +46,7 @@ const schema = z.object({
     .every(o => /^https?:\/\/[^/\s]+$/.test(o)), 'must be a comma-separated list of http(s) origins without paths'),
   MIN_APP_VERSION: z.string().trim().optional().refine(v => v === undefined || SEMVER.test(v),
     'must be a semantic version such as 1.4.0'),
+  MIN_AGE_YEARS: int(13, 21).optional(),
   THROTTLE_LIMIT: int(1, 1_000_000).optional(),
   THROTTLE_TTL_MS: int(1_000, 3_600_000).optional(),
   DATABASE_URL: z.string().optional().refine(v => v === undefined || /^postgres(ql)?:\/\//.test(v),
@@ -66,6 +67,8 @@ export interface AppConfig {
   /** Lowest supported app version (ADR-0010); "0.0.0" means no forced upgrade. */
   minAppVersion: string;
   throttle: { limit: number; ttlMs: number };
+  /** IAM-08 / D-07 (pending sign-off): reject profile saves below the minimum age. Default off. */
+  minAge: { enforcementEnabled: boolean; years: number };
   devLoginEnabled: boolean;
   devHeuristicOnlyScan: boolean;
   /** api | worker | all (default). See platform/runtime/process-role.ts. */
@@ -127,6 +130,7 @@ export function loadAppConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
       limit: data.THROTTLE_LIMIT ?? (nodeEnv === 'test' ? 1_000_000 : 300),
       ttlMs: data.THROTTLE_TTL_MS ?? 60_000,
     },
+    minAge: { enforcementEnabled: env.MIN_AGE_ENFORCEMENT_ENABLED === 'true', years: data.MIN_AGE_YEARS ?? 16 },
     devLoginEnabled: devLogin,
     devHeuristicOnlyScan: devScan,
     role,
