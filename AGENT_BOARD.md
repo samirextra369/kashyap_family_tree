@@ -35,6 +35,7 @@ Anything outside your lane (`app.module.ts`, `package.json`, `pnpm-lock.yaml`, a
 | E4-2 event card | agy #2 | Merged (`0b08fe4e`) | Passed review with no fixes. Migration 079 |
 | E4-3 event group | agy #2 | Merged (`81524c06`) | Supervisor fix: migration renumbered 080 → 081 (parallel clash) |
 | E3-2 Find my family (scoped, rate limits) | agy #2 | Merged (`f4d8a453`) | Migration 087. Also fixed the create-person candidate leak. Passed review with no fixes |
+| E5-6 OEM background checklist + M-2 send ?tz= | agy #2 | **In progress** | Mobile; Flutter is CI-only; may add flutter_timezone (pinned) |
 | E4-7 reminder edge cases | agy #1 | **In progress** | Migration 091 reserved |
 | E5-5 pilot analytics (privacy-reviewed, off by default) | agy #3 | **In progress (resumed)** | WIP commit on its branch: migration 090, contracts, config, tests; no service yet |
 | F-1 review follow-ups (gender default, name-key tick) | agy #2 | Merged (`baa4fa88`) | No fixes; 089 unused |
