@@ -1,13 +1,14 @@
 # Agent board
 
-Supervisor: **Claude Code (Opus)**. It assigns stories, reviews every branch, runs the real tests, and merges into `feat/application-completion`. Builders: **agy** and **Claude Sonnet** (spawned by the supervisor). **opencode is paused** (free models only, usage-capped).
+Supervisor: **Claude Code (Opus)**. It writes story specs, reviews every branch, runs the real tests, and merges into `feat/application-completion`. It implements only critical work (privacy or trust-model core) or work an agent failed at. Builders: **agy** and **Claude Sonnet** (spawned by the supervisor). **opencode is paused** (free models only, usage-capped).
 Rules for everyone: `AGENTS.md`. Story specs: `docs/redesign/16-R0-Backlog.md`. Acceptance criteria: `docs/redesign/14-Acceptance-Criteria.md`.
 
 ## Lanes (one agent per module area at a time, so branches never conflict)
 
 | Lane | Owner | Modules it may change |
 |---|---|---|
-| Platform, chat, notifications, genealogy core | Supervisor | `platform/`, `common/`, `chat/`, `notifications/`, `genealogy/`, `claims/`, CI, lint and TypeScript config |
+| Platform, chat, notifications | **Sonnet** (supervisor-specced) | `platform/`, `common/`, `chat/`, `notifications/`, CI, lint config |
+| Genealogy core (trust model) | Supervisor | `genealogy/`, `claims/`, architecture baselines and `tsconfig.strict.json` |
 | Calendar and events | **agy** | `modules/calendar/`, `packages/localization` (dates), calendar migrations |
 | Identity and community | **agy** (was opencode) | `modules/auth/` (except `index.ts` and `membership.policy.ts`), `modules/community/`, `media/` for Reels |
 | Profile and onboarding | **Claude Sonnet** | `modules/profile/`, onboarding, `packages/contracts` profile DTOs |
@@ -21,8 +22,9 @@ Anything outside your lane (`app.module.ts`, `package.json`, `pnpm-lock.yaml`, a
 | E0-1, E0-2, E0-3 | Supervisor | Merged | |
 | P0 seed + HTTP, E1-4, E2-1, E4-4 | opencode | Merged | Reviewed. E4-4 got a 409 fix for proxy answers to app users |
 | E0-4 strict TS, `any` ratchet, boundary ratchet | Supervisor | Done (this commit) | Jest-based because ESLint is not set up; `auth/index.ts` is the public surface |
-| E0-4b restore ESLint (flat config, typescript-eslint) | Supervisor | Queued | `pnpm lint` currently cannot run anywhere |
-| E0-5 chat push, E0-6 push batching | Supervisor | Queued | Chat lane is blocked for others until merged |
+| E0-4b restore ESLint (flat config, typescript-eslint) | Sonnet | After E0-6 | `pnpm lint` currently cannot run anywhere |
+| E0-5 chat push via Redis pub/sub | Sonnet | After E1-2 | Supervisor writes the spec first (delivery, auth re-check, 2-instance test) |
+| E0-6 push batching | Sonnet | After E0-5 | k6 scenario: 10,000 reminders by 08:15 |
 | E4-1 RSVP roster | agy | **In progress** | Builds on E4-4 `rsvpProxies` |
 | E4-6 unlinked organizer, late claimers | agy | After E4-1 | |
 | E2-6 device-local start time | agy | After E4-6 | |
@@ -31,8 +33,9 @@ Anything outside your lane (`app.module.ts`, `package.json`, `pnpm-lock.yaml`, a
 | E0-3b Reels transcoding in the worker | agy | After E1-3 | Respect `runsBackgroundJobs()` |
 | E1-1 age floor 16 | Sonnet | Merged (`dfb8d8d`) | Switch default off (D-07 open); migration 076 |
 | E1-2 minor defaults 16–17 | Sonnet | Ready (starts when a RAM slot frees) | Behind the same switch |
-| E4-2 event card, E4-3 event group | TBD | After E0-5 | Chat lane |
-| E3-1, E3-6, E3-7 matching / revert / visibility | Supervisor | Queued | Core trust model |
+| E4-2 event card, E4-3 event group | Sonnet | After E0-5 | Chat lane |
+| E3-1 matching and transliteration | agy | After E2-5 | Spec in doc 15; fixtures M-01…M-12 |
+| E3-6 revert cascade, E3-7 visibility freshness | Supervisor | Queued | Critical: privacy after a link is undone. Supervisor builds |
 
 ## Capacity
 At most **two builder agents run at once** (5.6 GB laptop), and one agy run at a time. agy owns two lanes, so its stories run in this order: E4-1 → E1-3 → E4-6 → E0-3b → E2-6 → E2-5.
