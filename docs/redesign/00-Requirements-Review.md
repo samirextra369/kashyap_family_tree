@@ -82,15 +82,15 @@ These rules decide behavior, and the documents leave them open.
 
 | ID | Decision | Default proposed here | Blocks |
 |---|---|---|---|
-| D-01 | OTP channel for GA: email, SMS or both | Both are already implemented. Decide only which is primary at GA (proposed: phone). | R1 GA |
-| D-02 | Accept the mutual-consent trust model (F-02) | Accept, limited to parent–child between verified adult accounts, with post-hoc sampling | R0 pilot |
-| D-03 | Default ceremony audience (F-07) | Descendants of the organizer's grandparents, plus spouses | R0 pilot |
-| D-04 | Calendar dataset owner and coverage (F-08) | Approve the existing in-code dataset (BS 2000–2090) and name a maintainer. **This is the critical path:** it unblocks BS DOB and reminders for BS-dated events (doc 13 §3.1). | R0 pilot |
+| D-01 | OTP channel for GA: email, SMS or both | **Deferred (9 Dec 2026):** email stays primary for the pilot; decide GA primary from pilot data. | R1 GA |
+| D-02 | Accept the mutual-consent trust model (F-02) | ✅ **Decided (9 Dec 2026):** accepted as proposed. Parent–child only, both verified adult accounts must accept, post-hoc sample review with deadline and escalation. | R0 pilot |
+| D-03 | Default ceremony audience (F-07) | ✅ **Decided (9 Dec 2026):** descendants of the organizer's grandparents plus spouses, shown and editable before publish; adds the "both families" marriage preset. | R0 pilot |
+| D-04 | Calendar dataset owner and coverage (F-08) | **Pending Jyphra check (9 Dec 2026):** a Jyphra reviewer compares the in-code BS 2000–2090 table against an official patro and names a maintainer. Until then every year stays `unverified` and `calendar.bsConversionApproved` stays off. | R0 pilot |
 | D-05 | Reminder time, quiet hours, same-day policy (F-09) | ✅ **Settled:** 08:00 NPT, quiet hours 21:00–07:00, publication push represents both | — |
 | D-06 | Phased scope replacing BAC-020 (F-03) | [10-Delivery-Plan](10-Delivery-Plan.md) | Planning |
-| D-07 | Minimum age (F-11) | 16 | R0 pilot |
+| D-07 | Minimum age (F-11) | **Decided (9 Dec 2026): enforcement stays off for the pilot.** The age floor of 16 and the 16–17 rules are built behind `MIN_AGE_ENFORCEMENT_ENABLED=false`. Analytics excludes known minors regardless. | R0 pilot |
 | D-08 | Cultural reviewers and Nata/Saino and Jutho sign-off (RG-02) | Named people, required before guidance flags turn on | R1 guidance |
 | D-09 | Reactions on posts | Yes, a single "namaste" reaction with no counts shown publicly | R1 |
 | D-10 | Calls in R1 or R2 | R2 | Scope |
 | D-11 | Who can register at GA (added from readiness review G-05) | **Invite-only at GA too.** Every sign-in needs an access invite issued by a linked member or an admin. Find-my-family suggestions are limited to the neighbourhood of the issuer's Person (07 §4). Open sign-up would need a new decision, plus a vouching step before any suggestion is shown. | R1 GA |
-| D-12 | Reminder cases D-05 does not cover (G-17): early events, late publish, relatives abroad. This *extends* D-05 and doesn't reopen it. | (a) reminder at 20:00 the evening before for events starting before 09:00, (b) a deferred announcement on the reminder day represents both, (c) opt-in device-timezone quiet hours. See [06 §5](06-Calendar-Events-Notifications.md#5-the-two-alert-lifecycle). | R0 pilot |
+| D-12 | Reminder cases D-05 does not cover (G-17): early events, late publish, relatives abroad. This *extends* D-05 and doesn't reopen it. | ✅ **Decided (9 Dec 2026):** (a), (b) and (c) accepted. Built in E4-7 behind `CALENDAR_REMINDER_EDGES_ENABLED`; set it to `true` in pilot config. Device-timezone quiet hours stay opt-in per member. | R0 pilot |
