@@ -403,13 +403,11 @@ describe('Milestone 4: Profile Self-Service, Privacy, Deletion & Calendar Integr
       const readByHost = await calendarService.getEventById(privateEvent.id, hostActor);
       expect(readByHost.id).toBe(privateEvent.id);
 
-      // Uninvited non-host cannot read private event
+      // Uninvited non-host cannot read private event (404 so existence does not leak)
       await expect(
         calendarService.getEventById(privateEvent.id, otherActor),
       ).rejects.toMatchObject({
-        response: {
-          errorCode: ErrorCode.FORBIDDEN,
-        },
+        status: 404,
       });
 
       // Uninvited user cannot RSVP to private event

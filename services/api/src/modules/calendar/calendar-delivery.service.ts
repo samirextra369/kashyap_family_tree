@@ -93,6 +93,7 @@ export class CalendarDeliveryService implements OnModuleInit, OnModuleDestroy {
   }
 
   private async emitEventDayForEvent(event:any,client:any,publicationOutboxId?:string):Promise<number>{
+    if(event.audience_stale_since)return 0;
     const jobs=(await client.query(`SELECT *,local_date::text AS local_date FROM calendar_event_day_reminders WHERE event_id=$1 AND status='PENDING'
       AND due_at<=NOW() ORDER BY id FOR UPDATE`,[event.id])).rows;
     let emitted=0;
@@ -121,7 +122,7 @@ export class CalendarDeliveryService implements OnModuleInit, OnModuleDestroy {
   async emitDueEventDayReminders():Promise<number>{
     await this.syncLateClaimers();
     return this.db.transaction(async client=>{
-      const events=(await client.query(`SELECT e.* FROM calendar_events e WHERE EXISTS(
+      const events=(await client.query(`SELECT e.* FROM calendar_events e WHERE e.audience_stale_since IS NULL AND EXISTS(
         SELECT 1 FROM calendar_event_day_reminders d WHERE d.event_id=e.id AND d.status='PENDING' AND d.due_at<=NOW())
         ORDER BY e.id LIMIT 20 FOR UPDATE OF e SKIP LOCKED`)).rows;
       let emitted=0;
@@ -135,7 +136,8 @@ export class CalendarDeliveryService implements OnModuleInit, OnModuleDestroy {
     await this.syncLateClaimers();
     return this.db.transaction(async client=>{
       const events=(await client.query(`SELECT e.* FROM calendar_events e
-        WHERE EXISTS(SELECT 1 FROM calendar_event_reminders s WHERE s.event_id=e.id AND s.status='PENDING' AND s.due_at<=NOW())
+        WHERE e.audience_stale_since IS NULL
+          AND EXISTS(SELECT 1 FROM calendar_event_reminders s WHERE s.event_id=e.id AND s.status='PENDING' AND s.due_at<=NOW())
         ORDER BY e.id LIMIT 20 FOR UPDATE OF e SKIP LOCKED`)).rows;
       let emitted=0;
       for(const e of events){

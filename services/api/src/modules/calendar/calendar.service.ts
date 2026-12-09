@@ -334,7 +334,8 @@ export class CalendarService {
           next.tithiYearBs??null,next.tithiMonthBs??null,next.tithiPaksha?.toUpperCase()??null,next.tithiNumber??null,next.audienceScope==='PUBLIC',JSON.stringify(date.provenance),date.startsAt,date.offsets])).rows[0];
       if(confirmed||dto.invitedUserIds!==undefined){
         updated.audience_preview_id=confirmed?.id??null;
-        await client.query('UPDATE calendar_events SET audience_preview_id=$2 WHERE id=$1',[e.id,updated.audience_preview_id]);
+        await client.query('UPDATE calendar_events SET audience_preview_id=$2,audience_stale_since=NULL,audience_stale_alerted_at=NULL WHERE id=$1',[e.id,updated.audience_preview_id]);
+        await client.query('DELETE FROM calendar_audience_reresolve_jobs WHERE event_id=$1',[e.id]);
         if(confirmed)await this.audiences.consume(confirmed,updated,actor.id,client);
       }
       await this.revision(updated,'CALENDAR_EVENT_UPDATED',actor.id,client);return this.detail(updated,actor.id,client);
@@ -354,10 +355,10 @@ export class CalendarService {
       const e=(await client.query('SELECT * FROM calendar_events WHERE id=$1',[uuid(id)])).rows[0];
       if(!e||!await this.canViewEvent(e,actor,client)||!await this.manageable(e,actor.id,client))throw new NotFoundException('Event history unavailable');
       await this.actor(actor.id,client);
-      const rows=(await client.query(`SELECT r.version,r.action,r.actor_id AS "actorId",r.snapshot,r.created_at AS "createdAt",
+      const rows=(await client.query(`SELECT r.version,r.action,r.actor_id AS "actorId",r.actor_kind AS "actorKind",r.reason,r.snapshot,r.created_at AS "createdAt",
         CASE WHEN p.id IS NOT NULL THEN jsonb_build_object('previewId',p.id,'basis',p.basis,'previewContext',p.preview_context,'sendContext',p.send_context,'eventVersion',p.event_version) END AS "audienceEvidence"
         FROM calendar_event_revisions r LEFT JOIN calendar_audience_previews p ON p.id::text=r.snapshot->>'audience_preview_id'
-        WHERE r.event_id=$1 ORDER BY r.version DESC LIMIT 100`,[id])).rows;
+        WHERE r.event_id=$1 ORDER BY r.version DESC,r.created_at DESC,r.id DESC LIMIT 100`,[id])).rows;
       for(const row of rows)if(row.audienceEvidence)await this.audiences.historyAccess(actor.id,row.audienceEvidence.basis,client);
       if(rows.some(r=>r.audienceEvidence))await this.audiences.recordHistoryRead(actor.id,e,client);
       return rows;
@@ -502,7 +503,7 @@ export class CalendarService {
     await syncLateClaimerReminders(this.db,actor.id);
     const e=(await this.db.query('SELECT * FROM calendar_events WHERE id=$1',[eventId])).rows[0];
     if(!e)throw new NotFoundException('Calendar event not found');
-    if(!await this.canViewEvent(e,actor))throw new ForbiddenException({errorCode:ErrorCode.FORBIDDEN,message:'You do not have access to view this calendar event'});
+    if(!await this.canViewEvent(e,actor))throw new NotFoundException('Calendar event not found');
     return this.detail(e,actor.id);
   }
   private async canViewEvent(e:any,actor:AuthenticatedUser,client?:any){
