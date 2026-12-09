@@ -3,6 +3,14 @@ export type PushProviderOutcome =
   | { status: 'ACCEPTED'; receiptHash: string }
   | { status: 'INVALID_TOKEN' | 'REJECTED' | 'UNKNOWN' | 'SKIPPED' };
 
+/** Non-terminal deferral for calendar push (quiet hours or stale audience fence). */
+export class CalendarPushDeferred extends Error {
+  constructor(readonly resumeAt: Date, message = 'CALENDAR_PUSH_QUIET_HOURS') {
+    super(message);
+    this.name = 'CalendarPushDeferred';
+  }
+}
+
 /** Batched sends add one definite, retryable outcome: FCM answered unavailable, internal or quota. */
 export type PushBatchOutcome = PushProviderOutcome | { status: 'TRANSIENT' };
 

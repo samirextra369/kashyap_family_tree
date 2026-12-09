@@ -69,7 +69,7 @@ describe('Versioned events, private invitations and durable reminder scheduling 
     await dispatcher.processRecord(await outbox(event.id));
     expect((await inbox.list(guest.id)).items.some(n=>n.category==='EVENT')).toBe(true);
     expect((await inbox.list(other.id)).items).toHaveLength(0);
-    await request(app.getHttpServer()).get(`/calendar/events/${event.id}`).set(auth(other)).expect(403);
+    await request(app.getHttpServer()).get(`/calendar/events/${event.id}`).set(auth(other)).expect(404);
   });
   it('recovers a lost create response across service reconstruction without duplicate effects',async()=>{
     const dto={...scheduled(),creationKey:randomUUID()};
@@ -337,7 +337,7 @@ describe('Versioned events, private invitations and durable reminder scheduling 
     const job=(await db.query(`INSERT INTO notification_dispatches(outbox_id,recipient_user_id,channel,event_type,payload,delivery_status)
       VALUES($1,$2,'SMS','CALENDAR_EVENT_CREATED',$3,'FAILED') RETURNING id`,[notice.id,guest.id,JSON.stringify({action:notice.action,entityId:fixture.id,outboxId:notice.id,message:'Generic'})])).rows[0].id;
     await calendar.updateEvent(fixture.id,host,{version:1,invitedUserIds:[]});
-    await request(app.getHttpServer()).get(`/calendar/events/${fixture.id}`).set(auth(guest)).expect(403);
+    await request(app.getHttpServer()).get(`/calendar/events/${fixture.id}`).set(auth(guest)).expect(404);
     const current=(await inbox.list(guest.id)).items;
     expect(current.filter(n=>old.includes(n.id)).length).toBeLessThan(old.length);
     await dispatcher.retryFailedDispatches();

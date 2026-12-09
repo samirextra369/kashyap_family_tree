@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { createHash, createPrivateKey, sign } from 'crypto';
-import { PushBatchItem, PushBatchOutcome, PushNotificationProvider, PushProviderOutcome } from './push-provider.interface';
+import { CalendarPushDeferred, PushBatchItem, PushBatchOutcome, PushNotificationProvider, PushProviderOutcome } from './push-provider.interface';
 
 const OAUTH_URL = 'https://oauth2.googleapis.com/token';
 const SCOPE = 'https://www.googleapis.com/auth/firebase.messaging';
@@ -74,7 +74,7 @@ export class FcmPushProvider implements PushNotificationProvider {
       credentials=this.credentials();access=await this.accessToken(credentials);
       // OAuth can take time. Recheck current device/account/audience after it completes.
       if (!await authorize()) return {status:'SKIPPED'};
-    } catch { return {status:'REJECTED'}; } // No send request was made.
+    } catch (error) { if (error instanceof CalendarPushDeferred) throw error; return {status:'REJECTED'}; } // No send request was made.
     try {
       const result=await this.request(`https://fcm.googleapis.com/v1/projects/${credentials.project}/messages:send`,{
         method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+access},

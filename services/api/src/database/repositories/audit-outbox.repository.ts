@@ -132,14 +132,17 @@ export class AuditOutboxRepository {
             FILTER(WHERE effective_status IN ('UNKNOWN','REJECTED') OR
               (effective_status='SENDING' AND lease_expires_at<=CURRENT_TIMESTAMP)),0)::double precision AS oldest_unresolved_age
         FROM push_devices
-      ) SELECT backlog.*,unresolved.*,jsonb_build_object(
+      ), stale_events AS (
+        SELECT coalesce(max(greatest(0,extract(epoch FROM(CURRENT_TIMESTAMP-audience_stale_since)))),0)::double precision AS "event_audience_stale_seconds"
+        FROM calendar_events WHERE audience_stale_since IS NOT NULL
+      ) SELECT backlog.*,unresolved.*,stale_events.*,jsonb_build_object(
         'acceptanceOnly',true,'pendingDispatches',p.pending,'processingDispatches',p.processing,
         'failedDispatches',p.failed,'heldDispatches',p.held,'oldestHeldDispatchAgeSeconds',p.oldest_held_age,
         'plannedDevices',v.planned,'inFlightDevices',v.in_flight,'expiredClaims',v.expired,
         'unknownDevices',v.unknown,'rejectedDevices',v.rejected,
         'confirmedDevicesAwaitingReconciliation',v.confirmed,'oldestUnresolvedDeviceAgeSeconds',v.oldest_unresolved_age
       ) AS "pushProvider" FROM backlog CROSS JOIN unresolved
-        CROSS JOIN push_dispatch_summary p CROSS JOIN push_device_summary v`);
+        CROSS JOIN stale_events CROSS JOIN push_dispatch_summary p CROSS JOIN push_device_summary v`);
     return result.rows[0];
   }
 

@@ -17,13 +17,11 @@ import { directParticipantsEligible } from '../chat/direct-chat-safety';
 import { IN_WORKER_PROCESS, runsBackgroundJobs } from '../../platform/runtime/process-role';
 import { APP_CONFIG, AppConfig } from '../../platform/config/app-config';
 import { CALENDAR_PUSH_ACTIONS, PushBatchRun, PushBatchService } from './push-batch.service';
+import { CalendarPushDeferred } from './push-provider.interface';
 
 // Never persist/log external exception text: providers may echo credentials or private payloads.
 const DELIVERY_FAILURE = 'NOTIFICATION_DELIVERY_UNAVAILABLE';
 class NotificationLeaseLost extends Error {}
-class CalendarPushDeferred extends Error {
-  constructor(readonly resumeAt:Date){super('CALENDAR_PUSH_QUIET_HOURS');}
-}
 
 export interface NotificationDispatchResult {
   outboxId: string;
@@ -507,13 +505,15 @@ export class NotificationDispatcherService implements OnModuleInit, OnModuleDest
       if(!allowed.rows.length)return {status:'SKIPPED',reason:'Community decision or access changed'};
     }
     if (['CALENDAR_EVENT_CREATED','CALENDAR_EVENT_UPDATED','CALENDAR_EVENT_CANCELLED','CALENDAR_EVENT_REMINDER_DUE','CALENDAR_EVENT_RSVP_CHANGED','CALENDAR_EVENT_DAY_REMINDER'].includes(payload.action)) {
-      const eligible=await this.db.query(`SELECT nr.suppress_push,
+      const eligible=await this.db.query(`SELECT nr.suppress_push,e.audience_stale_since,
         ((e.starts_at AT TIME ZONE 'Asia/Kathmandu')::date=(clock_timestamp() AT TIME ZONE 'Asia/Kathmandu')::date) AS event_day_current
         FROM calendar_notification_recipients nr
         JOIN audit_outbox o ON o.id=nr.outbox_id JOIN calendar_events e ON e.id=nr.event_id
-        JOIN user_accounts u ON u.id=nr.user_id WHERE nr.outbox_id=$1 AND nr.user_id=$2 AND ${calendarNoticeEligibility()}`,
+        JOIN user_accounts u ON u.id=nr.user_id WHERE nr.outbox_id=$1 AND nr.user_id=$2 AND ${calendarNoticeEligibility()}
+        FOR SHARE OF e`,
         [payload.outboxId,userId]);
       if(!eligible.rows.length)return {status:'SKIPPED',reason:'Event access or revision revoked'};
+      if(eligible.rows[0].audience_stale_since)throw new CalendarPushDeferred(new Date(Date.now()+60_000),'EVENT_AUDIENCE_STALE');
       if(payload.action==='CALENDAR_EVENT_DAY_REMINDER'&&eligible.rows[0].event_day_current===false)return {status:'SKIPPED',reason:'Event day has elapsed'};
       if(channel==='PUSH'){
         if(eligible.rows[0].suppress_push)return {status:'SKIPPED',reason:'Coalesced with publication push'};

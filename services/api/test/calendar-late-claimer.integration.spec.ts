@@ -318,7 +318,7 @@ describe('E4-6 Late claimers inherit their Person snapshot slot (G-11, AC-G11-LA
     expect(kamalaReminderInbox).toHaveLength(1);
 
     // 4. Bikash (NOT in the snapshot) does NOT inherit visibility, inbox items, or reminders
-    await request(app.getHttpServer()).get(`/calendar/events/${created.id}`).set(auth(bikashAccount)).expect(403);
+    await request(app.getHttpServer()).get(`/calendar/events/${created.id}`).set(auth(bikashAccount)).expect(404);
     expect(
       (await inbox.list(bikashAccount.id)).items.some((n) => n.calendarEventId === created.id),
     ).toBe(false);

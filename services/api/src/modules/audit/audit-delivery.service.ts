@@ -43,7 +43,8 @@ export class AuditDeliveryService implements OnModuleInit,OnModuleDestroy {
  }
  async deliveryStatus(){
   const backlog=await this.outbox.getDeliverySummary();
-  return {backlog,notificationWorker:this.notifications?.workerStatus() || null,worker:{scope:'THIS_API_PROCESS',lifecycle:this.lifecycle,inFlight:!!this.running,
+  const event_audience_stale_seconds=Number(backlog?.event_audience_stale_seconds ?? 0);
+  return {backlog,event_audience_stale_seconds,notificationWorker:this.notifications?.workerStatus() || null,worker:{scope:'THIS_API_PROCESS',lifecycle:this.lifecycle,inFlight:!!this.running,
    intervalSeconds:5,batchSize:20,lastStartedAt:this.lastStartedAt,lastCompletedAt:this.lastCompletedAt,
    lastFailureAt:this.lastFailureAt,lastResult:this.lastResult},generatedAt:new Date().toISOString()};
  }

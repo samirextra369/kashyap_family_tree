@@ -32,12 +32,26 @@ export class HealthController {
     const isReady = dbHealth.status === 'up' && mediaStorage === 'up';
     const statusCode = isReady ? HttpStatus.OK : HttpStatus.SERVICE_UNAVAILABLE;
 
+    let eventAudienceStaleSeconds: number | undefined;
+    if (dbHealth.status === 'up' && !dbHealth.isMemoryDb) {
+      try {
+        const staleRes = await this.db.query<{ event_audience_stale_seconds: number }>(
+          `SELECT coalesce(max(greatest(0, extract(epoch FROM (clock_timestamp() - audience_stale_since)))), 0)::double precision AS event_audience_stale_seconds
+           FROM calendar_events WHERE audience_stale_since IS NOT NULL`,
+        );
+        eventAudienceStaleSeconds = Number(staleRes.rows[0]?.event_audience_stale_seconds ?? 0);
+      } catch {
+        // Ignore when calendar_events or migration 085 has not yet been applied.
+      }
+    }
+
     return res.status(statusCode).json({
       status: isReady ? 'ok' : 'degraded',
       database: dbHealth.status,
       mediaStorage,
       databaseType: dbHealth.isMemoryDb ? 'in-memory-pg-mem' : 'real-postgresql',
       dbLatencyMs: dbHealth.latencyMs,
+      ...(eventAudienceStaleSeconds !== undefined ? { event_audience_stale_seconds: eventAudienceStaleSeconds } : {}),
       error: dbHealth.error,
       uptime: process.uptime(),
       timestamp: new Date().toISOString(),

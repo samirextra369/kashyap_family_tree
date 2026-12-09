@@ -22,17 +22,19 @@ export interface PushBatchRun { claimed: number; sent: number; deferred: number;
 
 const DISPATCH_LEASE = "INTERVAL '5 minutes'";
 const ATTEMPT_LEASE = "INTERVAL '2 minutes'";
+const STALE_RETRY_SQL = "clock_timestamp()+INTERVAL '60 seconds'";
 const MAX_TRANSIENT_ATTEMPTS = 5;
 const RESULT_STATUSES = ['ACCEPTED', 'INVALID_TOKEN', 'REJECTED', 'UNKNOWN', 'SKIPPED', 'TRANSIENT'];
 
-type Decision = 'SEND' | 'ACCOUNT' | 'CATEGORY' | 'CHANNEL' | 'REVOKED' | 'ELAPSED' | 'COALESCED';
-const REASONS: Record<Exclude<Decision, 'SEND'>, string> = {
+type Decision = 'SEND' | 'ACCOUNT' | 'CATEGORY' | 'CHANNEL' | 'REVOKED' | 'STALE' | 'ELAPSED' | 'COALESCED';
+const REASONS: Record<Exclude<Decision, 'SEND' | 'STALE'>, string> = {
   ACCOUNT: 'Account is no longer active', CATEGORY: 'Notification category disabled', CHANNEL: 'Delivery channel disabled',
   REVOKED: 'Event access or revision revoked', ELAPSED: 'Event day has elapsed', COALESCED: 'Coalesced with publication push',
 };
 interface Registration { attempt_id: string; id: string; user_id: string; session_family_id: string; platform: string; generation: string; token_envelope: string }
 interface Claimed { id: string; dispatch_id: string; claim_id: string }
 interface Result { attempt: string; claim: string; outcome: string; hash: string | null }
+interface QueryExecutor { query<T = Record<string, unknown>>(text: string, params?: unknown[]): Promise<{ rows: T[]; rowCount: number | null }> }
 
 /**
  * E0-6: set-based, batched push lane for calendar notices.
@@ -77,21 +79,25 @@ export class PushBatchService {
 
     const decisions = await this.decide(claimed, policy);
     const resume = policy.resumeAt();
-    const skipIds: string[] = [], skipReasons: string[] = [], send: string[] = [], defer: string[] = [];
+    const skipIds: string[] = [], skipReasons: string[] = [], send: string[] = [], deferQuiet: string[] = [], deferStale: string[] = [];
     for (const id of claimed) {
       const decision = decisions.get(id) ?? 'REVOKED';
-      if (decision !== 'SEND') { skipIds.push(id); skipReasons.push(REASONS[decision]); }
-      else if (resume) defer.push(id);
+      if (decision === 'STALE') deferStale.push(id);
+      else if (decision !== 'SEND') { skipIds.push(id); skipReasons.push(REASONS[decision]); }
+      else if (resume) deferQuiet.push(id);
       else send.push(id);
     }
     if (skipIds.length) run.skipped = (await this.db.query(`UPDATE notification_dispatches d SET delivery_status='SKIPPED',dispatched_at=NOW(),
       worker_id=NULL,lease_expires_at=NULL,provider_response=jsonb_build_object('status','SKIPPED','reason',v.reason)
       FROM unnest($1::uuid[],$2::text[]) v(id,reason) WHERE d.id=v.id AND d.worker_id=$3 AND d.delivery_status='PROCESSING'`,
       [skipIds, skipReasons, owner])).rowCount ?? 0;
-    // Quiet hours are scheduling, not a failed attempt: keep the job and its retry budget.
-    if (defer.length && resume) run.deferred = (await this.db.query(`UPDATE notification_dispatches SET delivery_status='PENDING',next_retry_at=$2,
+    // Quiet hours and stale-audience fencing are non-terminal: keep the dispatch PENDING and its retry budget untouched.
+    if (deferQuiet.length && resume) run.deferred += (await this.db.query(`UPDATE notification_dispatches SET delivery_status='PENDING',next_retry_at=$2,
       worker_id=NULL,lease_expires_at=NULL,dispatched_at=NULL,error_message=NULL
-      WHERE id=ANY($1::uuid[]) AND worker_id=$3 AND delivery_status='PROCESSING'`, [defer, resume.toISOString(), owner])).rowCount ?? 0;
+      WHERE id=ANY($1::uuid[]) AND worker_id=$3 AND delivery_status='PROCESSING'`, [deferQuiet, resume.toISOString(), owner])).rowCount ?? 0;
+    if (deferStale.length) run.deferred += (await this.db.query(`UPDATE notification_dispatches SET delivery_status='PENDING',next_retry_at=${STALE_RETRY_SQL},
+      worker_id=NULL,lease_expires_at=NULL,dispatched_at=NULL,error_message=NULL
+      WHERE id=ANY($1::uuid[]) AND worker_id=$2 AND delivery_status='PROCESSING'`, [deferStale, owner])).rowCount ?? 0;
     if (!send.length) return run;
 
     await this.plan(send);
@@ -104,7 +110,9 @@ export class PushBatchService {
       for (;;) {
         const chunk = chunks[next++];
         if (!chunk) return;
-        run.sent += await this.sendChunk(chunk, owner, policy);
+        const outcome = await this.sendChunk(chunk, owner, policy);
+        run.sent += outcome.sent;
+        run.deferred += outcome.deferred;
       }
     };
     await Promise.all(Array.from({ length: Math.min(this.parallel, chunks.length) }, lane));
@@ -113,19 +121,21 @@ export class PushBatchService {
   }
 
   /** Per-dispatch send decision, in the same order as the per-dispatch path's eligibility checks. */
-  private async decide(ids: string[], policy: PushBatchPolicy): Promise<Map<string, Decision>> {
-    const rows = (await this.db.query<{ id: string; decision: Decision }>(`SELECT d.id, CASE
+  private async decide(ids: string[], policy: PushBatchPolicy, executor: QueryExecutor = this.db): Promise<Map<string, Decision>> {
+    if (!ids.length) return new Map();
+    const rows = (await executor.query<{ id: string; decision: Decision }>(`SELECT d.id, CASE
         WHEN u.id IS NULL THEN 'ACCOUNT'
         WHEN p.family_events_enabled IS NOT DISTINCT FROM false THEN 'CATEGORY'
         WHEN p.push_enabled IS NOT DISTINCT FROM false THEN 'CHANNEL'
         WHEN el.ok IS NULL THEN 'REVOKED'
+        WHEN el.audience_stale THEN 'STALE'
         WHEN d.event_type='CALENDAR_EVENT_DAY_REMINDER' AND NOT el.day_current THEN 'ELAPSED'
         WHEN el.suppress_push THEN 'COALESCED'
         ELSE 'SEND' END AS decision
       FROM notification_dispatches d
       LEFT JOIN user_accounts u ON u.id=d.recipient_user_id AND u.is_active=TRUE AND u.is_suspended=FALSE AND u.deleted_at IS NULL
       LEFT JOIN notification_preferences p ON p.user_id=d.recipient_user_id
-      LEFT JOIN LATERAL (SELECT TRUE AS ok,nr.suppress_push,
+      LEFT JOIN LATERAL (SELECT TRUE AS ok,nr.suppress_push,(e.audience_stale_since IS NOT NULL) AS audience_stale,
           ((e.starts_at AT TIME ZONE 'Asia/Kathmandu')::date=(clock_timestamp() AT TIME ZONE 'Asia/Kathmandu')::date) AS day_current
         FROM calendar_notification_recipients nr JOIN audit_outbox o ON o.id=nr.outbox_id JOIN calendar_events e ON e.id=nr.event_id
         JOIN user_accounts cu ON cu.id=nr.user_id
@@ -148,24 +158,53 @@ export class PushBatchService {
       WHERE x.n<=50 ON CONFLICT(dispatch_id,registration_id) DO NOTHING`, [ids]);
   }
 
-  /** Returns how many tokens were handed to the provider. Tokens exist in memory only for this call. */
-  private async sendChunk(attemptIds: string[], owner: string, policy: PushBatchPolicy): Promise<number> {
-    // Recheck device and dispatch authority at the send boundary; ineligible attempts are left for the next run.
-    const regs = (await this.db.query<Registration>(`SELECT a.id AS attempt_id,r.id,r.user_id,r.session_family_id,r.platform,r.generation,r.token_envelope
-      FROM push_delivery_attempts a JOIN push_token_registrations r ON r.id=a.registration_id AND r.generation=a.token_generation
-      JOIN user_accounts u ON u.id=r.user_id LEFT JOIN notification_preferences p ON p.user_id=u.id
-      WHERE a.id=ANY($1::uuid[]) AND ${ELIGIBLE_REGISTRATION}`, [attemptIds])).rows;
-    const byAttempt = new Map(regs.map(r => [r.attempt_id, r]));
-    const dispatchOf = (await this.db.query<{ id: string; dispatch_id: string }>('SELECT id,dispatch_id FROM push_delivery_attempts WHERE id=ANY($1::uuid[])', [attemptIds])).rows;
-    const decisions = await this.decide([...new Set(dispatchOf.map(r => r.dispatch_id))], policy);
-    const go = policy.resumeAt() ? [] : dispatchOf.filter(r => decisions.get(r.dispatch_id) === 'SEND').map(r => r.id);
-    if (!go.length) return 0;
+  /** Returns how many tokens were handed to the provider and how many dispatches deferred. Tokens exist in memory only for this call. */
+  private async sendChunk(attemptIds: string[], owner: string, policy: PushBatchPolicy): Promise<{ sent: number; deferred: number }> {
+    // Recheck device and dispatch authority at the send boundary with FOR SHARE on calendar_events
+    // so any edge-archive trigger that committed first is serialized and always seen.
+    const chunkCheck = await this.db.transaction(async (tx) => {
+      await tx.query(
+        `SELECT e.id
+         FROM calendar_events e
+         WHERE e.id IN (
+           SELECT DISTINCT nr.event_id
+           FROM push_delivery_attempts a
+           JOIN notification_dispatches d ON d.id=a.dispatch_id
+           JOIN calendar_notification_recipients nr ON nr.outbox_id=d.outbox_id AND nr.user_id=d.recipient_user_id
+           WHERE a.id=ANY($1::uuid[])
+         )
+         ORDER BY e.id
+         FOR SHARE OF e`,
+        [attemptIds],
+      );
+      const regs = (await tx.query<Registration>(`SELECT a.id AS attempt_id,r.id,r.user_id,r.session_family_id,r.platform,r.generation,r.token_envelope
+        FROM push_delivery_attempts a JOIN push_token_registrations r ON r.id=a.registration_id AND r.generation=a.token_generation
+        JOIN user_accounts u ON u.id=r.user_id LEFT JOIN notification_preferences p ON p.user_id=u.id
+        WHERE a.id=ANY($1::uuid[]) AND ${ELIGIBLE_REGISTRATION}`, [attemptIds])).rows;
+      const dispatchOf = (await tx.query<{ id: string; dispatch_id: string }>('SELECT id,dispatch_id FROM push_delivery_attempts WHERE id=ANY($1::uuid[])', [attemptIds])).rows;
+      const decisions = await this.decide([...new Set(dispatchOf.map(r => r.dispatch_id))], policy, tx);
+      const staleDispatchIds = [...new Set(dispatchOf.filter(r => decisions.get(r.dispatch_id) === 'STALE').map(r => r.dispatch_id))];
+      let deferred = 0;
+      if (staleDispatchIds.length) {
+        deferred = (await tx.query(
+          `UPDATE notification_dispatches SET delivery_status='PENDING',next_retry_at=${STALE_RETRY_SQL},
+           worker_id=NULL,lease_expires_at=NULL,dispatched_at=NULL,error_message=NULL
+           WHERE id=ANY($1::uuid[]) AND worker_id=$2 AND delivery_status='PROCESSING'`,
+          [staleDispatchIds, owner],
+        )).rowCount ?? 0;
+      }
+      const go = policy.resumeAt() ? [] : dispatchOf.filter(r => decisions.get(r.dispatch_id) === 'SEND').map(r => r.id);
+      return { regs, go, deferred };
+    });
+    const byAttempt = new Map(chunkCheck.regs.map(r => [r.attempt_id, r]));
+    const go = chunkCheck.go;
+    if (!go.length) return { sent: 0, deferred: chunkCheck.deferred };
     const claimed = (await this.db.query<Claimed>(`UPDATE push_delivery_attempts SET status='SENDING',claim_id=gen_random_uuid(),
       lease_expires_at=clock_timestamp()+${ATTEMPT_LEASE},completed_at=NULL
       WHERE id=ANY($1::uuid[]) AND (status='PLANNED' OR (status='RETRY' AND next_attempt_at<=clock_timestamp()))
         AND dispatch_id IN (SELECT id FROM notification_dispatches WHERE worker_id=$2 AND delivery_status='PROCESSING')
       RETURNING id,dispatch_id,claim_id`, [go, owner])).rows;
-    if (!claimed.length) return 0;
+    if (!claimed.length) return { sent: 0, deferred: chunkCheck.deferred };
 
     const results: Result[] = [];
     const items: { token: string; deliveryId: string }[] = [], itemClaims: Claimed[] = [];
@@ -191,7 +230,7 @@ export class PushBatchService {
       });
     }
     await this.record(results);
-    return items.length;
+    return { sent: items.length, deferred: chunkCheck.deferred };
   }
 
   private async record(results: Result[]) {

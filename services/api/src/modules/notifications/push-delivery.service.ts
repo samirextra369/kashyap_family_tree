@@ -4,7 +4,7 @@ import { DatabaseService } from '../../database/database.service';
 import { AuditOutboxRepository } from '../../database/repositories/audit-outbox.repository';
 import { PushTokensService } from './push-tokens.service';
 import { openPushToken } from './push-token.crypto';
-import { PUSH_NOTIFICATION_PROVIDER, PushNotificationProvider, PushProviderOutcome } from './push-provider.interface';
+import { CalendarPushDeferred, PUSH_NOTIFICATION_PROVIDER, PushNotificationProvider, PushProviderOutcome } from './push-provider.interface';
 
 export const ELIGIBLE_REGISTRATION = `r.expires_at>clock_timestamp()
  AND u.is_active AND NOT u.is_suspended AND u.deleted_at IS NULL
@@ -79,7 +79,9 @@ export class PushDeliveryService {
           WHERE id=$1 AND status='SENDING' AND lease_expires_at<=clock_timestamp()`,[attempt.id]);
         const claim=randomUUID();
         const row=(await this.db.query(`UPDATE push_delivery_attempts SET status='SENDING',claim_id=$2,
-          lease_expires_at=clock_timestamp()+INTERVAL '2 minutes' WHERE id=$1 AND status='PLANNED' RETURNING *`,[attempt.id,claim])).rows[0];
+          lease_expires_at=clock_timestamp()+INTERVAL '2 minutes'
+          WHERE id=$1 AND (status='PLANNED' OR (status='RETRY' AND (next_attempt_at IS NULL OR next_attempt_at<=clock_timestamp())))
+          RETURNING *`,[attempt.id,claim])).rows[0];
         if (!row) continue;
         let outcome: PushProviderOutcome={status:'REJECTED'};
         // Definite pre-send failures and ambiguous provider failures stay distinct.
@@ -93,13 +95,29 @@ export class PushDeliveryService {
               outcome=await this.provider.send(token,dispatchId,async()=>!!await this.registration(userId,row) && await authorize());
               if (!outcome || !['ACCEPTED','INVALID_TOKEN','REJECTED','UNKNOWN','SKIPPED'].includes(outcome.status) ||
                 (outcome.status==='ACCEPTED' && !/^[a-f0-9]{64}$/.test(outcome.receiptHash))) outcome={status:'UNKNOWN'};
-            } catch {outcome={status:'UNKNOWN'};}
+            } catch (err) {
+              if (err instanceof CalendarPushDeferred) throw err;
+              outcome={status:'UNKNOWN'};
+            }
           }
-        } catch {outcome={status:'REJECTED'};}
+        } catch (err) {
+          if (err instanceof CalendarPushDeferred) {
+            await this.db.query(
+              `UPDATE push_delivery_attempts SET status='RETRY', next_attempt_at=$3
+               WHERE id=$1 AND claim_id=$2 AND status='SENDING'`,
+              [row.id, claim, err.resumeAt.toISOString()],
+            );
+            throw err;
+          }
+          outcome={status:'REJECTED'};
+        }
         await this.finish(userId,row,claim,outcome);
       }
       return this.result(await this.effective(dispatchId));
-    } catch {throw new Error('NOTIFICATION_DELIVERY_UNAVAILABLE');}
+    } catch (err) {
+      if (err instanceof CalendarPushDeferred) throw err;
+      throw new Error('NOTIFICATION_DELIVERY_UNAVAILABLE');
+    }
   }
 
   /** Resolve only committed provider proof. Never calls a provider or reactivates an uncertain attempt. */
