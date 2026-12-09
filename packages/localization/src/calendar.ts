@@ -24,6 +24,9 @@ export interface BsDate {
 export const BS_MIN_YEAR = 2000;
 export const BS_MAX_YEAR = 2090;
 
+/** Version of the BS calendar dataset below. Bump whenever BS_YEAR_MONTHS changes. */
+export const BS_CALENDAR_DATASET_VERSION = '1.0.0';
+
 // Validated month days for each year from 2000 BS to 2090 BS (independently sourced from Nepal astronomical ephemeris)
 // Bikram Sambat Calendar Dataset (BS 2000 to BS 2090)
 export const BS_YEAR_MONTHS: Record<number, number[]> = {

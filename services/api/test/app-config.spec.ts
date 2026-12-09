@@ -10,7 +10,17 @@ const problems = (env: NodeJS.ProcessEnv): string[] => {
 describe('Typed app config (E0-2)', () => {
   it('provides safe defaults for local development', () => {
     expect(loadAppConfig({})).toMatchObject({ nodeEnv: 'development', deployed: false, port: 3000, trustProxy: false,
-      throttle: { limit: 300, ttlMs: 60000 }, devLoginEnabled: false, devHeuristicOnlyScan: false });
+      minAppVersion: '0.0.0', throttle: { limit: 300, ttlMs: 60000 }, devLoginEnabled: false, devHeuristicOnlyScan: false });
+  });
+  it('accepts a semantic MIN_APP_VERSION and defaults to 0.0.0', () => {
+    expect(loadAppConfig({}).minAppVersion).toBe('0.0.0');
+    expect(loadAppConfig({ MIN_APP_VERSION: '1.4.2' }).minAppVersion).toBe('1.4.2');
+    expect(loadAppConfig({ MIN_APP_VERSION: '2.0.0-beta.1+build.5' }).minAppVersion).toBe('2.0.0-beta.1+build.5');
+  });
+  it('rejects a non-semver MIN_APP_VERSION at boot', () => {
+    for (const value of ['v1.2.3', '1.2', '1.2.3.4', '01.2.3', 'latest']) {
+      expect(problems({ MIN_APP_VERSION: value })).toEqual([expect.stringContaining('MIN_APP_VERSION')]);
+    }
   });
   it('keeps test runs effectively unthrottled unless a limit is set', () => {
     expect(loadAppConfig({ NODE_ENV: 'test' }).throttle.limit).toBe(1_000_000);
