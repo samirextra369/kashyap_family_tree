@@ -49,7 +49,7 @@ export class DuplicateService {
     dto: EvaluatePersonDto,
     viewer?: ViewerContext,
     client?: PoolClient,
-    options: { scope?: 'viewer' | 'system' } = {},
+    options: { scope?: 'viewer' | 'system'; crossBranch?: boolean } = {},
   ): Promise<Array<{ person: PersonSummaryDto; score: number; signals: any }>> {
     // `viewer` scope (default when a viewer is given) only scores Persons that viewer may see (E3-1);
     // `system` is for authoritative server-side checks that must also catch hidden duplicates.
@@ -78,6 +78,7 @@ export class DuplicateService {
         motherNameHint: dto.motherNameHint,
         intent: dto.matchIntent,
         viewer: scope === 'viewer' ? viewer : undefined,
+        crossBranch: options.crossBranch,
       },
     );
 

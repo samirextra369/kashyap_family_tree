@@ -353,3 +353,16 @@ export interface GenealogyExportDto {
   parentLinks: any[];
   spouseLinks: any[];
 }
+
+export interface FamilySuggestionItemDto {
+  id: string;
+  displayName: string;
+  generation: number;
+  branchId?: string;
+  branchName?: string;
+}
+
+export interface FamilySuggestionsResponseDto {
+  items: FamilySuggestionItemDto[];
+  message?: string;
+}
