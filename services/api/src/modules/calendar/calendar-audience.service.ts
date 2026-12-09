@@ -6,6 +6,7 @@ import { AuditOutboxRepository } from '../../database/repositories/audit-outbox.
 import { allowedFields, uuid } from '../../common/validation/request-fields';
 import { EventAudienceScope, GenealogyAudienceSelection } from '@kashyap/contracts';
 import { verifiedCalendarIdentity } from './calendar-eligibility';
+import { assertOrganizerLinkedForFamilyScope } from './calendar-organizer-policy';
 
 const visible="p.is_archived=FALSE AND p.is_minor_protected=FALSE AND p.profile_visibility IN ('PUBLIC','VERIFIED_COMMUNITY')";
 
@@ -27,11 +28,21 @@ export class CalendarAudienceService {
   }
   throw new BadRequestException('Choose branch, generation or verified descendants; authority-defined groups are unavailable');
  }
- private async member(userId:string,tx:any){
-  const u=(await tx.query(`SELECT u.id,ARRAY(SELECT role FROM user_roles WHERE user_id=u.id ORDER BY role,branch_id) roles,
+ private async member(userId:string,tx:any,audienceScope?:string){
+  const u=(await tx.query(`SELECT u.id,u.person_id,p.id AS linked_person_id,p.is_archived AS linked_person_archived,
+   p.is_claimed AS linked_person_claimed,p.claimed_user_id AS linked_person_claimed_user_id,
+   ARRAY(SELECT role FROM user_roles WHERE user_id=u.id ORDER BY role,branch_id) roles,
    ARRAY(SELECT role||':'||COALESCE(branch_id::text,'') FROM user_roles WHERE user_id=u.id ORDER BY role,branch_id) role_assignments
-   FROM user_accounts u WHERE u.id=$1 AND u.is_active=TRUE AND ${verifiedCalendarIdentity()} AND u.is_suspended=FALSE AND u.deleted_at IS NULL`,[userId])).rows[0];
-  if(!u||!u.roles.some((r:string)=>!['GUEST','REGISTERED_USER'].includes(r)))throw new ForbiddenException('Verified membership required');return u;
+   FROM user_accounts u LEFT JOIN persons p ON p.id=u.person_id
+   WHERE u.id=$1 AND u.is_active=TRUE AND ${verifiedCalendarIdentity()} AND u.is_suspended=FALSE AND u.deleted_at IS NULL`,[userId])).rows[0];
+  if(!u)throw new ForbiddenException('Verified membership required');
+  if(audienceScope!==undefined){
+   assertOrganizerLinkedForFamilyScope(audienceScope,true,{
+    accountId:u.id,personId:u.linked_person_id??null,personArchived:u.linked_person_archived??null,
+    personClaimed:u.linked_person_claimed??null,personClaimedUserId:u.linked_person_claimed_user_id??null,
+   });
+  }
+  if(!u.roles.some((r:string)=>!['GUEST','REGISTERED_USER'].includes(r)))throw new ForbiddenException('Verified membership required');return u;
  }
  private async scope(userId:string,branchId:string|null,tx:any){
   if(branchId&&!(await tx.query('SELECT 1 FROM branches WHERE id=$1',[branchId])).rows.length)throw new ForbiddenException('Selection is outside current branch membership');
@@ -41,7 +52,7 @@ export class CalendarAudienceService {
  }
  private async context(tx:any){return (await tx.query("SELECT txid_current_snapshot()::text AS snapshot,clock_timestamp() AS captured_at")).rows[0];}
  async resolve(userId:string,selection:GenealogyAudienceSelection,audienceScope:string,branchId:string|null,tx:any){
-  const actor=await this.member(userId,tx);
+  const actor=await this.member(userId,tx,audienceScope);
   const policy=await this.settings.calendarPolicy(tx);
   if(!Object.values(EventAudienceScope).includes(audienceScope as EventAudienceScope))throw new BadRequestException('Invalid event audience');
   if(branchId)uuid(branchId,'branch');
@@ -82,9 +93,17 @@ export class CalendarAudienceService {
     AND ($4::uuid IS NULL OR EXISTS(SELECT 1 FROM user_roles r WHERE r.user_id=u.id AND (r.branch_id=$4 OR r.role IN ('SUPER_ADMIN','CENTRAL_ADMIN')) AND r.role NOT IN ('GUEST','REGISTERED_USER')))
    ORDER BY u.id LIMIT $5`,[recipientNodes,audienceScope,branchId,selection.type==='DESCENDANTS'?null:selection.branchId,policy.maxInvitees+1])).rows;
   if(recipients.length>policy.maxInvitees)throw new BadRequestException(`Audience exceeds ${policy.maxInvitees} eligible accounts; select a narrower audience`);
+  const unclaimedPersonIds=(await tx.query(
+   `SELECT p.id FROM persons p
+    WHERE p.id=ANY($1::uuid[]) AND ${visible} AND p.living_status<>'DECEASED'
+     AND p.is_claimed=FALSE AND p.claimed_user_id IS NULL
+     AND NOT EXISTS(SELECT 1 FROM user_accounts ua WHERE ua.person_id=p.id)
+    ORDER BY p.id`,
+   [recipientNodes],
+  )).rows.map((r:{id:string})=>r.id);
   const basis={policyVersion:1,settings:policy,actorAuthority:{userId,roles:actor.role_assignments},selection,audienceScope,branchId,nodes,edges,recipients:recipients.map(({userId,personId,roles})=>({userId,personId,roles}))};
   const fingerprint=createHash('sha256').update(JSON.stringify(basis)).digest('hex');
-  return {basis,fingerprint,policy,recipients:recipients.map(({roles,...rest})=>rest)};
+  return {basis,fingerprint,policy,recipients:recipients.map(({roles,...rest})=>rest),unclaimedPersonIds};
  }
  async preview(userId:string,body:any){
   allowedFields(body,['audienceSelection','audienceScope','branchId']);
@@ -110,8 +129,8 @@ export class CalendarAudienceService {
   if(JSON.stringify(this.selection(row.selection))!==JSON.stringify(selection))throw new ConflictException('Audience selection changed; preview again');
   const resolved=await this.resolve(userId,selection,scope,branch,tx);
   if(resolved.fingerprint!==row.fingerprint)throw new ConflictException('Genealogy or recipient eligibility changed; preview again');
-  if(!resolved.recipients.length)throw new BadRequestException('No eligible invitees in this audience');
-  return {id,recipients:resolved.recipients,context:await this.context(tx)};
+  if(!resolved.recipients.length&&!resolved.unclaimedPersonIds.length)throw new BadRequestException('No eligible invitees in this audience');
+  return {id,recipients:resolved.recipients,unclaimedPersonIds:resolved.unclaimedPersonIds,context:await this.context(tx)};
  }
  async recordHistoryRead(userId:string,event:any,tx:any){
   await this.audit.recordAuditIntent({action:'CALENDAR_AUDIENCE_HISTORY_READ',entityType:'CALENDAR_EVENT',entityId:event.id,actorId:userId,newValue:{eventVersion:event.version}},tx);

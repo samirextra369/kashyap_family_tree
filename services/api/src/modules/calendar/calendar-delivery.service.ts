@@ -1,7 +1,7 @@
 import { Injectable, Logger, OnModuleInit, OnModuleDestroy } from '@nestjs/common';
 import { DatabaseService } from '../../database/database.service';
 import { AuditOutboxRepository } from '../../database/repositories/audit-outbox.repository';
-import { eventVisibility } from './calendar-eligibility';
+import { eventVisibility, syncLateClaimerReminders } from './calendar-eligibility';
 import { runsBackgroundJobs } from '../../platform/runtime/process-role';
 
 @Injectable()
@@ -112,7 +112,14 @@ export class CalendarDeliveryService implements OnModuleInit, OnModuleDestroy {
     return emitted;
   }
 
+  /** E4-6: late-claimer reminder rows are created in their own short transaction, never inside the
+   *  event-locked emit transactions, so the "event lock first" ordering below stays intact. */
+  private async syncLateClaimers():Promise<void>{
+    await this.db.transaction(client=>syncLateClaimerReminders(client));
+  }
+
   async emitDueEventDayReminders():Promise<number>{
+    await this.syncLateClaimers();
     return this.db.transaction(async client=>{
       const events=(await client.query(`SELECT e.* FROM calendar_events e WHERE EXISTS(
         SELECT 1 FROM calendar_event_day_reminders d WHERE d.event_id=e.id AND d.status='PENDING' AND d.due_at<=NOW())
@@ -125,6 +132,7 @@ export class CalendarDeliveryService implements OnModuleInit, OnModuleDestroy {
 
   async emitDueReminders():Promise<number>{
     // Event lock comes first everywhere, avoiding reminder/update lock inversion.
+    await this.syncLateClaimers();
     return this.db.transaction(async client=>{
       const events=(await client.query(`SELECT e.* FROM calendar_events e
         WHERE EXISTS(SELECT 1 FROM calendar_event_reminders s WHERE s.event_id=e.id AND s.status='PENDING' AND s.due_at<=NOW())

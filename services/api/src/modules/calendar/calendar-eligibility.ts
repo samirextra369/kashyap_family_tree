@@ -1,3 +1,9 @@
+import {
+  SqlQueryExecutor,
+  syncLateClaimerCalendarInboxWithVisibility,
+  syncLateClaimerRemindersWithVisibility,
+} from './calendar-late-claimer';
+
 export function recurrenceVisibility(e = 'e', u = 'u'): string {
  return `(${e}.recurrence_rule_id IS NULL OR (${e}.host_user_id=${u}.id AND ${e}.audience_scope='PRIVATE' AND calendar_recurrence_current(${e}.recurrence_rule_id)))`;
 }
@@ -37,4 +43,20 @@ export function calendarNoticeEligibility(nr = 'nr', o = 'o', e = 'e', u = 'u'):
 export function verifiedCalendarIdentity(alias = 'u'): string {
   return `(${alias}.is_phone_verified OR EXISTS(SELECT 1 FROM account_email_identities email_identity
     WHERE email_identity.user_id=${alias}.id AND email_identity.verified_at IS NOT NULL))`;
+}
+
+/** Syncs catch-up inbox announcements (without push) for a late claimer. */
+export async function syncLateClaimerCalendarInbox(
+  executor: SqlQueryExecutor,
+  userId: string,
+): Promise<void> {
+  await syncLateClaimerCalendarInboxWithVisibility(executor, userId, eventVisibility('e', 'u'));
+}
+
+/** Syncs remaining future event-day and offset reminders for late claimers. */
+export async function syncLateClaimerReminders(
+  executor: SqlQueryExecutor,
+  onlyUserId?: string,
+): Promise<void> {
+  await syncLateClaimerRemindersWithVisibility(executor, eventVisibility('e', 'u'), onlyUserId);
 }

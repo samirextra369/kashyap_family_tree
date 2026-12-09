@@ -1,7 +1,7 @@
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { DatabaseService } from '../../database/database.service';
 import { broadcastEligibility } from './broadcast-eligibility';
-import { calendarNoticeEligibility } from '../calendar/calendar-eligibility';
+import { calendarNoticeEligibility, syncLateClaimerCalendarInbox } from '../calendar/calendar-eligibility';
 import { claimDisputeNotice, notificationCategoryEnabled } from './notification-policy';
 
 import { communityNoticeEligibility } from '../community/community-notice-eligibility';
@@ -97,6 +97,7 @@ export class NotificationInboxService {
       before = [new Date(parts[0]).toISOString(), parts[1]];
     }
     const directIds = await eligibleDirectConversationIds(this.db,userId);
+    await syncLateClaimerCalendarInbox(this.db, userId);
     const rows = await this.db.query(`SELECT n.id,n.category,n.action,n.message,n.destination,n.created_at,n.read_at,
       CASE WHEN n.category='BROADCAST' AND n.action='NOTIFICATION_BROADCAST_CREATED' THEN (
         SELECT b.id FROM audit_outbox o JOIN notification_broadcasts b ON b.id::text=o.entity_id
@@ -145,6 +146,7 @@ export class NotificationInboxService {
   }
 
   async markAllRead(userId:string) {
+    await syncLateClaimerCalendarInbox(this.db, userId);
     const directIds=await eligibleDirectConversationIds(this.db,userId);
     const result=await this.db.query(`UPDATE notification_inbox n SET read_at=NOW()
       WHERE n.recipient_user_id=$1 AND n.read_at IS NULL AND ${this.visible('$2')}`,[userId,directIds]);
