@@ -22,16 +22,19 @@ Anything outside your lane (`app.module.ts`, `package.json`, `pnpm-lock.yaml`, a
 | P0 seed + HTTP, E1-4, E2-1, E4-4 | opencode | Merged | Reviewed. E4-4 got a 409 fix for proxy answers to app users |
 | E0-4 strict TS + boundaries lint | Supervisor | Next | |
 | E0-5 chat push, E0-6 push batching | Supervisor | Queued | Chat lane is blocked for others until merged |
-| E4-1 RSVP roster | agy | Ready | Builds on E4-4 `rsvpProxies` |
+| E4-1 RSVP roster | agy | **In progress** | Builds on E4-4 `rsvpProxies` |
 | E4-6 unlinked organizer, late claimers | agy | After E4-1 | |
 | E2-6 device-local start time | agy | After E4-6 | |
 | E2-5 BS-only dates before 2000 | agy | After E2-6 | Never invent an AD date |
-| E1-3 access invites | opencode | Ready, **plan first** | Supervisor approves the plan before coding |
+| E1-3 access invites | opencode | **In progress** (plan approved with 5 fixes) | Migration 077, own hash key, no timing leak, no docs edits |
 | E0-3b Reels transcoding in the worker | opencode | After E1-3 | Respect `runsBackgroundJobs()` |
-| E1-1 age floor 16 | Sonnet | Ready | Behind a switch, default off (D-07 open) |
-| E1-2 minor defaults 16–17 | Sonnet | After E1-1 | Behind the same switch |
+| E1-1 age floor 16 | Sonnet | Merged (`dfb8d8d`) | Switch default off (D-07 open); migration 076 |
+| E1-2 minor defaults 16–17 | Sonnet | Ready (starts when a RAM slot frees) | Behind the same switch |
 | E4-2 event card, E4-3 event group | TBD | After E0-5 | Chat lane |
 | E3-1, E3-6, E3-7 matching / revert / visibility | Supervisor | Queued | Core trust model |
+
+## Capacity
+At most **two builder agents run at once** (5.6 GB laptop). The supervisor queues the rest.
 
 ## Hand-off and review flow
 1. The builder works in its own worktree and branch (`agent/<story>-<slug>`), then **commits on that branch** once its tests pass. It never merges or pushes.
