@@ -26,6 +26,22 @@ export function eventVisibility(e = 'e', u = 'u'): string {
   )`;
 }
 
+/** SQL predicate matching accounts that can view a calendar event (including SUPER_ADMIN for non-recurring events). */
+export function eventViewableOrSuperAdmin(e = 'e', u = 'u'): string {
+  return `(${eventVisibility(e, u)} OR (${e}.recurrence_rule_id IS NULL AND ${u}.is_active=TRUE AND ${u}.is_suspended=FALSE AND ${u}.deleted_at IS NULL AND EXISTS(SELECT 1 FROM user_roles sr WHERE sr.user_id=${u}.id AND sr.role='SUPER_ADMIN')))`;
+}
+
+/** SQL predicate matching organizers and calendar-recognized event managers for non-recurring events. */
+export function eventManageability(e = 'e', u = 'u'): string {
+  return `(${e}.recurrence_rule_id IS NULL AND ${u}.is_active=TRUE AND ${u}.is_suspended=FALSE AND ${u}.deleted_at IS NULL AND (
+    ${e}.host_user_id=${u}.id
+    OR EXISTS(SELECT 1 FROM user_roles mr WHERE mr.user_id=${u}.id AND (
+      mr.role='SUPER_ADMIN'
+      OR (${e}.branch_id IS NOT NULL AND mr.role='BRANCH_ADMIN' AND mr.branch_id=${e}.branch_id)
+    ))
+  ))`;
+}
+
 export function calendarNoticeEligibility(nr = 'nr', o = 'o', e = 'e', u = 'u'): string {
   return `${nr}.event_version=${e}.version AND ${eventVisibility(e,u)}
     AND (${o}.action<>'CALENDAR_EVENT_RSVP_CHANGED' OR ${u}.id=${e}.host_user_id)
