@@ -9,8 +9,9 @@ import { AuthenticatedUser } from '../auth/decorators/current-user.decorator';
 import { allowedFields, textField, uuid } from '../../common/validation/request-fields';
 import { branchAccess, canModerate, globalAdmin, member } from '../auth/membership.policy';
 import { directParticipantsEligible, eligibleDirectConversationIds } from './direct-chat-safety';
-import { eventVisibility } from '../calendar';
+import { eventManageability, eventViewableOrSuperAdmin, eventVisibility } from '../calendar';
 import { ChatMessageRecord, renderEventCard, VisibleEventCardRow } from './chat-event-card';
+import { DerivedEventMemberRow, EventGroupResponse, formatEventGroupTitle, selectEligibleEventMemberIds } from './chat-event-group';
 import { ChatEvents, ChatSignalKind } from './chat-events';
 
 @Injectable()
@@ -49,7 +50,7 @@ export class ChatService {
  }
  async list(user:AuthenticatedUser) {
   member(user);
-  const rows=(await this.db.query(`SELECT c.id,c.title,c.conversation_type AS type,c.branch_id AS "branchId",c.updated_at AS "updatedAt",c.version,p.group_role AS "myRole",c.description,
+  const rows=(await this.db.query(`SELECT c.id,c.title,c.conversation_type AS type,c.branch_id AS "branchId",c.event_id AS "eventId",c.updated_at AS "updatedAt",c.version,p.group_role AS "myRole",c.description,
    p.left_at IS NULL AND p.id IS NOT NULL AS "isParticipant",
    (SELECT count(*)::int FROM chat_messages m WHERE m.conversation_id=c.id AND m.deleted_at IS NULL AND m.sender_id<>$1 AND m.sequence>greatest(coalesce(p.last_read_sequence,0),coalesce(p.history_from_sequence,0))) AS "unreadCount"
    FROM chat_conversations c LEFT JOIN chat_participants p ON p.conversation_id=c.id AND p.user_id=$1
@@ -137,6 +138,259 @@ export class ChatService {
      entityId: conversation.id, actorId: userId }, client);
   }
   return { id: conversation.id, type: 'DIRECT', title: conversation.title, isParticipant: true };
+ }
+
+ /** Creates or returns the single event group conversation (EVT-10, AC-EVT-10-3). */
+ async createEventGroup(eventId: string, user: AuthenticatedUser, body: unknown = {}): Promise<EventGroupResponse> {
+  member(user);
+  const id = uuid(eventId, 'event');
+  allowedFields(body ?? {}, []);
+
+  const { response, created } = await this.db.transaction(async client => {
+   const eventRow = (
+    await client.query<{
+     id: string;
+     host_user_id: string;
+     title: string;
+     lifecycle_state: string;
+     recurrence_rule_id: string | null;
+    }>(
+     'SELECT id,host_user_id,title,lifecycle_state,recurrence_rule_id FROM calendar_events WHERE id=$1 FOR UPDATE',
+     [id],
+    )
+   ).rows[0];
+   if (!eventRow || eventRow.recurrence_rule_id !== null) {
+    throw new NotFoundException({ errorCode: 'EVENT_GROUP_UNAVAILABLE', message: 'Event group is unavailable' });
+   }
+
+   const accessRow = (
+    await client.query<{
+     id: string;
+     person_id: string | null;
+     can_view: boolean;
+     can_manage: boolean;
+    }>(
+     `SELECT u.id, u.person_id,
+        ${eventViewableOrSuperAdmin('e', 'u')} AS can_view,
+        ${eventManageability('e', 'u')} AS can_manage
+      FROM calendar_events e
+      JOIN user_accounts u ON u.id=$2
+      WHERE e.id=$1
+        AND u.is_active=TRUE AND u.is_suspended=FALSE AND u.deleted_at IS NULL
+        AND EXISTS(SELECT 1 FROM user_roles r WHERE r.user_id=u.id AND r.role NOT IN ('GUEST','REGISTERED_USER'))`,
+     [id, user.id],
+    )
+   ).rows[0];
+   if (!accessRow || !accessRow.can_view) {
+    throw new NotFoundException({ errorCode: 'EVENT_GROUP_UNAVAILABLE', message: 'Event group is unavailable' });
+   }
+   if (!accessRow.can_manage) {
+    throw new ForbiddenException({
+     errorCode: 'EVENT_GROUP_FORBIDDEN',
+     message: 'Only the organizer or an event manager can create an event group',
+    });
+   }
+
+   const existing = (
+    await client.query<{
+     id: string;
+     conversation_type: string;
+     title: string;
+     description: string;
+     version: number;
+    }>(
+     'SELECT id,conversation_type,title,description,version FROM chat_conversations WHERE event_id=$1 FOR UPDATE',
+     [id],
+    )
+   ).rows[0];
+   if (existing) {
+    const myRow = (
+     await client.query<{ group_role: string; left_at: Date | null; removed_at: Date | null }>(
+      'SELECT group_role,left_at,removed_at FROM chat_participants WHERE conversation_id=$1 AND user_id=$2',
+      [existing.id, user.id],
+     )
+    ).rows[0];
+    const isParticipant = Boolean(myRow && !myRow.left_at && !myRow.removed_at);
+    const memberCount = (
+     await client.query<{ count: number }>(
+      'SELECT count(*)::int AS count FROM chat_participants WHERE conversation_id=$1 AND left_at IS NULL AND removed_at IS NULL',
+      [existing.id],
+     )
+    ).rows[0].count;
+    return {
+     created: false,
+     response: {
+      id: existing.id,
+      type: existing.conversation_type,
+      eventId: id,
+      title: existing.title,
+      description: existing.description,
+      isParticipant,
+      myRole: isParticipant ? myRow.group_role : null,
+      version: existing.version,
+      memberCount,
+     },
+    };
+   }
+
+   if (eventRow.lifecycle_state === 'CANCELLED') {
+    throw new ConflictException({
+     errorCode: 'EVENT_CANCELLED',
+     message: 'Cancelled events cannot create an event group',
+    });
+   }
+
+   if (accessRow.person_id) {
+    const creatorPerson = (
+     await client.query<Omit<DerivedEventMemberRow, 'user_id'> & { id: string }>(
+      'SELECT id,birth_year_bs,birth_date_bs,living_status,is_minor_protected,is_archived FROM persons WHERE id=$1',
+      [accessRow.person_id],
+     )
+    ).rows[0];
+    if (
+     creatorPerson &&
+     (creatorPerson.is_archived ||
+      this.privacy.isMinorOrUncertainAge({
+       is_minor_protected: creatorPerson.is_minor_protected ?? undefined,
+       birth_year_bs: creatorPerson.birth_year_bs ?? undefined,
+       birth_date_bs: creatorPerson.birth_date_bs ?? undefined,
+       living_status: creatorPerson.living_status ?? undefined,
+      }))
+    ) {
+     throw new ForbiddenException({
+      errorCode: 'EVENT_GROUP_FORBIDDEN',
+      message: 'An eligible adult profile is required to create a group',
+     });
+    }
+   }
+
+   const candidates = (
+    await client.query<DerivedEventMemberRow>(
+     `SELECT DISTINCT ON (au.id)
+        au.id AS user_id,
+        au.resolved_person_id AS person_id,
+        au.birth_year_bs,
+        au.birth_date_bs,
+        au.living_status,
+        au.is_minor_protected,
+        au.is_archived
+      FROM event_invitations i
+      LEFT JOIN user_accounts iu ON iu.id=i.invited_user_id
+      LEFT JOIN persons ip ON ip.id=COALESCE(i.invited_person_id,iu.person_id)
+      JOIN LATERAL (
+        SELECT
+          u.id,
+          COALESCE(ip.id,ap.id) AS resolved_person_id,
+          COALESCE(ip.birth_year_bs,ap.birth_year_bs) AS birth_year_bs,
+          COALESCE(ip.birth_date_bs,ap.birth_date_bs) AS birth_date_bs,
+          COALESCE(ip.living_status,ap.living_status) AS living_status,
+          (COALESCE(ip.is_minor_protected,FALSE) OR COALESCE(ap.is_minor_protected,FALSE)) AS is_minor_protected,
+          (COALESCE(ip.is_archived,FALSE) OR COALESCE(ap.is_archived,FALSE)) AS is_archived
+        FROM user_accounts u
+        LEFT JOIN persons ap ON ap.id=u.person_id
+        WHERE u.is_active=TRUE AND u.is_suspended=FALSE AND u.deleted_at IS NULL
+          AND (
+            (ip.id IS NOT NULL AND (u.person_id=ip.id OR (ip.is_claimed=TRUE AND ip.claimed_user_id=u.id)))
+            OR (ip.id IS NULL AND u.id=i.invited_user_id)
+          )
+          AND EXISTS(SELECT 1 FROM user_roles r WHERE r.user_id=u.id AND r.role NOT IN ('GUEST','REGISTERED_USER'))
+          AND EXISTS(SELECT 1 FROM calendar_events ce WHERE ce.id=$1 AND ${eventVisibility('ce', 'u')})
+        ORDER BY (u.id=i.invited_user_id) DESC,u.id
+        LIMIT 1
+      ) au ON TRUE
+      WHERE i.event_id=$1
+        AND i.revoked_at IS NULL
+        AND i.rsvp_status IN ('GOING','MAYBE','ATTENDING')
+        AND au.id<>$2
+        AND NOT EXISTS(SELECT 1 FROM chat_blocks b WHERE (b.blocker_id=$2 AND b.blocked_id=au.id) OR (b.blocker_id=au.id AND b.blocked_id=$2))
+      ORDER BY au.id`,
+     [id, user.id],
+    )
+   ).rows;
+
+   if (eventRow.host_user_id !== user.id) {
+    const hostRows = (
+     await client.query<DerivedEventMemberRow>(
+      `SELECT
+         u.id AS user_id,
+         hp.id AS person_id,
+         hp.birth_year_bs,
+         hp.birth_date_bs,
+         hp.living_status,
+         hp.is_minor_protected,
+         hp.is_archived
+       FROM user_accounts u
+       LEFT JOIN persons hp ON hp.id=u.person_id
+       WHERE u.id=$2
+         AND u.is_active=TRUE AND u.is_suspended=FALSE AND u.deleted_at IS NULL
+         AND EXISTS(SELECT 1 FROM user_roles r WHERE r.user_id=u.id AND r.role NOT IN ('GUEST','REGISTERED_USER'))
+         AND EXISTS(SELECT 1 FROM calendar_events ce WHERE ce.id=$1 AND ${eventVisibility('ce', 'u')})
+         AND NOT EXISTS(SELECT 1 FROM chat_blocks b WHERE (b.blocker_id=$3 AND b.blocked_id=u.id) OR (b.blocker_id=u.id AND b.blocked_id=$3))`,
+      [id, eventRow.host_user_id, user.id],
+     )
+    ).rows;
+    candidates.unshift(...hostRows);
+   }
+
+   const memberIds = selectEligibleEventMemberIds(candidates, user.id, this.privacy);
+   const title = formatEventGroupTitle(eventRow.title);
+
+   const createdRow = (
+    await client.query<{
+     id: string;
+     conversation_type: string;
+     title: string;
+     description: string;
+     version: number;
+    }>(
+     `INSERT INTO chat_conversations(conversation_type,is_group,created_by,title,description,event_id)
+      VALUES('GROUP',TRUE,$1,$2,'',$3) RETURNING id,conversation_type,title,description,version`,
+     [user.id, title, id],
+    )
+   ).rows[0];
+
+   await client.query(
+    "INSERT INTO chat_participants(conversation_id,user_id,group_role) VALUES($1,$2,'OWNER')",
+    [createdRow.id, user.id],
+   );
+   for (const memberId of memberIds) {
+    await client.query(
+     'INSERT INTO chat_participants(conversation_id,user_id) VALUES($1,$2) ON CONFLICT(conversation_id,user_id) DO NOTHING',
+     [createdRow.id, memberId],
+    );
+   }
+
+   await this.audit.recordAuditIntent(
+    {
+     action: 'CHAT_GROUP_CREATED',
+     entityType: 'chat_conversation',
+     entityId: createdRow.id,
+     actorId: user.id,
+     newValue: { eventId: id, memberUserIds: memberIds, version: 1 },
+    },
+    client,
+   );
+
+   return {
+    created: true,
+    response: {
+     id: createdRow.id,
+     type: createdRow.conversation_type,
+     eventId: id,
+     title: createdRow.title,
+     description: createdRow.description,
+     isParticipant: true,
+     myRole: 'OWNER',
+     version: createdRow.version,
+     memberCount: 1 + memberIds.length,
+    },
+   };
+  });
+
+  if (created) {
+   await this.events?.publish(response.id, 'membership');
+  }
+  return response;
  }
  async join(id:string,user:AuthenticatedUser) {
   member(user);uuid(id);
@@ -338,7 +592,7 @@ export class ChatService {
    WHERE p.conversation_id=$1 AND p.left_at IS NULL AND p.removed_at IS NULL
    ORDER BY CASE p.group_role WHEN 'OWNER' THEN 0 WHEN 'ADMIN' THEN 1 ELSE 2 END,p.user_id LIMIT 200`,[id,user.id])).rows;
   const count=(await this.db.query('SELECT count(*)::int AS count FROM chat_participants WHERE conversation_id=$1 AND left_at IS NULL AND removed_at IS NULL',[id])).rows[0].count;
-  return {id:row.id,type:row.conversation_type,title:row.title,description:row.description,version:row.version,
+  return {id:row.id,type:row.conversation_type,eventId:row.event_id??null,title:row.title,description:row.description,version:row.version,
    myRole:role,canManage:row.is_group&&['OWNER','ADMIN'].includes(role),isOwner:row.is_group&&role==='OWNER',members,memberCount:count};
  }
  async updateGroup(id:string,user:AuthenticatedUser,body:any){

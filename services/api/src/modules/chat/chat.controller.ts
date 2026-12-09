@@ -24,6 +24,9 @@ export class ChatController {
  @Post('event-organizers/:eventId')
  @Header('Cache-Control','private, no-store')
  eventOrganizer(@Param('eventId') id:string,@CurrentUser() user:AuthenticatedUser){return this.chat.openEventOrganizerChat(id,user);}
+ @Post('event-groups/:eventId')
+ @Header('Cache-Control','private, no-store')
+ eventGroup(@Param('eventId') id:string,@CurrentUser() user:AuthenticatedUser,@Body() body?:unknown){return this.chat.createEventGroup(id,user,body);}
  @Post('conversations/:id/join') join(@Param('id') id:string,@CurrentUser() u:AuthenticatedUser){return this.chat.join(id,u);}
  @Get('conversations/:id/messages') messages(@Param('id') id:string,@CurrentUser() u:AuthenticatedUser,@Query('after') after?:string,@Query('before') before?:string){return this.chat.messages(id,u,after===undefined?0:Number(after),before===undefined?0:Number(before));}
  @Post('conversations/:id/messages') send(@Param('id') id:string,@CurrentUser() u:AuthenticatedUser,@Body() b:any){return this.chat.send(id,u,b);}
