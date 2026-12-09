@@ -2,6 +2,7 @@ import { createHash } from 'crypto';
 import { ApplicationSettingsService } from '../application-settings/application-settings.service';
 import { CalendarAudienceService } from './calendar-audience.service';
 import { calendarPeriod,periodCursor } from './calendar-period';
+import { validateViewerTimeZone,withDeviceLocal } from './calendar-local-time';
 import { isValidBsDate } from '@kashyap/localization';
 import { Injectable, BadRequestException, NotFoundException, ForbiddenException, ConflictException } from '@nestjs/common';
 import { DatabaseService } from '../../database/database.service';
@@ -433,7 +434,8 @@ export class CalendarService {
       return buildCalendarEventRoster(e.id,rows);
     });
   }
-  async listEvents(actor:AuthenticatedUser,options?:{yearBs?:number;monthBs?:number;branchId?:string;audienceScope?:EventAudienceScope}):Promise<CalendarEventDetailDto[]>{
+  async listEvents(actor:AuthenticatedUser,options?:{yearBs?:number;monthBs?:number;branchId?:string;audienceScope?:EventAudienceScope;tz?:string}):Promise<CalendarEventDetailDto[]>{
+    const viewerTz=validateViewerTimeZone(options?.tz);
     this.validateBsYear(options?.yearBs);
     if(options?.monthBs!==undefined&&(!Number.isInteger(options.monthBs)||options.monthBs<1||options.monthBs>12))throw new BadRequestException('monthBs must be 1..12');
     if(options?.branchId)uuid(options.branchId,'branch');
@@ -448,7 +450,7 @@ export class CalendarService {
       AND ($5::text IS NULL OR e.audience_scope=$5)
       ORDER BY COALESCE(e.starts_at::text,e.date_bs,e.created_at::text),e.id LIMIT 100`,
       [actor.id,options?.yearBs??null,options?.monthBs??null,options?.branchId??null,options?.audienceScope??null])).rows;
-    return Promise.all(rows.map(e=>this.detail(e,actor.id)));
+    return Promise.all(rows.map(async e=>withDeviceLocal(await this.detail(e,actor.id),viewerTz)));
   }
   async browseEvents(actor:AuthenticatedUser,options?:{yearBs?:number;monthBs?:number;branchId?:string;audienceScope?:EventAudienceScope;before?:string}){
     const before=options?.before;
@@ -493,7 +495,7 @@ export class CalendarService {
       items:await Promise.all(rows.slice(0,50).map(async e=>({...await this.detail(e,actor.id),displayDate:e.display_date}))),
       nextBefore:rows.length>50?`${rows[49].display_date??'UNDATED'}|${rows[49].browse_sequence}`:null};
   }
-  async getEventById(id:string,actor:AuthenticatedUser){return this.getEvent(id,actor);}
+  async getEventById(id:string,actor:AuthenticatedUser,tz?:string){return withDeviceLocal(await this.getEvent(id,actor),validateViewerTimeZone(tz));}
   async getEvent(id:string,actor:AuthenticatedUser):Promise<CalendarEventDetailDto>{
     const eventId=uuid(id);
     await syncLateClaimerCalendarInbox(this.db,actor.id);

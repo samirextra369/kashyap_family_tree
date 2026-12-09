@@ -38,7 +38,18 @@ export interface CreateCalendarEventDto {
 export type ResolveCalendarCreationDto = Partial<CreateCalendarEventDto> & {creationKey:string};
 export type CalendarCreationResolutionDto = {outcome:'CREATED';eventId:string}|{outcome:'ABANDONED'};
 
+/** CAL-07: start time in the viewer's device zone. Present only for timed events when a viewer zone is supplied and differs from Nepal. */
+export interface DeviceLocalStartDto {
+  timeZone: string;
+  date: string;
+  time: string;
+  utcOffsetMinutes: number;
+  /** e.g. "10:00 NPT · 05:15 London" */
+  label: string;
+}
+
 export interface CalendarEventDetailDto {
+  deviceLocal?: DeviceLocalStartDto;
   recurrenceRuleId?: string | null;
   recurrenceYear?: number | null;
   audienceSelection?: GenealogyAudienceSelection;
