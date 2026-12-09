@@ -38,7 +38,7 @@ Anything outside your lane (`app.module.ts`, `package.json`, `pnpm-lock.yaml`, a
 | E4-7 reminder edge cases | agy #1 | **In progress** | Migration 091 reserved |
 | E5-5 pilot analytics (privacy-reviewed, off by default) | agy #3 | **In progress (resumed)** | WIP commit on its branch: migration 090, contracts, config, tests; no service yet |
 | F-1 review follow-ups (gender default, name-key tick) | agy #2 | Merged (`baa4fa88`) | No fixes; 089 unused |
-| M-1 mobile follow-ups (RELATIVES option, BS-only labels, event card/group, device-local time) | agy #2 | **In progress (resumed)** | Item 1 committed; item 2 WIP; items 3-4 not started. Flutter is CI-only |
+| M-1 mobile follow-ups (RELATIVES option, BS-only labels, event card/group, device-local time) | agy #2 | Merged (`cf187459`) | All 4 items; Flutter verified by CI only. `?tz=` not sent yet (needs a timezone plugin, follow-up) |
 | E2-2 BS conversion gate (audited, default off) | agy #3 | Merged (`253aab40`) | Migration 088. Turning it on needs D-04 approval |
 | E3-1 matching and transliteration | Sonnet | Merged (`245ed874`) | Migration 084. Dart copy is generated (CI-only check) |
 | E3-6 revert cascade | agy #1 | Merged (`14df4598`) | Critical. Migration 085. Supervisor race run: 123/123 reverts-before-check held, 0 sends. AC-REV-1 waits for D-02 |
