@@ -57,9 +57,13 @@ create table access_invite (          -- the sign-in allowlist (IAM-09); not a P
   expires_at timestamptz not null, used_by uuid references account, used_at timestamptz
 );
 create unique index access_invite_open on access_invite(destination_hash) where status='issued';
--- Code today (8 Dec 2026): the pilot allowlist is the env var AUTH_EMAIL_PILOT_ALLOWLIST
--- (services/api/src/modules/auth/email-pilot.ts), checked only when AUTH_EMAIL_PILOT_ENABLED=true.
--- access_invite is the target design. It needs a new numbered migration plus a .down.sql.
+-- Code (9 Dec 2026): built as `access_invites` in migration 077 (+ .down.sql), behind
+-- AUTH_ACCESS_INVITES_ENFORCED (default off; the env allowlist AUTH_EMAIL_PILOT_ALLOWLIST still
+-- applies while it is off). Differences from the sketch above: plural table name; destination_hash
+-- is HMAC-SHA256 with its own ACCESS_INVITE_HASH_KEY; extra issuer_kind ('member'|'system'),
+-- revoked_by and import_source columns; paired CHECKs (used_by/used_at, revoked_at/revoked_by).
+-- Existing members sign in without an invite. The invite is consumed inside account creation.
+-- Minors cannot issue invites (MinorPolicyService, E1-2).
 ```
 
 ## 3. Profile (self-reported)
@@ -316,7 +320,7 @@ The repo is the authority (see the header). This table shows where each logical 
 |---|---|---|
 | `account`, `session`, `device` | `user_accounts`; sessions 053 (`session_family`); push tokens 056 (`push_token_registrations`) | Built |
 | `otp_challenge` | Phone OTP tables (001–008), email identities 068, OTP evidence 050 | Built |
-| `access_invite` | none: env var `AUTH_EMAIL_PILOT_ALLOWLIST` | **Gap** (IAM-09) |
+| `access_invite` | `access_invites` (077) | **Built** behind `AUTH_ACCESS_INVITES_ENFORCED`, default off (IAM-09, E1-3) |
 | `profile` | Unlinked account profile 010, privacy defaults 074 | Built (no age floor, 13 §7) |
 | `person`, `person_name`, `edge` | `persons` and related (001, 004, 005, 042, 052, 054) | Built |
 | `claim` | Claims 062, 064, 065 | Built |

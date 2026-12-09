@@ -23,13 +23,13 @@ Anything outside your lane (`app.module.ts`, `package.json`, `pnpm-lock.yaml`, a
 | P0 seed + HTTP, E1-4, E2-1, E4-4 | opencode | Merged | Reviewed. E4-4 got a 409 fix for proxy answers to app users |
 | E0-4 strict TS, `any` ratchet, boundary ratchet | Supervisor | Done (this commit) | Jest-based because ESLint is not set up; `auth/index.ts` is the public surface |
 | E0-4b restore ESLint (flat config, typescript-eslint) | Sonnet | After E0-6 | `pnpm lint` currently cannot run anywhere |
-| E0-5 chat push via Redis pub/sub | Sonnet | **In progress** | Spec: `docs/redesign/specs/E0-5-chat-push.md` |
+| E0-5 chat push via Redis pub/sub | Sonnet | **Review fix in progress** | Needs a cheap 10 s auth re-check: suspension/age protection must still close sockets fast |
 | E0-6 push batching | Sonnet | After E0-5 | k6 scenario: 10,000 reminders by 08:15 |
 | E4-1 RSVP roster | agy | Merged (`a750df58`) | Organizer-only `GET /calendar/events/:id/roster` |
-| E4-6 unlinked organizer, late claimers | agy | After E4-1 | |
+| E4-6 unlinked organizer, late claimers | agy | **In progress** | Calendar lane |
 | E2-6 device-local start time | agy | After E4-6 | |
 | E2-5 BS-only dates before 2000 | agy | After E2-6 | Never invent an AD date |
-| E1-3 access invites | agy | **In progress** | Build from `../E1-3-plan.md` + the 5 approved fixes. Migration 077 |
+| E1-3 access invites | agy | Merged (`13cdf6f2`) | Supervisor fix: email delivery moved off the response path (timing oracle) |
 | E0-3b Reels transcoding in the worker | agy | After E1-3 | Respect `runsBackgroundJobs()` |
 | E1-1 age floor 16 | Sonnet | Merged (`dfb8d8d`) | Switch default off (D-07 open); migration 076 |
 | E1-2 minor defaults 16–17 | Sonnet | Merged (`16f888ef`) | Migration 078; `MinorPolicyService` via `'../profile'` for other lanes |
