@@ -49,7 +49,7 @@ At most **two builder agents run at once** (5.6 GB laptop), and one agy run at a
 
 ## Follow-ups from reviews
 - **E3-2:** the create-person duplicate stop (`POST /people`, admins and verifiers) returns full `candidateMatches`, including Persons hidden from the actor. This is pre-existing. Return neutral candidates and no scores (doc 15 §7).
-- **E3-7 product check:** divorced and separated spouses count as one kinship hop (mirrors the immediate-family rule).
+- **E3-7, deferred by the user (9 Dec 2026):** divorced and separated spouses count as one kinship hop (mirrors the immediate-family rule). Do not change it unless the user reopens it.
 - **Change requests:** gender defaults to `MALE` when missing. With the E3-1 sex signal, this penalises real female duplicates. Make the default unknown.
 - **person_names writers outside genealogy** (auth, change requests, seed) don't set match keys. The startup backfill and trigram fallback cover them; a periodic backfill tick would close the gap.
 - **Mobile:** add the RELATIVES option to the privacy screen (unknown values are not preselected today). Show `deviceLocal.label`, the BS-only labels and event-group and event-card UI. Needs a time-zone plugin.
