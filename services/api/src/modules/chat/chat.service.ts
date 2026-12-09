@@ -9,7 +9,8 @@ import { AuthenticatedUser } from '../auth/decorators/current-user.decorator';
 import { allowedFields, textField, uuid } from '../../common/validation/request-fields';
 import { branchAccess, canModerate, globalAdmin, member } from '../auth/membership.policy';
 import { directParticipantsEligible, eligibleDirectConversationIds } from './direct-chat-safety';
-import { eventVisibility } from '../calendar/calendar-eligibility';
+import { eventVisibility } from '../calendar';
+import { ChatMessageRecord, renderEventCard, VisibleEventCardRow } from './chat-event-card';
 import { ChatEvents, ChatSignalKind } from './chat-events';
 
 @Injectable()
@@ -152,30 +153,54 @@ export class ChatService {
    return {success:true};
   });
  }
- async messages(id:string,user:AuthenticatedUser,after=0,before=0) {
+ async messages(id:string,user:AuthenticatedUser,after=0,before=0):Promise<ChatMessageRecord[]> {
   await this.access(id,user);
   if(!Number.isSafeInteger(after)||after<0||!Number.isSafeInteger(before)||before<0||(after>0&&before>0))throw new BadRequestException('Invalid message cursor');
-  const rows=(await this.db.query(`SELECT m.id,m.conversation_id AS "conversationId",m.sender_id AS "senderUserId",m.sequence::float8 AS sequence,
+  type ChatMessageQueryRow=ChatMessageRecord&{_eventId?:string|null};
+  const rows=(await this.db.query<ChatMessageQueryRow>(`SELECT m.id,m.conversation_id AS "conversationId",m.sender_id AS "senderUserId",m.sequence::float8 AS sequence,
    CASE WHEN m.deleted_at IS NULL THEN m.message_text ELSE '' END AS content,m.deleted_at IS NOT NULL AS "isDeleted",m.created_at AS "createdAt",
    CASE WHEN m.deleted_at IS NULL THEN (SELECT json_build_object('id',a.id,'mimeType',a.mime_type,'byteSize',a.byte_size,'fileName',a.file_name) FROM chat_message_attachments link JOIN media_assets a ON a.id=link.asset_id WHERE link.message_id=m.id AND a.retention_status='ACTIVE' AND a.quarantine_status='CLEAN') ELSE NULL END AS attachment,
+   CASE WHEN m.deleted_at IS NULL THEN m.event_id ELSE NULL END AS "_eventId",
    ARRAY(SELECT p.user_id FROM chat_participants p WHERE p.conversation_id=m.conversation_id AND p.left_at IS NULL AND p.removed_at IS NULL AND p.last_read_sequence>=m.sequence AND m.sequence>p.history_from_sequence) AS "readByUserIds",
    ARRAY(SELECT p.user_id FROM chat_participants p WHERE p.conversation_id=m.conversation_id
     AND p.left_at IS NULL AND p.removed_at IS NULL AND m.sequence>p.history_from_sequence
     AND (p.last_read_sequence>=m.sequence OR EXISTS(SELECT 1 FROM chat_message_deliveries receipt WHERE receipt.message_id=m.id AND receipt.user_id=p.user_id))) AS "deliveredToUserIds"
    FROM chat_messages m JOIN chat_participants viewer ON viewer.conversation_id=m.conversation_id AND viewer.user_id=$4
    WHERE m.conversation_id=$1 AND viewer.left_at IS NULL AND viewer.removed_at IS NULL AND m.sequence>viewer.history_from_sequence AND ($2::bigint=0 OR m.sequence>$2) AND ($3::bigint=0 OR m.sequence<$3) ORDER BY m.sequence ${after>0?'ASC':'DESC'} LIMIT 100`,[id,after,before,user.id])).rows;
-  return after>0?rows:rows.reverse();
+  const ordered=after>0?rows:rows.reverse();
+  const eventIds=[...new Set(ordered.map(r=>r._eventId).filter((v):v is string=>typeof v==='string'))];
+  const visibleEvents=new Map<string,VisibleEventCardRow>();
+  if(eventIds.length>0){
+   const visibleRows=(await this.db.query<VisibleEventCardRow>(`SELECT e.id,e.title,e.event_type AS "eventType",e.lifecycle_state AS "lifecycleState",
+    e.starts_at AS "startsAt",e.date_bs AS "solarDate",e.tithi_year_bs AS "tithiYearBs",e.tithi_month_bs AS "tithiMonthBs",
+    e.tithi_paksha AS "tithiPaksha",e.tithi_number AS "tithiNumber",e.location,
+    (SELECT i.rsvp_status FROM event_invitations i WHERE i.event_id=e.id AND i.revoked_at IS NULL
+      AND (i.invited_user_id=u.id OR (u.person_id IS NOT NULL AND i.invited_person_id=u.person_id))
+      ORDER BY (i.invited_user_id=u.id) DESC,i.updated_at DESC LIMIT 1) AS "myRsvp"
+    FROM calendar_events e JOIN user_accounts u ON u.id=$2
+    WHERE e.id=ANY($1::uuid[]) AND ${eventVisibility('e','u')}`,[eventIds,user.id])).rows;
+   for(const ev of visibleRows)visibleEvents.set(ev.id,ev);
+  }
+  return ordered.map(({_eventId,...message}):ChatMessageRecord=>
+   typeof _eventId==='string'?{...message,eventCard:renderEventCard(_eventId,visibleEvents.get(_eventId)??null)}:message);
  }
  async send(id:string,user:AuthenticatedUser,body:any,transactionClient?:PoolClient) {
-  allowedFields(body,['content','clientMessageId']);const content=textField(body.content,'Message',4000),retry=uuid(body.clientMessageId,'client message');
+  allowedFields(body,['content','clientMessageId','eventId']);
+  const eventId=body.eventId===undefined?null:uuid(body.eventId,'event');
+  const content=eventId===null?textField(body.content,'Message',4000):body.content===undefined?'':textField(body.content,'Message',4000,0);
+  const retry=uuid(body.clientMessageId,'client message');
   const work=async (client:PoolClient)=>{
    const conv=await this.access(id,user,client);
    if(conv.conversation_type==='DIRECT'&&(await client.query(`SELECT 1 FROM chat_blocks b WHERE
     (b.blocker_id=$2 AND b.blocked_id IN (SELECT user_id FROM chat_participants WHERE conversation_id=$1)) OR
     (b.blocked_id=$2 AND b.blocker_id IN (SELECT user_id FROM chat_participants WHERE conversation_id=$1))`,[id,user.id])).rows.length)throw new ForbiddenException('Direct messaging is blocked');
-   const existing=(await client.query('SELECT id,message_text FROM chat_messages WHERE conversation_id=$1 AND sender_id=$2 AND client_message_id=$3',[id,user.id,retry])).rows[0];
-   if(existing){if(existing.message_text!==content)throw new ConflictException('A message retry must keep the original content');return {id:existing.id,alreadySent:true};}
-   const row=(await client.query(`INSERT INTO chat_messages(conversation_id,sender_id,message_text,client_message_id) VALUES($1,$2,$3,$4) RETURNING id,sequence::float8 AS sequence`,[id,user.id,content,retry])).rows[0];
+   const existing=(await client.query('SELECT id,message_text,event_id FROM chat_messages WHERE conversation_id=$1 AND sender_id=$2 AND client_message_id=$3',[id,user.id,retry])).rows[0];
+   if(existing){if(existing.message_text!==content||(existing.event_id??null)!==eventId)throw new ConflictException('A message retry must keep the original content');return {id:existing.id,alreadySent:true};}
+   if(eventId!==null){
+    const visible=(await client.query(`SELECT e.id FROM calendar_events e JOIN user_accounts u ON u.id=$2 WHERE e.id=$1 AND ${eventVisibility('e','u')}`,[eventId,user.id])).rows[0];
+    if(!visible)throw new ForbiddenException({errorCode:'EVENT_NOT_AVAILABLE',message:'Event is not available'});
+   }
+   const row=(await client.query(`INSERT INTO chat_messages(conversation_id,sender_id,message_text,client_message_id,event_id) VALUES($1,$2,$3,$4,$5) RETURNING id,sequence::float8 AS sequence`,[id,user.id,content,retry,eventId])).rows[0];
    await client.query('UPDATE chat_conversations SET updated_at=now() WHERE id=$1',[id]);
    await client.query('UPDATE chat_participants SET last_read_sequence=greatest(last_read_sequence,$3),last_read_at=now() WHERE conversation_id=$1 AND user_id=$2',[id,user.id,row.sequence]);
    const recipients=(await client.query('SELECT user_id FROM chat_participants WHERE conversation_id=$1 AND user_id<>$2 AND left_at IS NULL',[id,user.id])).rows.map(r=>r.user_id);
