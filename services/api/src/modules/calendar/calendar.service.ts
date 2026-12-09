@@ -6,9 +6,10 @@ import { isValidBsDate } from '@kashyap/localization';
 import { Injectable, BadRequestException, NotFoundException, ForbiddenException, ConflictException } from '@nestjs/common';
 import { DatabaseService } from '../../database/database.service';
 import { AuthenticatedUser } from '../auth/decorators/current-user.decorator';
-import { CreateCalendarEventDto, ResolveCalendarCreationDto, CalendarCreationResolutionDto, CalendarEventDetailDto, CalendarEventRsvpDto, EventAudienceScope, ErrorCode, Role, EventType } from '@kashyap/contracts';
+import { CreateCalendarEventDto, ResolveCalendarCreationDto, CalendarCreationResolutionDto, CalendarEventDetailDto, CalendarEventRosterDto, CalendarEventRsvpDto, EventAudienceScope, ErrorCode, Role, EventType } from '@kashyap/contracts';
 import { CalendarDeliveryService } from './calendar-delivery.service';
 import { eventVisibility, recurrenceVisibility } from './calendar-eligibility';
+import { buildCalendarEventRoster, CalendarRosterRow } from './calendar-roster';
 import { allowedFields, textField, uuid } from '../../common/validation/request-fields';
 
 const keys=['title','description','eventType','audienceScope','branchId','location','solarDate','tithiYearBs','tithiMonthBs','tithiPaksha','tithiNumber','invitedUserIds','startsAt','reminderOffsets','version','audienceSelection','audiencePreviewId'];
@@ -289,6 +290,77 @@ export class CalendarService {
       for(const row of rows)if(row.audienceEvidence)await this.audiences.historyAccess(actor.id,row.audienceEvidence.basis,client);
       if(rows.some(r=>r.audienceEvidence))await this.audiences.recordHistoryRead(actor.id,e,client);
       return rows;
+    });
+  }
+  async getEventRoster(id:string,actor:AuthenticatedUser):Promise<CalendarEventRosterDto>{
+    const eventId=uuid(id,'event');
+    return this.db.transaction(async client=>{
+      const e=(await client.query('SELECT * FROM calendar_events WHERE id=$1',[eventId])).rows[0];
+      if(!e||e.recurrence_rule_id||!await this.canViewEvent(e,actor,client)||!await this.manageable(e,actor.id,client))throw new NotFoundException('Event roster unavailable');
+      await this.actor(actor.id,client);
+      const rows=(await client.query<CalendarRosterRow>(
+        `SELECT
+           i.id AS "invitationId",
+           COALESCE(i.invited_person_id,iu.person_id) AS "personId",
+           au.id AS "userId",
+           CASE
+             WHEN p.id IS NOT NULL
+               AND p.is_archived=FALSE
+               AND p.is_minor_protected=FALSE
+               AND (p.profile_visibility IN ('PUBLIC','VERIFIED_COMMUNITY') OR au.id=$2)
+             THEN COALESCE(NULLIF(BTRIM(pn.full_name),''),'Member')
+             ELSE 'Member'
+           END AS "displayName",
+           i.rsvp_status AS "response",
+           (au.id IS NOT NULL) AS "hasApp",
+           i.proxy_by AS "proxyBy",
+           CASE
+             WHEN i.proxy_by IS NOT NULL
+               AND pp.id IS NOT NULL
+               AND pp.is_archived=FALSE
+               AND pp.is_minor_protected=FALSE
+               AND (pp.profile_visibility IN ('PUBLIC','VERIFIED_COMMUNITY') OR pu.id=$2)
+             THEN COALESCE(NULLIF(BTRIM(ppn.full_name),''),'Member')
+             WHEN i.proxy_by IS NOT NULL THEN 'Member'
+             ELSE NULL
+           END AS "proxyByName",
+           i.responded_at AS "respondedAt"
+         FROM event_invitations i
+         LEFT JOIN user_accounts iu ON iu.id=i.invited_user_id
+         LEFT JOIN persons p ON p.id=COALESCE(i.invited_person_id,iu.person_id)
+         LEFT JOIN LATERAL(
+           SELECT u.id
+           FROM user_accounts u
+           WHERE u.is_active=TRUE
+             AND u.is_suspended=FALSE
+             AND u.deleted_at IS NULL
+             AND (
+               (p.id IS NOT NULL AND (u.person_id=p.id OR (p.is_claimed=TRUE AND p.claimed_user_id=u.id)))
+               OR (p.id IS NULL AND u.id=i.invited_user_id)
+             )
+           ORDER BY (u.id=i.invited_user_id) DESC,u.id
+           LIMIT 1
+         ) au ON TRUE
+         LEFT JOIN LATERAL(
+           SELECT full_name
+           FROM person_names
+           WHERE person_id=p.id AND NULLIF(BTRIM(full_name),'') IS NOT NULL
+           ORDER BY is_primary DESC,id
+           LIMIT 1
+         ) pn ON TRUE
+         LEFT JOIN user_accounts pu ON pu.id=i.proxy_by
+         LEFT JOIN persons pp ON pp.id=pu.person_id
+         LEFT JOIN LATERAL(
+           SELECT full_name
+           FROM person_names
+           WHERE person_id=pp.id AND NULLIF(BTRIM(full_name),'') IS NOT NULL
+           ORDER BY is_primary DESC,id
+           LIMIT 1
+         ) ppn ON TRUE
+         WHERE i.event_id=$1 AND i.revoked_at IS NULL`,
+        [eventId,actor.id],
+      )).rows;
+      return buildCalendarEventRoster(e.id,rows);
     });
   }
   async listEvents(actor:AuthenticatedUser,options?:{yearBs?:number;monthBs?:number;branchId?:string;audienceScope?:EventAudienceScope}):Promise<CalendarEventDetailDto[]>{

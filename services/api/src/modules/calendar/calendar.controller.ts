@@ -14,6 +14,7 @@ import {
   CreateCalendarEventDto,
   ResolveCalendarCreationDto,
   CalendarEventDetailDto,
+  CalendarEventRosterDto,
   CalendarEventRsvpDto,
   EventAudienceScope,
 } from '@kashyap/contracts';
@@ -67,6 +68,15 @@ export class CalendarController {
   @Header('Cache-Control','private, no-store')
   history(@Param('id') id: string, @CurrentUser() user: AuthenticatedUser) {
     return this.calendarService.history(id, user);
+  }
+
+  @Get('events/:id/roster')
+  @Header('Cache-Control', 'private, no-store')
+  async getEventRoster(
+    @Param('id') id: string,
+    @CurrentUser() user: AuthenticatedUser,
+  ): Promise<CalendarEventRosterDto> {
+    return this.calendarService.getEventRoster(id, user);
   }
 
   @Get(['', 'events'])

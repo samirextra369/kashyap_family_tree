@@ -87,3 +87,43 @@ export interface CalendarEventRsvpDto {
   /** EVT-12: answer for this invited Person instead of the caller. */
   onBehalfOfPersonId?: string;
 }
+
+export type CalendarRosterResponseStatus = 'GOING' | 'MAYBE' | 'DECLINED' | 'INVITED';
+
+/** EVT-07 / AC-EVT-07-3: individual invitee row in the organizer-only roster. */
+export interface CalendarEventRosterPersonDto {
+  personId: string | null;
+  userId: string | null;
+  displayName: string;
+  response: CalendarRosterResponseStatus;
+  hasApp: boolean;
+  marker: 'no app' | null;
+  proxyBy: string | null;
+  proxyByName: string | null;
+  answeredByLabel: string | null;
+  respondedAt: string | null;
+}
+
+export interface CalendarEventRosterGroupDto {
+  status: CalendarRosterResponseStatus;
+  key: 'going' | 'maybe' | 'declined' | 'awaiting';
+  label: 'Going' | 'Maybe' | 'Not going' | 'Awaiting';
+  count: number;
+  people: CalendarEventRosterPersonDto[];
+}
+
+export interface CalendarEventRosterCountsDto {
+  going: number;
+  maybe: number;
+  declined: number;
+  notGoing: number;
+  awaiting: number;
+  total: number;
+}
+
+export interface CalendarEventRosterDto {
+  eventId: string;
+  counts: CalendarEventRosterCountsDto;
+  groups: CalendarEventRosterGroupDto[];
+  people: CalendarEventRosterPersonDto[];
+}
