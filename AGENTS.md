@@ -6,7 +6,8 @@ Private family-genealogy and ceremony app (Nepali Bansawali). Plan and specs: `d
 - Integration branch: `feat/application-completion` (draft PR #5). **Never** push to `main` or `develop`.
 - Agents work in **their own git worktree and branch**, one story per branch, so they never collide with other agents:
   `git worktree add ../kft-<story> -b agent/<story-id>-<slug> feat/application-completion`
-- Do not merge into `feat/application-completion` and do not push. The owner reviews and merges.
+- **Commit on your own agent branch** once your tests pass. Do not merge into `feat/application-completion` and do not push. The supervisor (Claude Code) reviews and merges.
+- Take stories only from `AGENT_BOARD.md`, and only in your lane.
 - Do not edit files outside your story's scope. If you must touch shared files (`app.module.ts`, `package.json`, `pnpm-lock.yaml`, `.github/`), say so in your summary.
 
 ## Hard rules
@@ -31,8 +32,11 @@ cd services/api
 npx tsc --noEmit -p tsconfig.json                          # typecheck
 npx jest --runInBand test/<your>.spec.ts                   # run only your specs
 npx jest --maxWorkers=2 --testPathIgnorePatterns=integration   # full unit suite, only before handing off
+scripts/test-integration-hosted.sh test/<your>.integration.spec.ts  # real Postgres (hosted, disposable DB)
 ```
+- Integration specs **must** be run with `scripts/test-integration-hosted.sh` before hand-off. It works from any worktree and never prints credentials.
 - Do not start the full suite while another agent is running one. Do not start Docker or Podman containers.
+- Never copy `.env`, print connection strings, or write hostnames or credentials into reports.
 - Known failing baseline: 3 tests in `test/community-reel.spec.ts` (needs ffmpeg with libx264).
 - Flutter is not installed locally. Dart changes are verified by CI only, so say so.
 

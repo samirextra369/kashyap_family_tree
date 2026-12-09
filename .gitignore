@@ -151,3 +151,6 @@ docs/baseline/source/
 
 # --- Baseline extracted text (temp) ---
 docs/baseline/v1.1/*.txt
+
+# Agent hand-off reports (local only)
+*_output.md
