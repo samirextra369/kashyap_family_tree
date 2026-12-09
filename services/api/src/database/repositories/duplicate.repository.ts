@@ -22,6 +22,8 @@ export interface DuplicateMatchContext {
   intent?: 'self_registration' | 'proposal';
   /** Apply profile-visibility rules for this viewer before scoring. Omit for system paths. */
   viewer?: PersonVisibilityViewer;
+  /** When true, score `sameBranch` using `branchId` without restricting SQL candidates to that branch. */
+  crossBranch?: boolean;
 }
 
 interface CandidatePersonRow {
@@ -254,7 +256,7 @@ export class DuplicateRepository {
     } else {
       conditions.push('p.is_archived = FALSE');
     }
-    if (branchId) {
+    if (branchId && !context.crossBranch) {
       params.push(branchId);
       conditions.push(`p.branch_id = $${params.length}`);
     }

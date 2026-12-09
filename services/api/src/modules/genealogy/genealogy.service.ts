@@ -528,30 +528,69 @@ export class GenealogyService {
         }
 
         // 3. Concurrency-safe authoritative duplicate candidate evaluation inside transaction
-        let matchedCandidates: any[] = [];
+        let matchedCandidates: Array<{ personId: string }> = [];
         const primaryName = dto.names?.find((n) => n.isPrimary) || dto.names?.[0];
         if (primaryName && primaryName.fullName.trim() && this.duplicateService) {
+          const baseViewer: ViewerContext | undefined = actor
+            ? {
+                userId: actor.id,
+                personId: actor.personId,
+                roles: actor.roles,
+                roleAssignments: actor.roleAssignments,
+                branchId: actor.branchId,
+                branchIds: actor.branchIds,
+                isVerifiedMember:
+                  actor.roles.includes(Role.VERIFIED_MEMBER) ||
+                  actor.roles.includes(Role.SUPER_ADMIN) ||
+                  actor.roles.includes(Role.CENTRAL_ADMIN) ||
+                  actor.roles.includes(Role.BRANCH_ADMIN),
+              }
+            : undefined;
+          const actorViewer = baseViewer ? await this.withVerifiedFamily(baseViewer, client) : undefined;
+          const evalDto = {
+            names: dto.names,
+            branchId: dto.branchId,
+            birthYearBs: dto.birthYearBs,
+          };
+
           const matches = await this.duplicateService.evaluateProposedPerson(
-            {
-              names: dto.names,
-              branchId: dto.branchId,
-              birthYearBs: dto.birthYearBs,
-            },
-            actor ? { userId: actor.id, roles: actor.roles, branchId: actor.branchId, branchIds: actor.branchIds } : undefined,
+            evalDto,
+            actorViewer,
             client,
-            { scope: 'system' }, // authoritative duplicate stop: must also see Persons hidden from the actor
+            { scope: 'system', crossBranch: true },
           );
 
           const strongMatches = matches.filter((m) => m.score >= 0.70);
           if (strongMatches.length > 0) {
             if (!(dto as AdminCreatePersonDto).allowDuplicateOverride) {
+              const visibleMatches = actorViewer
+                ? await this.duplicateService.evaluateProposedPerson(
+                    evalDto,
+                    actorViewer,
+                    client,
+                    { scope: 'viewer', crossBranch: true },
+                  )
+                : [];
+              const visibleStrongIds = new Set(
+                visibleMatches.filter((m) => m.score >= 0.70).map((m) => m.person.id),
+              );
+              const visibleCandidateMatches = visibleMatches
+                .filter((m) => visibleStrongIds.has(m.person.id))
+                .map((m) => ({ person: m.person }));
+
+              if (visibleCandidateMatches.length > 0) {
+                throw new BadRequestException({
+                  errorCode: ErrorCode.DUPLICATE_CANDIDATE_DETECTED,
+                  message: 'Potential duplicate candidate detected. Please review candidates or supply explicit override justification.',
+                  details: { candidateMatches: visibleCandidateMatches },
+                });
+              }
               throw new BadRequestException({
                 errorCode: ErrorCode.DUPLICATE_CANDIDATE_DETECTED,
                 message: 'Potential duplicate candidate detected. Please review candidates or supply explicit override justification.',
-                details: { candidateMatches: strongMatches },
               });
             }
-            matchedCandidates = strongMatches;
+            matchedCandidates = strongMatches.map((m) => ({ personId: m.person.id }));
           }
         }
 

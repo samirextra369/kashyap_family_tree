@@ -9,11 +9,21 @@ import {
   Body,
   UseGuards,
   Req,
+  Res,
+  Optional,
 } from '@nestjs/common';
 import { ApiTags, ApiOperation, ApiResponse, ApiBearerAuth } from '@nestjs/swagger';
+import { IsOptional, IsString, MaxLength } from 'class-validator';
+import { randomUUID } from 'crypto';
+import type { Request, Response } from 'express';
 import { GenealogyService, ActorContext } from './genealogy.service';
 import { SearchService } from './search.service';
 import { DuplicateService } from './duplicate.service';
+import {
+  FamilySuggestionsRateLimitException,
+  FamilySuggestionsService,
+} from './family-suggestions.service';
+import { FamilySuggestionsIpThrottleGuard } from './family-suggestions-throttle.guard';
 import { ViewerContext } from './privacy/privacy-engine.service';
 import {
   PersonDetailDto,
@@ -38,6 +48,7 @@ import {
   MergeResultDto,
   GenealogyExportQueryDto,
   GenealogyExportDto,
+  FamilySuggestionsResponseDto,
 } from '@kashyap/contracts';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { OptionalJwtAuthGuard } from '../auth/guards/optional-jwt-auth.guard';
@@ -46,6 +57,23 @@ import { BranchGuard } from '../auth/guards/branch.guard';
 import { Roles } from '../auth/decorators/roles.decorator';
 import { CurrentUser, AuthenticatedUser } from '../auth/decorators/current-user.decorator';
 
+class FamilySuggestionsQueryDto {
+  @IsOptional()
+  @IsString()
+  @MaxLength(200)
+  query?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(16)
+  role?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(8)
+  language?: string;
+}
+
 @ApiTags('Genealogy')
 @Controller('genealogy')
 export class GenealogyController {
@@ -53,6 +81,7 @@ export class GenealogyController {
     private readonly genealogyService: GenealogyService,
     private readonly searchService: SearchService,
     private readonly duplicateService: DuplicateService,
+    @Optional() private readonly familySuggestionsService?: FamilySuggestionsService,
   ) {}
 
   private extractViewer(user?: AuthenticatedUser): ViewerContext | undefined {
@@ -84,6 +113,47 @@ export class GenealogyController {
       ipAddress: req?.ip || '127.0.0.1',
       userAgent: req?.headers ? req.headers['user-agent'] : 'system',
     };
+  }
+
+  @Get('family-suggestions')
+  @UseGuards(JwtAuthGuard, FamilySuggestionsIpThrottleGuard)
+  @ApiBearerAuth()
+  @ApiOperation({ summary: 'Find my family suggestions scoped to access-invite issuer neighbourhood (GEN-06, 07 §4, 15 §7)' })
+  @ApiResponse({ status: 200, description: 'Privacy-minimized family suggestions or neutral empty state' })
+  async getFamilySuggestions(
+    @CurrentUser() user: AuthenticatedUser,
+    @Query() query: FamilySuggestionsQueryDto,
+    @Req() req: Request,
+    @Res({ passthrough: true }) res: Response,
+  ): Promise<FamilySuggestionsResponseDto> {
+    const rawHeader = req.headers['x-request-id'];
+    const correlationId =
+      typeof rawHeader === 'string' && rawHeader.trim().length > 0
+        ? rawHeader.trim().slice(0, 128)
+        : randomUUID();
+    res.setHeader('X-Request-Id', correlationId);
+    res.setHeader('Cache-Control', 'private, no-store');
+
+    const acceptLanguage =
+      typeof req.headers['accept-language'] === 'string' ? req.headers['accept-language'] : undefined;
+    const rawQueryObj: Record<string, unknown> = { ...(req.query as Record<string, unknown>) };
+    if (query.query !== undefined) rawQueryObj.query = query.query;
+    if (query.role !== undefined) rawQueryObj.role = query.role;
+    if (query.language !== undefined) rawQueryObj.language = query.language;
+
+    try {
+      return await this.familySuggestionsService!.getSuggestions(
+        user,
+        rawQueryObj,
+        correlationId,
+        acceptLanguage,
+      );
+    } catch (error) {
+      if (error instanceof FamilySuggestionsRateLimitException) {
+        res.setHeader('Retry-After', String(error.retryAfterSeconds));
+      }
+      throw error;
+    }
   }
 
   @Get('search')
