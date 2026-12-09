@@ -181,6 +181,9 @@ jobs:
       - name: Workspace Typecheck
         run: pnpm run typecheck
 
+      - name: Lint (API, ESLint flat config)
+        run: pnpm run lint
+
       - name: Build NestJS API Backend
         run: pnpm --filter @kashyap/api run build
 

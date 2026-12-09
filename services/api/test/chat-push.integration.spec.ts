@@ -17,7 +17,8 @@ import { createDisposableDatabase, DisposableDatabase, assertDatabaseIsolation }
 /** E0-5: two API instances share one database and one Redis; sockets are pushed across instances. */
 describe('Chat push across two API instances (real PostgreSQL + Redis pub/sub)',()=>{
  let iso:DisposableDatabase,appA:INestApplication,appB:INestApplication,db:DatabaseService,chatA:ChatService,chatB:ChatService;
- let author:any,reader:any,third:any,group:string,version=1;
+ let author:any,reader:any,third:any,group:string;
+ const version=1;
  const auth=(u:any)=>`Bearer ${u.token}`;
  const urlOf=(app:INestApplication)=>`ws://127.0.0.1:${(app.getHttpServer().address() as any).port}/chat/socket`;
  function socket(app:INestApplication,token:string){

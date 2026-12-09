@@ -20,7 +20,7 @@
     "test:integration": "pnpm --filter @kashyap/api run test:integration",
     "test:e2e": "playwright test",
     "seed": "pnpm --filter @kashyap/api run seed",
-    "lint": "pnpm -r run lint",
+    "lint": "pnpm --filter @kashyap/api run lint && echo 'NOTE: lint skipped for apps/admin (next lint has no ESLint config yet) and packages/* (no lint script)'",
     "format": "pnpm -r run format",
     "clean": "pnpm -r run clean",
     "audit:production": "pnpm audit --prod --audit-level=low"

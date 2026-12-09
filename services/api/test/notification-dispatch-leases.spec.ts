@@ -12,7 +12,7 @@ describe('Notification retry ownership at the external-send boundary', () => {
     const query = jest.fn(async (sql: string, args: any[] = []) => {
       if (sql.includes('SET worker_id = $1') && sql.includes('RETURNING *')) {
         const candidates = jobs.filter(job => mode === 'retry' ? job.status === 'FAILED' : job.status === 'PROCESSING' && !job.active);
-        const selected = Boolean(/\bLIMIT\s+1\b/.test(sql)) ? candidates.slice(0, 1) : candidates;
+        const selected = /\bLIMIT\s+1\b/.test(sql) ? candidates.slice(0, 1) : candidates;
         for (const job of selected) { job.status = 'PROCESSING'; job.owner = args[0]; job.active = true; claims.push(args[0]); }
         return { rows: selected.map(job => ({ ...job })) };
       }
