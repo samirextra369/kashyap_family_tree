@@ -103,8 +103,9 @@ export class AnalyticsService implements OnModuleInit, OnModuleDestroy {
     try {
       let actorKey: string | null = null;
       if (userId) {
+        // Fail closed: without the minor policy we cannot prove the actor is an adult.
         const minorPolicy = this.resolveMinorPolicy();
-        if (minorPolicy && (await minorPolicy.isMinorAccount(userId))) {
+        if (!minorPolicy || (await minorPolicy.isKnownMinor(userId))) {
           return;
         }
         const hashKey = this.appConfig.analytics.hashKey;

@@ -128,7 +128,7 @@ describe('E5-5 Pilot Analytics (A-14)', () => {
       const query = overrides?.dbImpl ?? jest.fn().mockResolvedValue({ rows: [], rowCount: 1 });
       const db = { query };
       const minorPolicy = {
-        isMinorAccount: overrides?.minorThrows
+        isKnownMinor: overrides?.minorThrows
           ? jest.fn().mockRejectedValue(new Error('DB connection lost'))
           : jest.fn().mockResolvedValue(overrides?.isMinor ?? false),
       };
@@ -152,7 +152,16 @@ describe('E5-5 Pilot Analytics (A-14)', () => {
       const { service, db, minorPolicy } = makeService({ enabled: true, isMinor: true });
       service.record(AnalyticsEventName.CALENDAR_OPENED, 'minor-user-id', { entry: 'tab' });
       await service.flush();
-      expect(minorPolicy.isMinorAccount).toHaveBeenCalledWith('minor-user-id');
+      expect(minorPolicy.isKnownMinor).toHaveBeenCalledWith('minor-user-id');
+      expect(db.query).not.toHaveBeenCalled();
+    });
+
+    it('drops authenticated events when the minor policy is unavailable (fail closed)', async () => {
+      const db = { query: jest.fn().mockResolvedValue({ rows: [], rowCount: 1 }) };
+      const config = loadAppConfig({ NODE_ENV: 'test', ANALYTICS_ENABLED: 'true', ANALYTICS_HASH_KEY: HASH_KEY });
+      const service = new AnalyticsService(db as never, config);
+      service.record(AnalyticsEventName.CALENDAR_OPENED, 'u-unknown-policy', { entry: 'tab' });
+      await service.flush();
       expect(db.query).not.toHaveBeenCalled();
     });
 
