@@ -9,6 +9,8 @@ import { DatabaseService } from '../../database/database.service';
 import { PersonRepository } from '../../database/repositories/person.repository';
 import { GenealogyLinkRepository } from '../../database/repositories/genealogy-link.repository';
 import { DuplicateRepository } from '../../database/repositories/duplicate.repository';
+import { personNameKeyColumns } from '../../database/repositories/name-keys';
+import { hasUsableName } from '../../common/matching/name-matcher';
 import { AuditOutboxRepository } from '../../database/repositories/audit-outbox.repository';
 import { PrivacyEngineService, ViewerContext } from './privacy/privacy-engine.service';
 import {
@@ -47,9 +49,18 @@ export class DuplicateService {
     dto: EvaluatePersonDto,
     viewer?: ViewerContext,
     client?: PoolClient,
+    options: { scope?: 'viewer' | 'system' } = {},
   ): Promise<Array<{ person: PersonSummaryDto; score: number; signals: any }>> {
+    // `viewer` scope (default when a viewer is given) only scores Persons that viewer may see (E3-1);
+    // `system` is for authoritative server-side checks that must also catch hidden duplicates.
+    const scope = options.scope ?? (viewer ? 'viewer' : 'system');
+    const allNames = dto.names.map((n) => n.fullName).filter((n): n is string => typeof n === 'string');
     const primaryName = dto.names.find((n) => n.isPrimary) || dto.names[0];
-    if (!primaryName || !primaryName.fullName.trim()) {
+    if (!primaryName || !hasUsableName(allNames)) {
+      // Spec M-12: an empty query is rejected for people, never a full-table scan. System checks just skip.
+      if (scope === 'viewer') {
+        throw new BadRequestException({ errorCode: 'QUERY_REQUIRED', message: 'A name is required to look for matches' });
+      }
       return [];
     }
 
@@ -59,6 +70,15 @@ export class DuplicateService {
       dto.birthYearBs,
       undefined,
       client,
+      {
+        names: allNames,
+        gender: dto.gender,
+        parentPersonIds: dto.parentPersonIds?.map((p) => p.personId),
+        fatherNameHint: dto.fatherNameHint,
+        motherNameHint: dto.motherNameHint,
+        intent: dto.matchIntent,
+        viewer: scope === 'viewer' ? viewer : undefined,
+      },
     );
 
     const results = await Promise.all(
@@ -108,24 +128,23 @@ export class DuplicateService {
     if (!person) return;
 
     const names = await this.personRepo.findNamesByPersonId(personId, client);
-    for (const name of names) {
-      const matches = await this.duplicateRepo.findPotentialDuplicateMatches(
-        name.full_name,
-        person.branch_id,
-        person.birth_year_bs,
-        person.id,
-        client,
-      );
+    if (names.length === 0) return;
+    const adYear = person.birth_date_ad ? new Date(person.birth_date_ad).getUTCFullYear() : undefined;
+    const matches = await this.duplicateRepo.findPotentialDuplicateMatches(
+      names[0].full_name,
+      person.branch_id,
+      person.birth_year_bs,
+      person.id,
+      client,
+      {
+        names: names.map((n) => n.full_name),
+        gender: person.gender,
+        birthYearAd: adYear !== undefined && !Number.isNaN(adYear) ? adYear : undefined,
+      },
+    );
 
-      for (const match of matches) {
-        await this.duplicateRepo.createOrUpdateCandidate(
-          person.id,
-          match.person_id,
-          match.score,
-          match.signals,
-          client,
-        );
-      }
+    for (const match of matches) {
+      await this.duplicateRepo.createOrUpdateCandidate(person.id, match.person_id, match.score, match.signals, client);
     }
   }
 
@@ -631,10 +650,11 @@ export class DuplicateService {
       for (const name of namesB) {
         const existsExact = namesA.some((nA) => nA.language === name.language && nA.full_name === name.full_name);
         if (!existsExact) {
+          const keys = personNameKeyColumns(name.full_name);
           await client.query(
-            `INSERT INTO person_names (person_id, language, first_name, middle_name, last_name, full_name, is_primary)
-             VALUES ($1, $2, $3, $4, $5, $6, FALSE)`,
-            [survivingPersonId, name.language, name.first_name, name.middle_name || null, name.last_name, name.full_name],
+            `INSERT INTO person_names (person_id, language, first_name, middle_name, last_name, full_name, is_primary, name_key, phonetic_key, name_key_version)
+             VALUES ($1, $2, $3, $4, $5, $6, FALSE, $7, $8, $9)`,
+            [survivingPersonId, name.language, name.first_name, name.middle_name || null, name.last_name, name.full_name, keys.nameKey, keys.phoneticKey, keys.version],
           );
         }
       }

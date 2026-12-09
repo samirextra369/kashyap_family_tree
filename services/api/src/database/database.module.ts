@@ -13,6 +13,7 @@ import { SessionRepository } from './repositories/session.repository';
 import { BranchRepository } from './repositories/branch.repository';
 import { AuditOutboxRepository } from './repositories/audit-outbox.repository';
 import { BootstrapService } from './bootstrap.service';
+import { NameKeyBackfillService } from './name-key-backfill.service';
 
 @Global()
 @Module({
@@ -31,6 +32,7 @@ import { BootstrapService } from './bootstrap.service';
     SessionRepository,
     BranchRepository,
     BootstrapService,
+    NameKeyBackfillService,
   ],
   exports: [
     DatabaseService,
@@ -47,6 +49,7 @@ import { BootstrapService } from './bootstrap.service';
     SessionRepository,
     BranchRepository,
     BootstrapService,
+    NameKeyBackfillService,
   ],
 })
 export class DatabaseModule {}

@@ -1,0 +1,165 @@
+{
+ "version": "translit.v1",
+ "vectors": [
+  {
+   "source": "राम प्रसाद अधिकारी",
+   "nameKey": "ram prasad adhikari",
+   "phoneticKey": "ram prasad adikari"
+  },
+  {
+   "source": "Ram Prasad Adhikari",
+   "nameKey": "ram prasad adhikari",
+   "phoneticKey": "ram prasad adikari"
+  },
+  {
+   "source": "Shyam Adhikari",
+   "nameKey": "syam adhikari",
+   "phoneticKey": "syam adikari"
+  },
+  {
+   "source": "Syam Adhikary",
+   "nameKey": "syam adhikary",
+   "phoneticKey": "syam adikari"
+  },
+  {
+   "source": "Krishna Prasad",
+   "nameKey": "krisna prasad",
+   "phoneticKey": "krisn prasad"
+  },
+  {
+   "source": "Krisna Prasad",
+   "nameKey": "krisna prasad",
+   "phoneticKey": "krisn prasad"
+  },
+  {
+   "source": "श्री हरि अधिकारी",
+   "nameKey": "hari adhikari",
+   "phoneticKey": "hari adikari"
+  },
+  {
+   "source": "Hari Adhikari",
+   "nameKey": "hari adhikari",
+   "phoneticKey": "hari adikari"
+  },
+  {
+   "source": "स्व. कृष्ण",
+   "nameKey": "krisn",
+   "phoneticKey": "krisn"
+  },
+  {
+   "source": "Krishna",
+   "nameKey": "krisna",
+   "phoneticKey": "krisn"
+  },
+  {
+   "source": "Biswas",
+   "nameKey": "bisbas",
+   "phoneticKey": "bisbas"
+  },
+  {
+   "source": "Wiswas",
+   "nameKey": "bisbas",
+   "phoneticKey": "bisbas"
+  },
+  {
+   "source": "Viswas",
+   "nameKey": "bisbas",
+   "phoneticKey": "bisbas"
+  },
+  {
+   "source": "Phurba",
+   "nameKey": "phurba",
+   "phoneticKey": "phurb"
+  },
+  {
+   "source": "Furba",
+   "nameKey": "furba",
+   "phoneticKey": "furb"
+  },
+  {
+   "source": "Kumari Adhikari",
+   "nameKey": "kumari adhikari",
+   "phoneticKey": "kumari adikari"
+  },
+  {
+   "source": "कुमारी अधिकारी",
+   "nameKey": "kumari adhikari",
+   "phoneticKey": "kumari adikari"
+  },
+  {
+   "source": "Sita Kumari Adhikari",
+   "nameKey": "sita kumari adhikari",
+   "phoneticKey": "sit kumari adikari"
+  },
+  {
+   "source": "Kumari Sita Adhikari",
+   "nameKey": "sita adhikari",
+   "phoneticKey": "sit adikari"
+  },
+  {
+   "source": "Hari Prasād Ādhikārī",
+   "nameKey": "hari prasad adhikari",
+   "phoneticKey": "hari prasad adikari"
+  },
+  {
+   "source": "संस्कृत",
+   "nameKey": "sanskrit",
+   "phoneticKey": "sanskrit"
+  },
+  {
+   "source": "क्षत्रिय ज्ञान",
+   "nameKey": "ksatriy gyan",
+   "phoneticKey": "ksatrii gyan"
+  },
+  {
+   "source": "  Ram   Adhikari  ",
+   "nameKey": "ram adhikari",
+   "phoneticKey": "ram adikari"
+  },
+  {
+   "source": "Raam Adhikaari",
+   "nameKey": "ram adhikari",
+   "phoneticKey": "ram adikari"
+  },
+  {
+   "source": "Seeta Adhikary",
+   "nameKey": "sita adhikary",
+   "phoneticKey": "sit adikari"
+  },
+  {
+   "source": "Dr. Ram-Prasad Adhikari ji",
+   "nameKey": "ram prasad adhikari",
+   "phoneticKey": "ram prasad adikari"
+  },
+  {
+   "source": "श्रीमती सीता अधिकारी",
+   "nameKey": "sita adhikari",
+   "phoneticKey": "sit adikari"
+  },
+  {
+   "source": "कृष्ण",
+   "nameKey": "krisn",
+   "phoneticKey": "krisn"
+  },
+  {
+   "source": "ज़ीनत खान",
+   "nameKey": "jinat khan",
+   "phoneticKey": "jinat kan"
+  },
+  {
+   "source": "बिश्वास",
+   "nameKey": "bisbas",
+   "phoneticKey": "bisbas"
+  },
+  {
+   "source": "Shree",
+   "nameKey": "",
+   "phoneticKey": ""
+  },
+  {
+   "source": "श्री",
+   "nameKey": "",
+   "phoneticKey": ""
+  }
+ ]
+}

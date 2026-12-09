@@ -3,6 +3,8 @@ import { Injectable, Logger } from '@nestjs/common';
 import { DatabaseService } from '../database.service';
 import { Gender, LivingStatus, PrivacyVisibility, PersonSearchQueryDto, PersonSearchResponseDto, PersonSearchItemDto } from '@kashyap/contracts';
 import { PoolClient } from 'pg';
+import { appendPersonVisibilityConditions } from './person-visibility';
+import { personNameKeyColumns } from './name-keys';
 
 export interface PersonRecord {
   id: string;
@@ -173,9 +175,10 @@ export class PersonRepository {
       const createdPerson = personRes.rows[0];
 
       for (const name of names) {
+        const keys = personNameKeyColumns(name.full_name);
         await txClient.query(
-          `INSERT INTO person_names (person_id, language, first_name, middle_name, last_name, full_name, is_primary)
-           VALUES ($1, $2, $3, $4, $5, $6, $7)`,
+          `INSERT INTO person_names (person_id, language, first_name, middle_name, last_name, full_name, is_primary, name_key, phonetic_key, name_key_version)
+           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)`,
           [
             createdPerson.id,
             name.language,
@@ -184,6 +187,9 @@ export class PersonRepository {
             name.last_name,
             name.full_name,
             name.is_primary ?? true,
+            keys.nameKey,
+            keys.phoneticKey,
+            keys.version,
           ],
         );
       }
@@ -270,9 +276,10 @@ export class PersonRepository {
         // If updating primary names, preserve existing as non-primary or overwrite
         await txClient.query('DELETE FROM person_names WHERE person_id = $1', [id]);
         for (const name of names) {
+          const keys = personNameKeyColumns(name.full_name);
           await txClient.query(
-            `INSERT INTO person_names (person_id, language, first_name, middle_name, last_name, full_name, is_primary)
-             VALUES ($1, $2, $3, $4, $5, $6, $7)`,
+            `INSERT INTO person_names (person_id, language, first_name, middle_name, last_name, full_name, is_primary, name_key, phonetic_key, name_key_version)
+             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)`,
             [
               id,
               name.language,
@@ -281,6 +288,9 @@ export class PersonRepository {
               name.last_name,
               name.full_name,
               name.is_primary ?? true,
+              keys.nameKey,
+              keys.phoneticKey,
+              keys.version,
             ],
           );
         }
@@ -314,62 +324,10 @@ export class PersonRepository {
 
     const conditions: string[] = [];
     const params: any[] = [];
-    let paramIdx = 1;
 
     // Apply visibility predicate consistently for both count and items
-    const isSuperAdmin = viewer?.roles?.some((r: string) => r === 'SUPER_ADMIN' || r === 'CENTRAL_ADMIN');
-    let branchAdminBranches: string[] = [];
-
-    if (viewer?.roleAssignments && viewer.roleAssignments.length > 0) {
-      // Authoritative roleAssignments present: strictly determine admin branches from assignments
-      branchAdminBranches = viewer.roleAssignments
-        .filter((ra: any) => (ra.role === 'BRANCH_ADMIN' || ra.role === 'BRANCH_VERIFIER') && ra.branchId)
-        .map((ra: any) => ra.branchId as string);
-    } else if (viewer?.branchIds && (viewer.roles?.includes('BRANCH_ADMIN') || viewer.roles?.includes('BRANCH_VERIFIER'))) {
-      // Fallback only when roleAssignments is absent
-      branchAdminBranches = [...viewer.branchIds];
-    }
-
-    if (isSuperAdmin && filter.includeArchived) {
-      // Super admin can search archived records when explicitly requested
-    } else if (branchAdminBranches.length > 0 && filter.includeArchived) {
-      params.push(branchAdminBranches);
-      conditions.push(`(p.is_archived = FALSE OR (p.is_archived = TRUE AND p.branch_id = ANY($${paramIdx++})))`);
-    } else {
-      // Regular users and guests only see active records
-      conditions.push('p.is_archived = FALSE');
-    }
-
-    // Profile visibility enforcement across search:
-    // Unauthenticated guest: strictly ONLY sees PUBLIC profiles
-    // Authenticated member: sees PUBLIC, VERIFIED_COMMUNITY, their own claimed record, or branch admin scope; IMMEDIATE_FAMILY requires family relation
-    if (!isSuperAdmin) {
-      if (viewer?.userId) {
-        const isVerified = Boolean(viewer.isVerifiedMember || viewer.roles?.includes('VERIFIED_MEMBER') || viewer.roles?.includes('SUPER_ADMIN'));
-        const allowedVisibilities = isVerified ? "('PUBLIC', 'VERIFIED_COMMUNITY')" : "('PUBLIC')";
-        params.push(viewer.userId);
-        const uParam = paramIdx++;
-
-        let immFamilyCond = '';
-        if (viewer.personId) {
-          params.push(viewer.personId);
-          const pParam = paramIdx++;
-          immFamilyCond = ` OR (p.profile_visibility = 'IMMEDIATE_FAMILY' AND (p.id = $${pParam} OR p.id IN (SELECT spouse_id FROM spouse_links WHERE person_id = $${pParam} AND (status IS NULL OR status <> 'CANCELLED') AND confidence = 'VERIFIED' UNION SELECT person_id FROM spouse_links WHERE spouse_id = $${pParam} AND (status IS NULL OR status <> 'CANCELLED') AND confidence = 'VERIFIED' UNION SELECT parent_id FROM parent_links WHERE child_id = $${pParam} AND confidence = 'VERIFIED' UNION SELECT child_id FROM parent_links WHERE parent_id = $${pParam} AND confidence = 'VERIFIED')))`;
-        }
-
-
-        if (branchAdminBranches.length > 0) {
-          params.push(branchAdminBranches);
-          const bParam = paramIdx++;
-          conditions.push(`(p.profile_visibility IN ${allowedVisibilities} OR p.claimed_user_id = $${uParam} OR p.branch_id = ANY($${bParam})${immFamilyCond})`);
-        } else {
-          conditions.push(`(p.profile_visibility IN ${allowedVisibilities} OR p.claimed_user_id = $${uParam}${immFamilyCond})`);
-        }
-      } else {
-        // Unauthenticated guests strictly only see PUBLIC profiles
-        conditions.push(`p.profile_visibility = 'PUBLIC'`);
-      }
-    }
+    appendPersonVisibilityConditions(viewer, params, conditions, { includeArchived: filter.includeArchived });
+    let paramIdx = params.length + 1;
 
     let searchScoreSql = '0.0 as similarity_score';
 

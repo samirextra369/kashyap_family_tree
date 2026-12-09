@@ -16,7 +16,8 @@
     "test:integration": "jest --config ./test/jest-integration.json --runInBand",
     "test": "jest --testPathIgnorePatterns=\"integration\"",
     "seed": "ts-node src/database/seed.command.ts",
-    "seed:dev-family": "ts-node scripts/seed-dev-family.ts"
+    "seed:dev-family": "ts-node scripts/seed-dev-family.ts",
+    "backfill:name-keys": "ts-node src/database/backfill-name-keys.command.ts"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "^3.1146.0",
