@@ -113,14 +113,27 @@ describe('Batched push lane (real PostgreSQL, fictional FCM)', () => {
     fake.latencyMs = 30;
     const a = lane(5, 2), b = lane(5, 2);
     await Promise.all([a.runOnce(open), b.runOnce(open), a.runOnce(open), b.runOnce(open)]);
-    await a.runOnce(open);
+    // Overlapping calls on one worker join one pass, so drain the remainder with bounded extra passes.
+    for (let i = 0; i < 5 && (await statuses(userIds)).PENDING; i++) await Promise.all([a.runOnce(open), b.runOnce(open)]);
     expect(await statuses(userIds)).toEqual({ SENT: 40 });
-    expect(fake.maxInFlight).toBeLessThanOrEqual(4); // two workers x two lanes
+    // Two workers x two lanes. Overlapping runOnce calls on the same worker join one pass (per-process cap);
+    // before this fix the two concurrent a.runOnce calls could reach 8 in flight (seen: 7).
+    expect(fake.maxInFlight).toBeLessThanOrEqual(4);
     expect(Math.max(...fake.calls.map(c => c.size))).toBeLessThanOrEqual(5);
     expect(fake.sent.size).toBe(40);
     expect([...fake.sent.values()].every(n => n === 1)).toBe(true);
     const single = lane(5, 2); fake.reset(); await seed(20); fake.latencyMs = 20;
     await single.runOnce(open);
+    expect(fake.maxInFlight).toBeLessThanOrEqual(2);
+  }, 120000);
+
+  it('caps parallelism per process: overlapping runOnce calls on one worker join the same pass', async () => {
+    await seed(40);
+    fake.latencyMs = 40;
+    const worker = lane(5, 2);
+    const runs = await Promise.all([worker.runOnce(open), worker.runOnce(open), worker.runOnce(open)]);
+    expect(runs[1]).toBe(runs[0]);
+    expect(runs[2]).toBe(runs[0]);
     expect(fake.maxInFlight).toBeLessThanOrEqual(2);
   }, 120000);
 

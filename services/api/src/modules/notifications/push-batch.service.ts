@@ -54,7 +54,15 @@ export class PushBatchService {
   /** Only with the real FCM provider; the legacy gateway and development paths keep per-dispatch delivery. */
   enabled(): boolean { return process.env.PUSH_PROVIDER === 'fcm' && typeof this.provider.sendBatch === 'function'; }
 
-  async runOnce(policy: PushBatchPolicy): Promise<PushBatchRun> {
+  /** In-flight run: maxParallelBatches is a per-process cap, so overlapping calls join the running pass. */
+  private current: Promise<PushBatchRun> | null = null;
+
+  runOnce(policy: PushBatchPolicy): Promise<PushBatchRun> {
+    if (!this.current) this.current = this.runPass(policy).finally(() => { this.current = null; });
+    return this.current;
+  }
+
+  private async runPass(policy: PushBatchPolicy): Promise<PushBatchRun> {
     const owner = `push-batch:${randomUUID()}`;
     const limit = this.batchSize * this.parallel;
     const claimed = (await this.db.query<{ id: string }>(`UPDATE notification_dispatches SET worker_id=$1,
