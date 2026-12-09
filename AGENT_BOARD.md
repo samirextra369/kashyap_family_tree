@@ -20,7 +20,8 @@ Anything outside your lane (`app.module.ts`, `package.json`, `pnpm-lock.yaml`, a
 |---|---|---|---|
 | E0-1, E0-2, E0-3 | Supervisor | Merged | |
 | P0 seed + HTTP, E1-4, E2-1, E4-4 | opencode | Merged | Reviewed. E4-4 got a 409 fix for proxy answers to app users |
-| E0-4 strict TS + boundaries lint | Supervisor | Next | |
+| E0-4 strict TS, `any` ratchet, boundary ratchet | Supervisor | Done (this commit) | Jest-based because ESLint is not set up; `auth/index.ts` is the public surface |
+| E0-4b restore ESLint (flat config, typescript-eslint) | Supervisor | Queued | `pnpm lint` currently cannot run anywhere |
 | E0-5 chat push, E0-6 push batching | Supervisor | Queued | Chat lane is blocked for others until merged |
 | E4-1 RSVP roster | agy | **In progress** | Builds on E4-4 `rsvpProxies` |
 | E4-6 unlinked organizer, late claimers | agy | After E4-1 | |

@@ -22,7 +22,11 @@ Private family-genealogy and ceremony app (Nepali Bansawali). Plan and specs: `d
 ## API code layout (`services/api`)
 - NestJS 11, raw `pg` repositories (no ORM), Redis via `RedisService`.
 - Read config through `src/platform/config/app-config.ts` (`APP_CONFIG`) in new code, not `process.env`.
-- Shared validation: `src/common/validation/request-fields.ts`. Membership checks: `src/modules/auth/membership.policy.ts`. Do not import another module's internals.
+- Shared validation: `src/common/validation/request-fields.ts`. Auth guards, decorators and membership checks: import from `'../auth'` (its `index.ts`), never from auth's internal files.
+- **Module boundaries are enforced** (`test/architecture/ratchets.spec.ts`): import another module only through its `index.ts` or `*.module.ts`. A new import into another module's internals fails the build. If a module has no `index.ts` for what you need, say so in the hand-off; do not add the edge.
+- **`any` budget is enforced**: no file may gain an `any`, and new files must have none. Use real types or `unknown`.
+- **Strict TypeScript**: `src/platform/**` and `src/common/**` compile with `strict` (`tsconfig.strict.json`, part of `pnpm typecheck`). New top-level folders should be added there.
+- Never rewrite the architecture baselines (`UPDATE_ARCH_BASELINE=1`) to make your change pass. Only the supervisor refreshes them, and only to shrink them.
 - Background loops must respect `runsBackgroundJobs()` (`src/platform/runtime/process-role.ts`).
 
 ## Commands (the dev laptop has ~5.6 GB RAM, so keep runs small)

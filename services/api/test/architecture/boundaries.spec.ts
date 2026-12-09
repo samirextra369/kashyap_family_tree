@@ -3,7 +3,7 @@ import { join, relative, resolve, sep } from 'path';
 
 // Architecture review 13 §8 (A-7, E0-1): shared helpers live in common/ or a module's public
 // policy file, never inside an unrelated feature module.
-const SRC = resolve(__dirname, '../src');
+const SRC = resolve(__dirname, '../../src');
 const MODULES = join(SRC, 'modules');
 
 function sourceFiles(dir: string): string[] {

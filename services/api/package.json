@@ -4,7 +4,7 @@
   "private": true,
   "scripts": {
     "build": "nest build && node -e \"const fs=require('fs'); if (!fs.existsSync('dist/src')) fs.mkdirSync('dist/src', {recursive: true}); fs.writeFileSync('dist/src/main.js', 'require(\\\"../main\\\");');\"",
-    "typecheck": "tsc --noEmit",
+    "typecheck": "tsc --noEmit && tsc -p tsconfig.strict.json",
     "format": "prettier --write \"src/**/*.ts\"",
     "start": "nest start",
     "start:dev": "nest start --watch",

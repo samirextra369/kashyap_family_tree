@@ -1,0 +1,14 @@
+{
+  // E0-4: strict TypeScript for new code. Every folder listed here must compile with `strict`.
+  // tsc also checks files these import, so keep strict folders free of imports from legacy modules.
+  // Add new folders here when they are created; never remove one.
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "strict": true,
+    "noImplicitOverride": true,
+    "noFallthroughCasesInSwitch": true,
+    "noEmit": true,
+    "incremental": false
+  },
+  "include": ["src/platform/**/*.ts", "src/common/**/*.ts"]
+}
