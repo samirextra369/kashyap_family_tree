@@ -131,6 +131,15 @@ export class EmailAuthService {
       action: 'EMAIL_OTP_REQUESTED', entityType: 'auth_challenge', entityId: id,
       actorId: owner?.id, ipAddress: ip,
     });
+    // Enumeration resistance (IAM-09): the provider call takes hundreds of ms, so awaiting it
+    // here would let response timing reveal whether an address is invited or a member. Every
+    // accepted request returns at this point; the challenge stays unusable until `ready`.
+    void this.deliver(email, code, id, owner?.id, ip);
+    return response;
+  }
+
+  /** Sends the code and marks the challenge ready; on failure removes it. Never throws. */
+  private async deliver(email: string, code: string, id: string, ownerId: string | undefined, ip: string): Promise<void> {
     try {
       await this.provider.sendCode(email, code, id);
       await this.redis.eval(`
@@ -142,14 +151,16 @@ export class EmailAuthService {
         return 1
       `, 1, 'email:challenge:' + id);
     } catch {
-      await this.redis.eval("return redis.call('DEL', KEYS[1])", 1, 'email:challenge:' + id);
-      await this.audit.recordAuditIntent({
-        action: 'EMAIL_DELIVERY_FAILED', entityType: 'auth_challenge', entityId: id,
-        actorId: owner?.id, ipAddress: ip,
-      });
-      // Same response as success. No account or provider details are exposed.
+      try {
+        await this.redis.eval("return redis.call('DEL', KEYS[1])", 1, 'email:challenge:' + id);
+        await this.audit.recordAuditIntent({
+          action: 'EMAIL_DELIVERY_FAILED', entityType: 'auth_challenge', entityId: id,
+          actorId: ownerId, ipAddress: ip,
+        });
+      } catch {
+        this.logger.warn('EMAIL_DELIVERY_FAILURE_NOT_RECORDED');
+      }
     }
-    return response;
   }
 
   async verify(dto: VerifyEmailOtpDto, ip: string, agent: string, owner?: AuthenticatedUser) {
