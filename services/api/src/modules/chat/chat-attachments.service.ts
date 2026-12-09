@@ -66,6 +66,7 @@ export class ChatAttachmentsService {
     linked=true;return message;
    });
    if(!linked)await this.storage.remove(candidate).catch(()=>{});
+   if(linked&&!result.alreadySent)await this.chat.announce(id,'message',result.sequence);
    return result;
   }catch(error){
    // A lost COMMIT acknowledgement is uncertain. Remove bytes only after a

@@ -151,14 +151,14 @@ describe('Chat persistent membership, messages and receipts (real PostgreSQL)',(
   }
   expect((await chat.messages(conversation,author)).some(m=>m.id===sent.id)).toBe(true);
  });
- it('closes an authenticated direct socket on the next poll after age protection changes',async()=>{
+ it('closes an authenticated direct socket on the next auth re-check after age protection changes',async()=>{
   const conversation=(await chat.create(author,{type:'DIRECT',personId:outsider.personId})).id;
   const ws=new WebSocket(`ws://127.0.0.1:${(app.getHttpServer().address() as any).port}/chat/socket`,{origin:'http://127.0.0.1:3002'});
   try{
    await new Promise<void>((resolve,reject)=>{ws.once('open',resolve);ws.once('error',reject);});
    const snapshot=new Promise<void>((resolve,reject)=>{const timer=setTimeout(()=>reject(new Error('Direct snapshot not received')),8000);ws.on('message',data=>{const frame=JSON.parse(data.toString());if(frame.type==='authenticated')ws.send(JSON.stringify({type:'subscribe',conversationId:conversation}));if(frame.type==='snapshot'){clearTimeout(timer);resolve();}});});
    ws.send(JSON.stringify({type:'auth',token:author.token}));await snapshot;
-   const closed=new Promise<number>((resolve,reject)=>{const timer=setTimeout(()=>reject(new Error('Protected direct socket remained open')),8000);ws.once('close',code=>{clearTimeout(timer);resolve(code);});});
+   const closed=new Promise<number>((resolve,reject)=>{const timer=setTimeout(()=>reject(new Error('Protected direct socket remained open')),12000);ws.once('close',code=>{clearTimeout(timer);resolve(code);});});
    await db.query('UPDATE persons SET is_minor_protected=TRUE WHERE id=$1',[outsider.personId]);
    expect(await closed).toBe(4403);
   }finally{ws.terminate();await db.query('UPDATE persons SET is_minor_protected=FALSE WHERE id=$1',[outsider.personId]);}

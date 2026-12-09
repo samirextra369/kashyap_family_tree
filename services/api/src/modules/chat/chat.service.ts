@@ -1,5 +1,5 @@
 import { ChatMediaService } from './chat-media.service';
-import { Injectable, NotFoundException, BadRequestException, ForbiddenException, ConflictException } from '@nestjs/common';
+import { Injectable, Optional, NotFoundException, BadRequestException, ForbiddenException, ConflictException } from '@nestjs/common';
 import { DatabaseService } from '../../database/database.service';
 import { AuditOutboxRepository } from '../../database/repositories/audit-outbox.repository';
 import { PrivacyEngineService } from '../genealogy/privacy/privacy-engine.service';
@@ -10,11 +10,19 @@ import { allowedFields, textField, uuid } from '../../common/validation/request-
 import { branchAccess, canModerate, globalAdmin, member } from '../auth/membership.policy';
 import { directParticipantsEligible, eligibleDirectConversationIds } from './direct-chat-safety';
 import { eventVisibility } from '../calendar/calendar-eligibility';
+import { ChatEvents, ChatSignalKind } from './chat-events';
 
 @Injectable()
 export class ChatService {
  constructor(private readonly db:DatabaseService,private readonly audit:AuditOutboxRepository,private readonly genealogy:GenealogyService,private readonly privacy:PrivacyEngineService,
-  private readonly media: ChatMediaService = new ChatMediaService()) {}
+  private readonly media: ChatMediaService = new ChatMediaService(),@Optional() private readonly events?:ChatEvents) {}
+
+ /** Run a transaction, then publish a change signal once it has committed (E0-5). Never publishes on rollback. */
+ private async tx<T>(id:string,kind:ChatSignalKind,fn:(client:PoolClient)=>Promise<T>):Promise<T>{
+  const result=await this.db.transaction(fn);await this.events?.publish(id,kind);return result;
+ }
+ /** For callers that own the transaction that contained {@link send}: call after their commit. */
+ async announce(id:string,kind:ChatSignalKind,seq?:number){await this.events?.publish(id,kind,seq);}
 
  private async participantAccess(id:string,user:AuthenticatedUser,client?:PoolClient) {
   member(user);uuid(id);
@@ -131,7 +139,7 @@ export class ChatService {
  }
  async join(id:string,user:AuthenticatedUser) {
   member(user);uuid(id);
-  return this.db.transaction(async client=>{
+  return this.tx(id,'membership',async client=>{
    const row=(await client.query("SELECT * FROM chat_conversations WHERE id=$1 AND conversation_type='FAMILY_BRANCH' FOR UPDATE",[id])).rows[0];
    if(!row)throw new NotFoundException('Branch conversation not found');branchAccess(user,row.branch_id);
    const existing=(await client.query('SELECT * FROM chat_participants WHERE conversation_id=$1 AND user_id=$2',[id,user.id])).rows[0];
@@ -174,7 +182,10 @@ export class ChatService {
    await this.audit.recordAuditIntent({action:'CHAT_MESSAGE_CREATED',entityType:'chat_message',entityId:row.id,actorId:user.id,newValue:{conversationId:id,recipientUserIds:recipients}},client);
    return {...row,alreadySent:false};
   };
-  return transactionClient?work(transactionClient):this.db.transaction(work);
+  if(transactionClient)return work(transactionClient);
+  const result=await this.db.transaction(work);
+  if(!result.alreadySent)await this.events?.publish(id,'message','sequence' in result?result.sequence:undefined);
+  return result;
  }
  /** Delivery means an authenticated client acknowledges specific received records,
   * never that a socket write or an external push provider succeeded. */
@@ -183,7 +194,7 @@ export class ChatService {
   const ids=body.messageIds;
   if(!Array.isArray(ids)||ids.length<1||ids.length>100||new Set(ids).size!==ids.length)throw new BadRequestException('Acknowledge 1 to 100 distinct messages');
   ids.forEach(value=>uuid(value,'message'));
-  return this.db.transaction(async client=>{
+  return this.tx(id,'receipt',async client=>{
    await this.access(id,user,client);
    const visible=(await client.query(`SELECT m.id FROM chat_messages m JOIN chat_participants p ON p.conversation_id=m.conversation_id AND p.user_id=$2
     WHERE m.conversation_id=$1 AND m.id=ANY($3::uuid[]) AND m.sequence>p.history_from_sequence`,[id,user.id,ids])).rows;
@@ -195,7 +206,7 @@ export class ChatService {
  }
  async read(id:string,user:AuthenticatedUser,sequence:number){
   if(!Number.isSafeInteger(sequence)||sequence<0)throw new BadRequestException('Invalid read cursor');
-  return this.db.transaction(async client=>{
+  return this.tx(id,'receipt',async client=>{
    await this.access(id,user,client);
    if(sequence===0)return {success:true};
    const visible=(await client.query(`SELECT m.id FROM chat_messages m JOIN chat_participants p ON p.conversation_id=m.conversation_id AND p.user_id=$2
@@ -211,7 +222,7 @@ export class ChatService {
   });
  }
  async removeMessage(id:string,messageId:string,user:AuthenticatedUser){
-  uuid(messageId);return this.db.transaction(async client=>{
+  uuid(messageId);return this.tx(id,'message',async client=>{
    await this.access(id,user,client);
    const row=(await client.query('UPDATE chat_messages SET deleted_at=coalesce(deleted_at,now()) WHERE conversation_id=$1 AND id=$2 AND sender_id=$3 RETURNING id',[id,messageId,user.id])).rows[0];
    if(!row)throw new NotFoundException('Own message not found');
@@ -219,7 +230,7 @@ export class ChatService {
   });
  }
  async leave(id:string,user:AuthenticatedUser){
-  return this.db.transaction(async client=>{
+  return this.tx(id,'membership',async client=>{
    const row=await this.access(id,user,client);
    const p=(await client.query('SELECT group_role FROM chat_participants WHERE conversation_id=$1 AND user_id=$2',[id,user.id])).rows[0];
    if(row.is_group&&p.group_role==='OWNER')throw new ConflictException('Transfer ownership before leaving the group');
@@ -230,7 +241,7 @@ export class ChatService {
   });
  }
  async block(id:string,user:AuthenticatedUser){
-  return this.db.transaction(async client=>{
+  return this.tx(id,'membership',async client=>{
    const conv=await this.access(id,user,client);if(conv.conversation_type!=='DIRECT')throw new BadRequestException('Only direct conversations can be blocked');
    await this.media.revoke(client,id);
    await client.query('INSERT INTO chat_blocks(blocker_id,blocked_id) SELECT $2,user_id FROM chat_participants WHERE conversation_id=$1 AND user_id<>$2 ON CONFLICT DO NOTHING',[id,user.id]);return {success:true};
@@ -310,7 +321,7 @@ export class ChatService {
   if(body.title===undefined&&body.description===undefined)throw new BadRequestException('Group settings are required');
   const title=body.title===undefined?undefined:textField(body.title,'Title',150);
   const description=body.description===undefined?undefined:textField(body.description,'Description',1000,0);
-  return this.db.transaction(async client=>{
+  return this.tx(id,'conversation',async client=>{
    const row=await this.groupAuthority(id,user,client,body.version);
    await client.query('UPDATE chat_conversations SET title=$2,description=$3 WHERE id=$1',[id,title??row.title,description??row.description]);
    return this.groupChange(row,user,'CHAT_GROUP_SETTINGS_CHANGED',{},client);
@@ -318,7 +329,7 @@ export class ChatService {
  }
  async addMember(id:string,user:AuthenticatedUser,body:any){
   allowedFields(body,['version','personId']);uuid(body.personId,'person');
-  return this.db.transaction(async client=>{
+  return this.tx(id,'membership',async client=>{
    const row=await this.groupAuthority(id,user,client,body.version);
    const target=await this.eligiblePerson(body.personId,user,client);
    if(row.branch_id&&!(await client.query(`SELECT 1 FROM user_roles WHERE user_id=$1 AND
@@ -335,7 +346,7 @@ export class ChatService {
  }
  async removeMember(id:string,targetId:string,user:AuthenticatedUser,body:any){
   allowedFields(body,['version']);uuid(targetId,'member');
-  return this.db.transaction(async client=>{
+  return this.tx(id,'membership',async client=>{
    const row=await this.groupAuthority(id,user,client,body.version);
    const target=(await client.query('SELECT * FROM chat_participants WHERE conversation_id=$1 AND user_id=$2 AND left_at IS NULL',[id,targetId])).rows[0];
    if(!target)throw new NotFoundException('Current group member not found');
@@ -348,7 +359,7 @@ export class ChatService {
  async setMemberRole(id:string,targetId:string,user:AuthenticatedUser,body:any){
   allowedFields(body,['version','role']);uuid(targetId,'member');
   if(!['ADMIN','MEMBER'].includes(body.role))throw new BadRequestException('Choose ADMIN or MEMBER; ownership uses transfer');
-  return this.db.transaction(async client=>{
+  return this.tx(id,'membership',async client=>{
    const row=await this.groupAuthority(id,user,client,body.version,true);
    if(body.role==='ADMIN'){
     const target=(await client.query('SELECT u.person_id FROM chat_participants p JOIN user_accounts u ON u.id=p.user_id WHERE p.conversation_id=$1 AND p.user_id=$2 AND p.left_at IS NULL',[id,targetId])).rows[0];
@@ -364,7 +375,7 @@ export class ChatService {
  }
  async transferOwner(id:string,user:AuthenticatedUser,body:any){
   allowedFields(body,['version','userId']);uuid(body.userId,'member');
-  return this.db.transaction(async client=>{
+  return this.tx(id,'membership',async client=>{
    const row=await this.groupAuthority(id,user,client,body.version,true);
    if(body.userId===user.id)throw new BadRequestException('Choose another current member');
    const target=(await client.query(`SELECT u.person_id FROM chat_participants p JOIN user_accounts u ON u.id=p.user_id
