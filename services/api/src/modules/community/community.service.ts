@@ -46,10 +46,20 @@ export class CommunityService {
          (SELECT a.reason FROM community_post_appeals a WHERE a.post_id=p.id AND a.status='OPEN') AS appeal_reason,
          (SELECT json_build_object('assetId',a.id,'mimeType',a.mime_type,'fileName',a.file_name)
           FROM community_post_media m JOIN media_assets a ON a.id=m.asset_id
-          WHERE m.post_id=p.id AND m.removed_at IS NULL AND m.reel_duration_seconds IS NULL AND a.quarantine_status='CLEAN' AND a.retention_status IN ('ACTIVE','LEGAL_HOLD')) AS media,
-         (SELECT m.reel_duration_seconds FROM community_post_media m JOIN media_assets a ON a.id=m.asset_id
-          WHERE m.post_id=p.id AND m.removed_at IS NULL AND m.reel_duration_seconds IS NOT NULL
-          AND a.quarantine_status='CLEAN' AND a.retention_status IN ('ACTIVE','LEGAL_HOLD')) AS reel_duration_seconds,
+          WHERE m.post_id=p.id AND m.removed_at IS NULL AND m.reel_status IS NULL AND m.reel_duration_seconds IS NULL AND a.quarantine_status='CLEAN' AND a.retention_status IN ('ACTIVE','LEGAL_HOLD')) AS media,
+         (SELECT json_build_object(
+            'status', m.reel_status,
+            'durationSeconds', m.reel_duration_seconds,
+            'errorCode', CASE WHEN p.author_user_id = $1 AND m.reel_status = 'FAILED' THEN j.error_code ELSE NULL END
+          )
+          FROM community_post_media m
+          JOIN media_assets a ON a.id=m.asset_id
+          LEFT JOIN media_assets out_a ON out_a.id=m.reel_output_asset_id
+          LEFT JOIN community_reel_jobs j ON j.source_asset_id=m.asset_id
+          WHERE m.post_id=p.id AND m.removed_at IS NULL AND m.reel_status IS NOT NULL
+            AND a.quarantine_status='CLEAN' AND a.retention_status IN ('ACTIVE','LEGAL_HOLD')
+            AND (m.reel_status <> 'READY' OR (out_a.id IS NOT NULL AND out_a.quarantine_status='CLEAN' AND out_a.retention_status IN ('ACTIVE','LEGAL_HOLD')))
+          LIMIT 1) AS reel_info,
          (SELECT count(*)::int FROM community_reactions r WHERE r.post_id = p.id) AS reaction_count,
          EXISTS(SELECT 1 FROM community_reactions r WHERE r.post_id = p.id AND r.user_id = $1) AS is_liked,
          (SELECT count(*)::int FROM community_comments c WHERE c.post_id = p.id AND c.deleted_at IS NULL) AS comment_count,
@@ -60,11 +70,21 @@ export class CommunityService {
          AND ($4::uuid IS NULL OR p.branch_id = $4)
          AND (CASE WHEN $5 THEN p.status = 'PENDING' AND ($6 OR p.branch_id = ANY($7::uuid[]))
               ELSE p.status = 'PUBLISHED' OR p.author_user_id = $1 OR ($6 OR p.branch_id = ANY($7::uuid[])) END)
-         AND (CASE WHEN $9 THEN p.status='PUBLISHED' AND EXISTS (
-           SELECT 1 FROM community_post_media m JOIN media_assets a ON a.id=m.asset_id
-           WHERE m.post_id=p.id AND m.removed_at IS NULL AND m.reel_duration_seconds IS NOT NULL
-             AND a.quarantine_status='CLEAN' AND a.retention_status IN ('ACTIVE','LEGAL_HOLD'))
-           ELSE $10 OR NOT EXISTS (SELECT 1 FROM community_post_media m WHERE m.post_id=p.id AND m.reel_duration_seconds IS NOT NULL) END)
+         AND (CASE WHEN $9 THEN EXISTS (
+           SELECT 1 FROM community_post_media m
+           JOIN media_assets a ON a.id=m.asset_id
+           LEFT JOIN media_assets out_a ON out_a.id=m.reel_output_asset_id
+           WHERE m.post_id=p.id AND m.removed_at IS NULL AND m.reel_status IS NOT NULL
+             AND a.quarantine_status='CLEAN' AND a.retention_status IN ('ACTIVE','LEGAL_HOLD')
+             AND (p.author_user_id = $1 OR (
+               p.status='PUBLISHED' AND m.reel_status = 'READY'
+               AND out_a.id IS NOT NULL AND out_a.quarantine_status='CLEAN' AND out_a.retention_status IN ('ACTIVE','LEGAL_HOLD')
+             )))
+           ELSE ($10 AND NOT EXISTS (
+             SELECT 1 FROM community_post_media m
+             WHERE m.post_id=p.id AND m.removed_at IS NULL AND m.reel_status IS NOT NULL
+               AND m.reel_status <> 'READY' AND p.author_user_id <> $1
+           )) OR NOT EXISTS (SELECT 1 FROM community_post_media m WHERE m.post_id=p.id AND m.reel_status IS NOT NULL) END)
        ORDER BY p.created_at DESC, p.id DESC LIMIT 50 OFFSET $8`,
       [user.id, globalAdmin(user) || moderatorAll, branches, options.branchId || null, !!options.queue, moderatorAll, modBranches, (page - 1) * 50, !!options.reels, reelsEnabled]);
     return result.rows.map(row => this.dto(row, user));
@@ -86,7 +106,11 @@ export class CommunityService {
       id: row.id, title: row.title, content: row.content, category: row.category, branchId: row.branch_id,
       authorUserId: row.author_user_id, authorName: 'Community member', moderationStatus: row.status,
       media:row.media, commentsEnabled: row.comments_enabled !== false,
-      reel: row.reel_duration_seconds == null ? undefined : { durationSeconds: Number(row.reel_duration_seconds) },
+      reel: !row.reel_info ? undefined : {
+        status: row.reel_info.status,
+        ...(row.reel_info.durationSeconds == null ? {} : { durationSeconds: Number(row.reel_info.durationSeconds) }),
+        ...(row.reel_info.errorCode ? { errorCode: row.reel_info.errorCode } : {}),
+      },
       version: row.version, createdAt: row.created_at, updatedAt: row.updated_at,
       likesCount: row.reaction_count || 0, isLiked: !!row.is_liked, commentsCount: row.comment_count || 0,
       reportsCount: canModerate(user, row.branch_id) ? row.report_count || 0 : undefined,

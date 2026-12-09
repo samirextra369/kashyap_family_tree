@@ -374,4 +374,57 @@ void main() {
     expect(find.text('Review'),findsNothing);
   });
 
+  testWidgets('Owner sees PROCESSING and FAILED reel states without play button while READY is playable',
+      (tester) async {
+    final service = GenealogyApiService(
+      sessionStore: MemorySessionStore(),
+      client: MockClient((request) async {
+        if (request.url.path == '/capabilities') {
+          return http.Response(jsonEncode({'communityReels': true, 'chatCalls': false}), 200);
+        }
+        return http.Response(jsonEncode([
+          {
+            'id': 'reel-processing',
+            'title': 'Processing reel',
+            'content': 'Processing reel',
+            'moderationStatus': 'PENDING',
+            'isLiked': false,
+            'likesCount': 0,
+            'commentsCount': 0,
+            'reel': {'status': 'PROCESSING'},
+          },
+          {
+            'id': 'reel-failed',
+            'title': 'Failed reel',
+            'content': 'Failed reel',
+            'moderationStatus': 'PENDING',
+            'isLiked': false,
+            'likesCount': 0,
+            'commentsCount': 0,
+            'reel': {'status': 'FAILED', 'errorCode': 'REEL_TRANSCODE_FAILED'},
+          },
+          {
+            'id': 'reel-ready',
+            'title': 'Ready reel',
+            'content': 'Ready reel',
+            'moderationStatus': 'PUBLISHED',
+            'isLiked': false,
+            'likesCount': 0,
+            'commentsCount': 0,
+            'reel': {'status': 'READY', 'durationSeconds': 24},
+          },
+        ]), 200);
+      }),
+    );
+    service.setAuthToken('reels-session');
+    addTearDown(service.dispose);
+    await tester.pumpWidget(MaterialApp(
+      home: CommunityScreen(apiService: service, reelsOnly: true),
+    ));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Processing'), findsOneWidget);
+    expect(find.textContaining('Processing failed'), findsOneWidget);
+    expect(find.text('Play reel · 24 s'), findsOneWidget);
+  });
+
 }
