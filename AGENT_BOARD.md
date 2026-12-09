@@ -34,7 +34,7 @@ Anything outside your lane (`app.module.ts`, `package.json`, `pnpm-lock.yaml`, a
 | E1-2 minor defaults 16–17 | Sonnet | Merged (`16f888ef`) | Migration 078; `MinorPolicyService` via `'../profile'` for other lanes |
 | E4-2 event card | agy #2 | Merged (`0b08fe4e`) | Passed review with no fixes. Migration 079 |
 | E4-3 event group | agy #2 | Merged (`81524c06`) | Supervisor fix: migration renumbered 080 → 081 (parallel clash) |
-| E3-2 Find my family (scoped, rate limits) | agy #2 | In review | Migration 087 reserved. Also fixes the create-person candidate leak |
+| E3-2 Find my family (scoped, rate limits) | agy #2 | Merged (`f4d8a453`) | Migration 087. Also fixed the create-person candidate leak. Passed review with no fixes |
 | E2-2 BS conversion gate (audited, default off) | agy #3 | **In progress** | Migration 088. Turning it on needs D-04 approval |
 | E3-1 matching and transliteration | Sonnet | Merged (`245ed874`) | Migration 084. Dart copy is generated (CI-only check) |
 | E3-6 revert cascade | agy #1 | **In progress** | Critical. Spec: `docs/redesign/specs/E3-6-revert-cascade.md`. Migration 085 |
