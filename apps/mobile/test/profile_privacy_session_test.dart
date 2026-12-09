@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'package:flutter/material.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/testing.dart';
 import 'package:kashyap_mobile/screens/account_deletion_screen.dart';
@@ -147,6 +148,109 @@ void main() {
     await tester.pumpAndSettle();
     expect(api.writes.single['privacy'],
         {'profileVisibility': 'IMMEDIATE_FAMILY'});
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets(
+      'RELATIVES scope appears between IMMEDIATE_FAMILY and VERIFIED_COMMUNITY and saves',
+      (tester) async {
+    final profile = privateProfile('A')
+      ..remove('avatarAssetId')
+      ..['privacy'] = {
+        'profileVisibility': 'RELATIVES',
+        'contactVisibility': 'PRIVATE',
+        'addressVisibility': 'IMMEDIATE_FAMILY',
+      };
+    final api = SessionProfileApi(() async => profile)
+      ..setAuthToken(accountToken('A'));
+    addTearDown(api.dispose);
+    await tester
+        .pumpWidget(MaterialApp(home: ProfilePrivacyScreen(apiService: api)));
+    await tester.pumpAndSettle();
+    expect(find.text('Relatives'), findsOneWidget);
+    expect(
+        find.textContaining('within N generations as configured'), findsWidgets);
+
+    final contact = find.byKey(const ValueKey('contactVisibility'));
+    await tester.ensureVisible(contact);
+    await tester.tap(contact);
+    await tester.pumpAndSettle();
+
+    final familyY =
+        tester.getTopLeft(find.text('Verified immediate family').last).dy;
+    final relativesY = tester.getTopLeft(find.text('Relatives').last).dy;
+    final communityY =
+        tester.getTopLeft(find.text('Verified community').last).dy;
+    expect(familyY, lessThan(relativesY));
+    expect(relativesY, lessThan(communityY));
+
+    await tester.tap(find.text('Relatives').last);
+    await tester.pumpAndSettle();
+    final save = find.byKey(const Key('profile-privacy-save'));
+    await tester.ensureVisible(save);
+    await tester.tap(save);
+    await tester.pumpAndSettle();
+    expect(api.writes.single['privacy'], {'contactVisibility': 'RELATIVES'});
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets(
+      'unknown server visibility stays untouched on save unless user changes it',
+      (tester) async {
+    final profile = privateProfile('A')
+      ..remove('avatarAssetId')
+      ..['privacy'] = {
+        'profileVisibility': 'PRIVATE',
+        'contactVisibility': 'FUTURE_SCOPE',
+        'addressVisibility': 'LEGACY',
+      };
+    final api = SessionProfileApi(() async => profile)
+      ..setAuthToken(accountToken('A'));
+    addTearDown(api.dispose);
+    await tester
+        .pumpWidget(MaterialApp(home: ProfilePrivacyScreen(apiService: api)));
+    await tester.pumpAndSettle();
+
+    final save = find.byKey(const Key('profile-privacy-save'));
+    await tester.ensureVisible(save);
+    await tester.tap(save);
+    await tester.pumpAndSettle();
+    expect(api.writes.single['privacy'], isEmpty);
+
+    final address = find.byKey(const ValueKey('addressVisibility'));
+    await tester.ensureVisible(address);
+    await tester.tap(address);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Relatives').last);
+    await tester.pumpAndSettle();
+
+    await tester.ensureVisible(save);
+    await tester.tap(save);
+    await tester.pumpAndSettle();
+    expect(api.writes.last['privacy'], {'addressVisibility': 'RELATIVES'});
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('RELATIVES renders Nepali label when Nepali locale is active',
+      (tester) async {
+    final profile = privateProfile('A')
+      ..remove('avatarAssetId')
+      ..['privacy'] = {
+        'profileVisibility': 'RELATIVES',
+        'contactVisibility': 'PRIVATE',
+        'addressVisibility': 'PRIVATE',
+      };
+    final api = SessionProfileApi(() async => profile)
+      ..setAuthToken(accountToken('A'));
+    addTearDown(api.dispose);
+    await tester.pumpWidget(MaterialApp(
+      locale: const Locale('ne'),
+      localizationsDelegates: GlobalMaterialLocalizations.delegates,
+      supportedLocales: const [Locale('en'), Locale('ne')],
+      home: ProfilePrivacyScreen(apiService: api),
+    ));
+    await tester.pumpAndSettle();
+    expect(find.text('नातेदार'), findsOneWidget);
     await tester.pumpWidget(const SizedBox.shrink());
   });
 
