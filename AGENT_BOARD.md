@@ -1,6 +1,6 @@
 # Agent board
 
-Supervisor: **Claude Code (Opus)**. It writes story specs, reviews every branch, runs the real tests, and merges into `feat/application-completion`. It implements only critical work (privacy or trust-model core) or work an agent failed at. Builders: **two agy instances** (trial from 9 Dec 2026; Claude Sonnet is the fallback). **opencode is paused** (free models only, usage-capped).
+Supervisor: **Claude Code (Opus)**. It writes story specs, reviews every branch, runs the real tests, and merges into `feat/application-completion`. It implements only critical work (privacy or trust-model core) or work an agent failed at. Builders: **two agy instances** (trial from 9 Dec 2026; Claude Sonnet is the fallback). **agy is paused: its account ran out of AI credits on 9 Dec 2026.** Sonnet builds until the user restores agy credits. **opencode is paused** (free models only, usage-capped).
 Rules for everyone: `AGENTS.md`. Story specs: `docs/redesign/16-R0-Backlog.md`. Acceptance criteria: `docs/redesign/14-Acceptance-Criteria.md`.
 
 ## Lanes (one agent per module area at a time, so branches never conflict)
@@ -24,11 +24,10 @@ Anything outside your lane (`app.module.ts`, `package.json`, `pnpm-lock.yaml`, a
 | E0-4 strict TS, `any` ratchet, boundary ratchet | Supervisor | Done (this commit) | Jest-based because ESLint is not set up; `auth/index.ts` is the public surface |
 | E0-4b restore ESLint (flat config, typescript-eslint) | Sonnet | After E0-6 | `pnpm lint` currently cannot run anywhere |
 | E0-5 chat push via Redis pub/sub | Sonnet | Merged (`4a8bd236`) | Review fix: 10 s auth re-check (closes revoked sockets in about 10.6 s) |
-| E0-6 push batching | agy #2 | **In progress** | Migration 082 reserved. Fake FCM; 10,000 reminders by 08:15 |
+| E0-6 push batching | Sonnet (agy out of credits) | **In progress** | Migration 082 reserved. Fake FCM; 10,000 reminders by 08:15 |
 | E4-1 RSVP roster | agy | Merged (`a750df58`) | Organizer-only `GET /calendar/events/:id/roster` |
 | E4-6 unlinked organizer, late claimers | agy #1 | Merged (`c3d22717`) | Supervisor fix: reminder sync outside the event-locked transaction |
-| E2-6 device-local start time + E2-5 BS-only dates | agy #1 | **In progress** | Migration 083 reserved |
-| E2-5 BS-only dates before 2000 | agy | After E2-6 | Never invent an AD date |
+| E2-6 device-local start time + E2-5 BS-only dates | Sonnet (agy out of credits) | **In progress** | Migration 083 reserved |
 | E1-3 access invites | agy | Merged (`13cdf6f2`) | Supervisor fix: email delivery moved off the response path (timing oracle) |
 | E0-3b Reels transcoding in the worker | agy #1 | Merged (`8c1a4aaf`) | No fixes needed. Migration 080. Reels tests no longer need libx264 |
 | E1-1 age floor 16 | Sonnet | Merged (`dfb8d8d`) | Switch default off (D-07 open); migration 076 |
