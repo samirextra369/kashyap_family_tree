@@ -1,6 +1,6 @@
 # Agent board
 
-Supervisor: **Claude Code (Opus)**. It writes story specs, reviews every branch, runs the real tests, and merges into `feat/application-completion`. It implements only critical work (privacy or trust-model core) or work an agent failed at. Builders: **two agy instances** (trial from 9 Dec 2026; Claude Sonnet is the fallback). agy credits restored again: **up to three agy agents, one story each, as RAM allows**. Sonnet is not used unless the user says so. **opencode is paused** (free models only, usage-capped).
+Supervisor: **Claude Code (Opus)**. It writes story specs, reviews every branch, runs the real tests, and merges into `feat/application-completion`. It implements only critical work (privacy or trust-model core) or work an agent failed at. Builders: **two agy instances** (trial from 9 Dec 2026; Claude Sonnet is the fallback). agy credits restored again: **up to three agy agents, one story each, as RAM allows**. **Backend only** (user, 9 Dec 2026): no mobile or admin stories. Sonnet is not used unless the user says so. **opencode is paused** (free models only, usage-capped).
 Rules for everyone: `AGENTS.md`. Story specs: `docs/redesign/16-R0-Backlog.md`. Acceptance criteria: `docs/redesign/14-Acceptance-Criteria.md`.
 
 ## Lanes (one agent per module area at a time, so branches never conflict)
@@ -35,9 +35,10 @@ Anything outside your lane (`app.module.ts`, `package.json`, `pnpm-lock.yaml`, a
 | E4-2 event card | agy #2 | Merged (`0b08fe4e`) | Passed review with no fixes. Migration 079 |
 | E4-3 event group | agy #2 | Merged (`81524c06`) | Supervisor fix: migration renumbered 080 → 081 (parallel clash) |
 | E3-2 Find my family (scoped, rate limits) | agy #2 | Merged (`f4d8a453`) | Migration 087. Also fixed the create-person candidate leak. Passed review with no fixes |
-| E5-6 OEM background checklist + M-2 send ?tz= | agy #2 | **In progress** | Mobile; Flutter is CI-only; may add flutter_timezone (pinned) |
-| F-2 analytics opt-out (API + mobile toggle) | agy #3 | **In progress** | Migration 092 reserved |
-| E4-7 reminder edge cases | agy #1 | **In progress** | Migration 091 reserved |
+| E5-6 OEM background checklist | agy #2 | Merged (`f9f00edf`) | E5-6 commit only. Flutter is CI-only |
+| M-2 send ?tz= from the app | agy #2 | **Dropped** | Its commit added flutter_timezone without a lockfile update (would break --enforce-lockfile CI); not merged. User: backend only from 9 Dec 2026 |
+| F-2 analytics opt-out (API; mobile toggle will not be merged) | agy #3 | **In progress** | Migration 092 reserved |
+| E4-7 reminder edge cases | agy #1 | Merged (`59dbb803`) | D-12 parts behind CALENDAR_REMINDER_EDGES_ENABLED=false. AC-REV-3 race timed out once under load (853 s), passed alone (115/115 held) |
 | E5-5 pilot analytics (privacy-reviewed, off by default) | agy #3 | Merged (`602a6439`) | Supervisor fix: minors excluded even with the age gate off, fail closed. No analytics opt-out yet (needed before closed beta) |
 | F-1 review follow-ups (gender default, name-key tick) | agy #2 | Merged (`baa4fa88`) | No fixes; 089 unused |
 | M-1 mobile follow-ups (RELATIVES option, BS-only labels, event card/group, device-local time) | agy #2 | Merged (`cf187459`) | All 4 items; Flutter verified by CI only. `?tz=` not sent yet (needs a timezone plugin, follow-up) |
