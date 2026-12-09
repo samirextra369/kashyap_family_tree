@@ -36,7 +36,8 @@ Anything outside your lane (`app.module.ts`, `package.json`, `pnpm-lock.yaml`, a
 | E4-3 event group | agy #2 | Merged (`81524c06`) | Supervisor fix: migration renumbered 080 → 081 (parallel clash) |
 | E3-2 Find my family (scoped, rate limits) | agy #2 | Merged (`f4d8a453`) | Migration 087. Also fixed the create-person candidate leak. Passed review with no fixes |
 | E5-5 pilot analytics (privacy-reviewed, off by default) | agy #3 | **In progress** | Migration 090 reserved |
-| F-1 review follow-ups (gender default, name-key tick) | agy #2 | **In progress** | Migration 089 reserved |
+| F-1 review follow-ups (gender default, name-key tick) | agy #2 | Merged (`baa4fa88`) | No fixes; 089 unused |
+| M-1 mobile follow-ups (RELATIVES option, BS-only labels, event card/group, device-local time) | agy #2 | **In progress** | Flutter is CI-only |
 | E2-2 BS conversion gate (audited, default off) | agy #3 | Merged (`253aab40`) | Migration 088. Turning it on needs D-04 approval |
 | E3-1 matching and transliteration | Sonnet | Merged (`245ed874`) | Migration 084. Dart copy is generated (CI-only check) |
 | E3-6 revert cascade | agy #1 | **In progress** | Critical. Spec: `docs/redesign/specs/E3-6-revert-cascade.md`. Migration 085 |
