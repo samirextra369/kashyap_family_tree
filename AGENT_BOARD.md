@@ -37,7 +37,7 @@ Anything outside your lane (`app.module.ts`, `package.json`, `pnpm-lock.yaml`, a
 | E3-2 Find my family (scoped, rate limits) | agy #2 | Merged (`f4d8a453`) | Migration 087. Also fixed the create-person candidate leak. Passed review with no fixes |
 | E5-6 OEM background checklist | agy #2 | Merged (`f9f00edf`) | E5-6 commit only. Flutter is CI-only |
 | M-2 send ?tz= from the app | agy #2 | **Dropped** | Its commit added flutter_timezone without a lockfile update (would break --enforce-lockfile CI); not merged. User: backend only from 9 Dec 2026 |
-| F-2 analytics opt-out (API; mobile toggle will not be merged) | agy #3 | **In progress** | Migration 092 reserved |
+| F-2 analytics opt-out | agy #3 | Merged (`df79eb6b`) | Backend only; the branch's mobile toggle was not merged. Opt-out deletes rows immediately (doc 19) |
 | E4-7 reminder edge cases | agy #1 | Merged (`59dbb803`) | D-12 parts behind CALENDAR_REMINDER_EDGES_ENABLED=false. AC-REV-3 race timed out once under load (853 s), passed alone (115/115 held) |
 | E5-5 pilot analytics (privacy-reviewed, off by default) | agy #3 | Merged (`602a6439`) | Supervisor fix: minors excluded even with the age gate off, fail closed. No analytics opt-out yet (needed before closed beta) |
 | F-1 review follow-ups (gender default, name-key tick) | agy #2 | Merged (`baa4fa88`) | No fixes; 089 unused |
