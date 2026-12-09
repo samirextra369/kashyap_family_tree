@@ -562,4 +562,118 @@ describe('Milestone 4: Genealogy Change Requests & Concurrency Isolation Integra
     expect((await changeRequestsService.listRequests(branchReviewer, {branchId: destBranchId})).map(r => r.id)).not.toContain(otherBranch.id);
   });
 
+  it('defaults missing gender to UNKNOWN without penalising female duplicates or inventing spouse sex (F-1)', async () => {
+    const femaleRes = await db.query<{ id: string }>(
+      `INSERT INTO persons (gender, living_status, branch_id, generation, birth_year_bs, version)
+       VALUES ('FEMALE', 'LIVING', $1, 4, 2042, 1) RETURNING id`,
+      [testBranchId],
+    );
+    const femaleId = femaleRes.rows[0].id;
+    await db.query(
+      `INSERT INTO person_names (person_id, first_name, last_name, full_name, language, is_primary)
+       VALUES ($1, 'कमला', 'अधिकारी', 'कमला अधिकारी', 'ne', TRUE),
+              ($1, 'Kamala', 'Adhikari', 'Kamala Adhikari', 'en', TRUE)`,
+      [femaleId],
+    );
+
+    const reviewer = { id: superAdminId, roles: [Role.SUPER_ADMIN], roleAssignments: [] } as any;
+
+    // 1. NEW_PERSON without gender must NOT default to MALE (which triggers E3-1 sexMismatch -0.40 against FEMALE).
+    const dupReq = await changeRequestsService.submitRequest(requesterId, {
+      type: ChangeRequestType.NEW_PERSON,
+      proposedChanges: {
+        primaryNameNepali: 'कमला अधिकारी',
+        primaryNameEnglish: 'Kamala Adhikari',
+        branchId: testBranchId,
+        birthYearBs: 2042,
+      },
+      reason: 'Fictional duplicate detection without gender specified',
+    });
+    await expect(
+      changeRequestsService.reviewRequest(dupReq.id, reviewer, {
+        status: ChangeRequestStatus.APPROVED,
+        reviewNotes: 'Should hit duplicate stop without sex penalty',
+      }),
+    ).rejects.toMatchObject({ response: { errorCode: ErrorCode.DUPLICATE_CANDIDATE_DETECTED } });
+
+    // 2. NEW_PERSON with no duplicate and missing gender records UNKNOWN.
+    const newReq = await changeRequestsService.submitRequest(requesterId, {
+      type: ChangeRequestType.NEW_PERSON,
+      proposedChanges: {
+        primaryNameNepali: 'निर्मला अधिकारी',
+        primaryNameEnglish: 'Nirmala Adhikari',
+        branchId: testBranchId,
+        birthYearBs: 2048,
+      },
+      reason: 'Fictional person without gender',
+    });
+    await changeRequestsService.reviewRequest(newReq.id, reviewer, {
+      status: ChangeRequestStatus.APPROVED,
+      reviewNotes: 'Approved without gender',
+    });
+    const newPersonRow = await db.query<{ gender: string }>(
+      `SELECT p.gender FROM persons p JOIN person_names pn ON pn.person_id = p.id
+       WHERE pn.full_name = 'Nirmala Adhikari'`,
+    );
+    expect(newPersonRow.rows[0]?.gender).toBe('UNKNOWN');
+
+    // 3. ADD_SPOUSE, ADD_CHILD, ADD_PARENT without gender record UNKNOWN (never invented).
+    const spouseReq = await changeRequestsService.submitRequest(requesterId, {
+      targetPersonId: femaleId,
+      type: ChangeRequestType.ADD_SPOUSE,
+      proposedChanges: {
+        primaryNameNepali: 'अज्ञात जीवनसाथी',
+        primaryNameEnglish: 'Fictional Spouse UnknownGender',
+      },
+      reason: 'Spouse without gender specified',
+    });
+    await changeRequestsService.reviewRequest(spouseReq.id, reviewer, {
+      status: ChangeRequestStatus.APPROVED,
+      reviewNotes: 'Approved spouse without gender',
+    });
+    const spouseRow = await db.query<{ gender: string }>(
+      `SELECT p.gender FROM spouse_links s JOIN persons p ON p.id = s.spouse_id WHERE s.person_id = $1`,
+      [femaleId],
+    );
+    expect(spouseRow.rows[0]?.gender).toBe('UNKNOWN');
+
+    const childReq = await changeRequestsService.submitRequest(requesterId, {
+      targetPersonId: femaleId,
+      type: ChangeRequestType.ADD_CHILD,
+      proposedChanges: {
+        primaryNameNepali: 'अज्ञात सन्तान',
+        primaryNameEnglish: 'Fictional Child UnknownGender',
+      },
+      reason: 'Child without gender specified',
+    });
+    await changeRequestsService.reviewRequest(childReq.id, reviewer, {
+      status: ChangeRequestStatus.APPROVED,
+      reviewNotes: 'Approved child without gender',
+    });
+    const childRow = await db.query<{ gender: string }>(
+      `SELECT p.gender FROM parent_links pl JOIN persons p ON p.id = pl.child_id WHERE pl.parent_id = $1`,
+      [femaleId],
+    );
+    expect(childRow.rows[0]?.gender).toBe('UNKNOWN');
+
+    const parentReq = await changeRequestsService.submitRequest(requesterId, {
+      targetPersonId: femaleId,
+      type: ChangeRequestType.ADD_PARENT,
+      proposedChanges: {
+        primaryNameNepali: 'अज्ञात अभिभावक',
+        primaryNameEnglish: 'Fictional Parent UnknownGender',
+      },
+      reason: 'Parent without gender specified',
+    });
+    await changeRequestsService.reviewRequest(parentReq.id, reviewer, {
+      status: ChangeRequestStatus.APPROVED,
+      reviewNotes: 'Approved parent without gender',
+    });
+    const parentRow = await db.query<{ gender: string }>(
+      `SELECT p.gender FROM parent_links pl JOIN persons p ON p.id = pl.parent_id WHERE pl.child_id = $1`,
+      [femaleId],
+    );
+    expect(parentRow.rows[0]?.gender).toBe('UNKNOWN');
+  });
+
 });

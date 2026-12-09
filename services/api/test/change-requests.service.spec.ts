@@ -1,6 +1,6 @@
 import { ChangeRequestsService } from '../src/modules/change-requests/change-requests.service';
 import { DiffService } from '../src/modules/change-requests/diff.service';
-import { ChangeRequestType, ChangeRequestStatus, Role } from '@kashyap/contracts';
+import { ChangeRequestType, ChangeRequestStatus, Gender, Role } from '@kashyap/contracts';
 
 describe('ChangeRequestsService (Genealogy Change Governance & Workflow)', () => {
   let changeRequestsService: ChangeRequestsService;
@@ -210,5 +210,126 @@ describe('ChangeRequestsService (Genealogy Change Governance & Workflow)', () =>
     });
 
     expect(reviewed.status).toBe(ChangeRequestStatus.REJECTED);
+  });
+
+  describe('missing gender defaults to UNKNOWN without inventing sex (F-1)', () => {
+    let evaluateSpy: jest.Mock;
+    const reviewer = { id: 'u-admin', roles: [Role.SUPER_ADMIN], roleAssignments: [] };
+
+    beforeEach(() => {
+      evaluateSpy = jest.fn(async () => []);
+      changeRequestsService = new ChangeRequestsService(
+        mockDb,
+        mockPersonRepo,
+        mockBranchRepo,
+        { checkWouldCreateCycle: jest.fn(async () => false) } as never,
+        mockAuditOutboxRepo,
+        diffService,
+        { evaluateProposedPerson: evaluateSpy, mergePersons: jest.fn(async () => ({})) } as never,
+      );
+    });
+
+    function setupApprovalTx(
+      requestType: ChangeRequestType,
+      proposedChanges: Record<string, unknown>,
+      targetPerson?: { id: string; gender: string },
+    ) {
+      const insertedGenders: unknown[] = [];
+      const query = jest.fn(async (sql: string, params: unknown[] = []) => {
+        if (sql.includes('SELECT * FROM genealogy_change_requests WHERE id = $1 FOR UPDATE')) {
+          return {
+            rows: [{
+              id: 'chg_gender_1',
+              target_person_id: targetPerson?.id ?? null,
+              requester_user_id: 'u-req',
+              request_type: requestType,
+              base_version: targetPerson ? 1 : 0,
+              version: 1,
+              proposed_changes: proposedChanges,
+              reason: 'Fictional missing gender test',
+              status: ChangeRequestStatus.PENDING,
+              resubmission_count: 0,
+              created_at: new Date().toISOString(),
+              updated_at: new Date().toISOString(),
+            }],
+          };
+        }
+        if (sql.includes('SELECT * FROM persons WHERE id = $1 FOR UPDATE')) {
+          return {
+            rows: targetPerson
+              ? [{ id: targetPerson.id, branch_id: 'b-001', generation: 3, version: 1, gender: targetPerson.gender }]
+              : [],
+          };
+        }
+        if (sql.includes('SELECT branch_id FROM persons WHERE id = $1') || sql.includes('SELECT * FROM persons WHERE id = $1')) {
+          return { rows: [{ id: params[0], branch_id: 'b-001' }] };
+        }
+        if (sql.includes('INSERT INTO persons')) {
+          insertedGenders.push(params[0]);
+          return { rows: [{ id: 'p-new-1', gender: params[0], branch_id: 'b-001', generation: 3, version: 1 }] };
+        }
+        if (sql.includes('UPDATE genealogy_change_requests')) {
+          return {
+            rows: [{
+              id: 'chg_gender_1',
+              target_person_id: targetPerson?.id ?? null,
+              requester_user_id: 'u-req',
+              request_type: requestType,
+              base_version: targetPerson ? 1 : 0,
+              version: 2,
+              proposed_changes: proposedChanges,
+              reason: 'Fictional missing gender test',
+              status: ChangeRequestStatus.APPROVED,
+              resubmission_count: 0,
+              created_at: new Date().toISOString(),
+              updated_at: new Date().toISOString(),
+            }],
+          };
+        }
+        return { rows: [] };
+      });
+      mockDb.transaction.mockImplementation((cb: (client: { query: typeof query }) => unknown) => cb({ query }));
+      return insertedGenders;
+    }
+
+    it('NEW_PERSON defaults missing gender to UNKNOWN in both duplicate evaluation and insert', async () => {
+      const insertedGenders = setupApprovalTx(ChangeRequestType.NEW_PERSON, {
+        primaryNameNepali: 'काल्पनिक व्यक्ति',
+        primaryNameEnglish: 'Fictional Person',
+        branchId: 'b-001',
+      });
+
+      await changeRequestsService.reviewRequest('chg_gender_1', reviewer as never, {
+        status: ChangeRequestStatus.APPROVED,
+        reviewNotes: 'Approved without gender specified',
+      });
+
+      expect(evaluateSpy).toHaveBeenCalledWith(
+        expect.objectContaining({ gender: Gender.UNKNOWN }),
+        undefined,
+        expect.anything(),
+      );
+      expect(insertedGenders).toEqual([Gender.UNKNOWN]);
+    });
+
+    it.each([
+      [ChangeRequestType.ADD_CHILD, 'MALE'],
+      [ChangeRequestType.ADD_PARENT, 'FEMALE'],
+      [ChangeRequestType.ADD_SPOUSE, 'MALE'],
+      [ChangeRequestType.ADD_SPOUSE, 'FEMALE'],
+    ] as const)('%s for %s target defaults missing gender to UNKNOWN without inventing sex', async (type, targetGender) => {
+      const insertedGenders = setupApprovalTx(
+        type,
+        { primaryNameNepali: 'काल्पनिक नातेदार', primaryNameEnglish: 'Fictional Relative' },
+        { id: 'p-target-1', gender: targetGender },
+      );
+
+      await changeRequestsService.reviewRequest('chg_gender_1', reviewer as never, {
+        status: ChangeRequestStatus.APPROVED,
+        reviewNotes: 'Approved without gender specified',
+      });
+
+      expect(insertedGenders).toEqual([Gender.UNKNOWN]);
+    });
   });
 });

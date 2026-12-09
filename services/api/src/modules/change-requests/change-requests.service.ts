@@ -17,6 +17,7 @@ import {
   ChangeRequestType,
   ChangeRequestStatus,
   MergePersonsDto,
+  Gender,
   Role,
   ErrorCode,
 } from '@kashyap/contracts';
@@ -522,7 +523,7 @@ export class ChangeRequestsService {
             { language: 'ne' as const, fullName: changes.primaryNameNepali || 'अज्ञात', isPrimary: true },
             { language: 'en' as const, fullName: changes.primaryNameEnglish || 'Unknown', isPrimary: false },
           ],
-          gender: changes.gender || 'MALE',
+          gender: changes.gender || Gender.UNKNOWN,
           branchId: changes.branchId || null,
           birthYearBs: changes.birthYearBs,
         };
@@ -537,7 +538,7 @@ export class ChangeRequestsService {
           `INSERT INTO persons (gender, living_status, branch_id, generation, version)
            VALUES ($1, $2, $3, $4, 1) RETURNING *`,
           [
-            changes.gender || 'MALE',
+            changes.gender || Gender.UNKNOWN,
             changes.livingStatus || 'LIVING',
             changes.branchId || null,
             changes.generation || 1,
@@ -641,7 +642,7 @@ export class ChangeRequestsService {
             `INSERT INTO persons (gender, living_status, branch_id, generation, version)
              VALUES ($1, $2, $3, $4, 1) RETURNING *`,
             [
-              changes.gender || 'MALE',
+              changes.gender || Gender.UNKNOWN,
               changes.livingStatus || 'LIVING',
               targetPerson.branch_id,
               targetPerson.generation + 1,
@@ -716,7 +717,7 @@ export class ChangeRequestsService {
             `INSERT INTO persons (gender, living_status, branch_id, generation, version)
              VALUES ($1, $2, $3, $4, 1) RETURNING *`,
             [
-              changes.gender || 'MALE',
+              changes.gender || Gender.UNKNOWN,
               changes.livingStatus || 'LIVING',
               targetPerson.branch_id,
               Math.max(1, targetPerson.generation - 1),
@@ -788,7 +789,7 @@ export class ChangeRequestsService {
             `INSERT INTO persons (gender, living_status, branch_id, generation, version)
              VALUES ($1, $2, $3, $4, 1) RETURNING *`,
             [
-              changes.gender || (targetPerson.gender === 'MALE' ? 'FEMALE' : 'MALE'),
+              changes.gender || Gender.UNKNOWN,
               changes.livingStatus || 'LIVING',
               targetPerson.branch_id,
               targetPerson.generation,
