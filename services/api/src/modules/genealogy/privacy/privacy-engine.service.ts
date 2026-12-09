@@ -164,11 +164,15 @@ export class PrivacyEngineService {
     return this.dropRedactedBsOnly(detail, this.projectPersonDetail(detail, viewer));
   }
 
-  /** CAL-08: a BS-only label must never outlive a redacted birth date. */
+  /** CAL-08: a BS-only label must never outlive a redacted birth or death date. */
   private dropRedactedBsOnly(detail: PersonDetailDto, filtered: PersonDetailDto): PersonDetailDto {
     if (filtered.birthDateBs !== detail.birthDateBs) {
       filtered.birthDateBsOnly = undefined;
       filtered.birthDateLabel = undefined;
+    }
+    if (filtered.deathDateBs !== detail.deathDateBs) {
+      filtered.deathDateBsOnly = undefined;
+      filtered.deathDateLabel = undefined;
     }
     return filtered;
   }
