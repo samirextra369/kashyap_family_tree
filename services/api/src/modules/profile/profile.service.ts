@@ -175,11 +175,12 @@ export class ProfileService implements OnModuleInit, OnModuleDestroy {
     };
 
     const rawPrivacy = user.privacy_settings || {};
-    const privacy: PrivacySettingsDto & { dobVisibility: string } = {
+    const privacy: PrivacySettingsDto & { dobVisibility: string; analyticsOptOut: boolean } = {
       profileVisibility: linkedPerson?.profile_visibility ?? rawPrivacy.profileVisibility ?? defaultAccountPrivacy,
       contactVisibility: linkedPerson?.phone_visibility ?? rawPrivacy.contactVisibility ?? defaultAccountPrivacy,
       addressVisibility: linkedPerson?.address_visibility ?? rawPrivacy.addressVisibility ?? defaultAccountPrivacy,
       dobVisibility: linkedPerson?.dob_visibility ?? rawPrivacy.dobVisibility ?? defaultAccountPrivacy,
+      analyticsOptOut: Boolean(user.analytics_opt_out),
     };
     const minorState = await this.minorState(userId, client);
     if (minorState.minor) {
@@ -387,22 +388,28 @@ export class ProfileService implements OnModuleInit, OnModuleDestroy {
     dto: PrivacySettingsDto & { dobVisibility?: string },
     client?: any,
   ): Promise<PrivacySettingsDto> {
-    const fields = ['profileVisibility', 'contactVisibility', 'addressVisibility', 'dobVisibility'];
+    const scopeFields = ['profileVisibility', 'contactVisibility', 'addressVisibility', 'dobVisibility'] as const;
+    const fields = [...scopeFields, 'analyticsOptOut'];
     const scopes = ['PUBLIC', 'VERIFIED_COMMUNITY', 'RELATIVES', 'IMMEDIATE_FAMILY', 'PRIVATE'];
     allowedFields(dto, fields);
-    for (const field of Object.keys(dto)) {
-      if (!scopes.includes((dto as any)[field])) {
+    for (const field of scopeFields) {
+      if (dto[field] !== undefined && !scopes.includes(dto[field] as string)) {
         throw new BadRequestException('Choose a valid privacy scope');
       }
+    }
+    if (dto.analyticsOptOut !== undefined && typeof dto.analyticsOptOut !== 'boolean') {
+      throw new BadRequestException('Choose a valid analytics preference');
     }
     const runner = async (txClient: any) => {
       // Ordinary clients omit DOB. Serialize with profile/account lifecycle
       // writes and preserve each omitted scope instead of expanding it to a default.
       const existingRes = await txClient.query(
-        'SELECT person_id, privacy_settings FROM user_accounts WHERE id = $1 FOR UPDATE', [userId],
+        'SELECT person_id, privacy_settings, analytics_opt_out FROM user_accounts WHERE id = $1 FOR UPDATE', [userId],
       );
       const existing = existingRes.rows[0];
       if (!existing) throw new NotFoundException('User not found');
+      const previousOptOut = Boolean(existing.analytics_opt_out);
+      const nextOptOut = dto.analyticsOptOut !== undefined ? dto.analyticsOptOut : previousOptOut;
       const person = existing.person_id ? (await txClient.query(
         'SELECT profile_visibility, phone_visibility, address_visibility, dob_visibility FROM persons WHERE id = $1 FOR UPDATE',
         [existing.person_id],
@@ -447,9 +454,9 @@ export class ProfileService implements OnModuleInit, OnModuleDestroy {
       };
       const updatedUserRes = await txClient.query(
         `UPDATE user_accounts 
-         SET privacy_settings = $1, updated_at = NOW() 
-         WHERE id = $2 RETURNING person_id`,
-        [JSON.stringify(effectiveAccount), userId],
+         SET privacy_settings = $1, analytics_opt_out = $2, updated_at = NOW() 
+         WHERE id = $3 RETURNING person_id`,
+        [JSON.stringify(effectiveAccount), nextOptOut, userId],
       );
       const user = updatedUserRes.rows[0];
       if (!user) throw new NotFoundException('User not found');
@@ -473,6 +480,10 @@ export class ProfileService implements OnModuleInit, OnModuleDestroy {
         );
       }
 
+      if (nextOptOut && (!previousOptOut || dto.analyticsOptOut === true)) {
+        await this.analytics?.deleteAccountEvents(userId, txClient);
+      }
+
       await this.auditOutboxRepo.recordAuditIntent(
         {
           action: 'PRIVACY_SETTINGS_UPDATED',
@@ -480,8 +491,8 @@ export class ProfileService implements OnModuleInit, OnModuleDestroy {
           entityId: userId,
           actorId: userId,
           actorRole: 'MEMBER',
-          oldValue: previous,
-          newValue: effective,
+          oldValue: { ...previous, analyticsOptOut: previousOptOut },
+          newValue: { ...effective, analyticsOptOut: nextOptOut },
         },
         txClient,
       );
@@ -491,6 +502,7 @@ export class ProfileService implements OnModuleInit, OnModuleDestroy {
         contactVisibility: effective.contactVisibility,
         addressVisibility: effective.addressVisibility,
         dobVisibility: effective.dobVisibility,
+        analyticsOptOut: nextOptOut,
       };
     };
 
@@ -893,11 +905,13 @@ export class ProfileService implements OnModuleInit, OnModuleDestroy {
       await client.query(
         `UPDATE user_accounts 
          SET phone_number = $1, person_id = NULL, avatar_asset_id = NULL, unlinked_profile = NULL, is_active = FALSE,
+             analytics_opt_out = TRUE,
              privacy_settings = '{"profileVisibility":"PRIVATE","contactVisibility":"PRIVATE","addressVisibility":"PRIVATE"}'::jsonb,
              deleted_at = NOW(), updated_at = NOW()
          WHERE id = $2`,
         [anonPhone, userId],
       );
+      await this.analytics?.deleteAccountEvents(userId, client);
 
       await this.auditOutboxRepo.recordAuditIntent(
         {

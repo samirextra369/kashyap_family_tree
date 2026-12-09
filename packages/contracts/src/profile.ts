@@ -29,6 +29,7 @@ export interface PrivacySettingsDto {
   profileVisibility: VisibilityScope;
   contactVisibility: VisibilityScope;
   addressVisibility: VisibilityScope;
+  analyticsOptOut?: boolean;
 }
 
 export interface NotificationPreferencesDto {

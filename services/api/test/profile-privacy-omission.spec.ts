@@ -44,7 +44,7 @@ describe('Profile privacy updates preserve omitted scopes', () => {
   it('preserves all omitted grouped scopes in a partial update', async () => {
     const f = fixture();
     const result = await f.service.updatePrivacySettings(userId, { contactVisibility: 'IMMEDIATE_FAMILY' } as any);
-    expect(result).toEqual({ profileVisibility: 'PRIVATE', contactVisibility: 'IMMEDIATE_FAMILY', addressVisibility: 'PRIVATE', dobVisibility: 'PRIVATE' });
+    expect(result).toEqual({ profileVisibility: 'PRIVATE', contactVisibility: 'IMMEDIATE_FAMILY', addressVisibility: 'PRIVATE', dobVisibility: 'PRIVATE', analyticsOptOut: false });
     expect(f.query.mock.calls.find(([sql]) => sql.startsWith('SELECT profile_visibility'))).toEqual([
       expect.stringContaining('FOR UPDATE'), [personId],
     ]);
@@ -91,7 +91,7 @@ describe('Profile privacy updates preserve omitted scopes', () => {
     const service = new ProfileService(db as any, personRepo as any, {} as any, userRepo as any, {} as any, {} as any);
     const profile = await service.getMe(userId);
     expect(profile.privacy).toEqual({
-      profileVisibility: 'IMMEDIATE_FAMILY', contactVisibility: 'PRIVATE', addressVisibility: 'PRIVATE', dobVisibility: 'PRIVATE',
+      profileVisibility: 'IMMEDIATE_FAMILY', contactVisibility: 'PRIVATE', addressVisibility: 'PRIVATE', dobVisibility: 'PRIVATE', analyticsOptOut: false,
     });
     expect(Reflect.get(profile.privacySettings, 'dobVisibility')).toBe('PRIVATE');
   });
@@ -101,13 +101,45 @@ describe('Profile privacy updates preserve omitted scopes', () => {
     const userRepo = { findById: jest.fn().mockResolvedValue({ id: userId }) };
     const service = new ProfileService(db as any, {} as any, {} as any, userRepo as any, f.audit as any, {} as any);
     const privateDefaults = {
-      profileVisibility: 'PRIVATE', contactVisibility: 'PRIVATE', addressVisibility: 'PRIVATE', dobVisibility: 'PRIVATE',
+      profileVisibility: 'PRIVATE', contactVisibility: 'PRIVATE', addressVisibility: 'PRIVATE', dobVisibility: 'PRIVATE', analyticsOptOut: false,
     };
     expect((await service.getMe(userId)).privacy).toEqual(privateDefaults);
     f.user.privacy_settings = {};
     expect(await service.updatePrivacySettings(userId, { contactVisibility: 'IMMEDIATE_FAMILY' } as any)).toEqual({
       ...privateDefaults, contactVisibility: 'IMMEDIATE_FAMILY',
     });
+  });
+
+  it('F-2: reads, updates, and validates analyticsOptOut without altering visibility scopes', async () => {
+    const f = fixture(false);
+    const analytics = { deleteAccountEvents: jest.fn().mockResolvedValue(2) };
+    const service = new ProfileService(
+      f.db as any,
+      {} as any,
+      {} as any,
+      { findById: jest.fn().mockResolvedValue({ id: userId, person_id: null, privacy_settings: f.user.privacy_settings, analytics_opt_out: false }) } as any,
+      f.audit as any,
+      {} as any,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      analytics as any,
+    );
+
+    const optedOut = await service.updatePrivacySettings(userId, { analyticsOptOut: true } as any);
+    expect(optedOut).toMatchObject({ profileVisibility: 'PRIVATE', analyticsOptOut: true });
+    expect(analytics.deleteAccountEvents).toHaveBeenCalledWith(userId, f.tx);
+    expect(f.audit.recordAuditIntent).toHaveBeenCalledWith(expect.objectContaining({
+      oldValue: expect.objectContaining({ analyticsOptOut: false }),
+      newValue: expect.objectContaining({ analyticsOptOut: true }),
+    }), f.tx);
+
+    await expect(service.updatePrivacySettings(userId, { analyticsOptOut: 'yes' } as any)).rejects.toMatchObject({ status: 400 });
+    await expect(service.updatePrivacySettings(userId, { analyticsOptOut: null } as any)).rejects.toMatchObject({ status: 400 });
   });
 
 });
