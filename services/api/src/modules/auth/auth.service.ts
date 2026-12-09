@@ -25,7 +25,9 @@ import {
   UserRoleAssignmentDto,
   UserAccountDto,
   AuditAction,
+  AnalyticsEventName,
 } from '@kashyap/contracts';
+import { AnalyticsService } from '../analytics';
 import { RedisService } from '../../redis/redis.service';
 import { UserAccountRecord, UserRepository } from '../../database/repositories/user.repository';
 import { SessionRepository, SessionRotationResult } from '../../database/repositories/session.repository';
@@ -64,6 +66,7 @@ export class AuthService {
     @Inject(SMS_PROVIDER) private readonly smsProvider: ISmsProvider,
     @Optional() private readonly db?: DatabaseService,
     @Optional() private readonly auditOutboxRepo?: AuditOutboxRepository,
+    @Optional() private readonly analytics?: AnalyticsService,
   ) {}
 
   private isProduction(): boolean {
@@ -134,6 +137,7 @@ export class AuthService {
     // Provider acceptance is not a delivery receipt. No challenge credentials
     // are returned until the outcome has been durably acknowledged.
     await this.recordOtpOutcome(operationId, 'REQUEST', 'SMS_ACCEPTED', 'SMS_ACCEPTED');
+    this.analytics?.record(AnalyticsEventName.OTP_REQUESTED, null, { channel: 'sms' });
     return result;
   }
 
@@ -383,6 +387,7 @@ export class AuthService {
     }
 
     let phone: string | null = null;
+    let attemptNo = 1;
 
     if (isRedisLive) {
       phone = await this.redisService.get(`otp:session:${dto.otpSessionId}`);
@@ -405,6 +410,7 @@ export class AuthService {
       }
 
       const challenge = JSON.parse(challengeStr);
+      attemptNo = Number(challenge.attempts ?? 0) + 1;
       const computedHash = crypto.createHash('sha256').update(dto.code + challenge.salt).digest('hex');
 
       // Atomic Lua script for validation, attempt increment, and single-use consumption
@@ -523,6 +529,7 @@ export class AuthService {
       }
 
       challenge.attempts += 1;
+      attemptNo = challenge.attempts;
       if (challenge.attempts > challenge.maxAttempts) {
         this.fallbackMemoryStore.delete(dto.otpSessionId);
         throw new BadRequestException({
@@ -572,7 +579,9 @@ export class AuthService {
       await this.userRepo.setPhoneVerified(user.id, true);
     }
 
-    return this.createVerifiedSession(user, dto, clientIp, userAgent, operationId);
+    const session = await this.createVerifiedSession(user, dto, clientIp, userAgent, operationId);
+    this.analytics?.record(AnalyticsEventName.OTP_VERIFIED, user.id, { channel: 'sms', attempt_no: attemptNo });
+    return session;
   }
 
   async createVerifiedSession(

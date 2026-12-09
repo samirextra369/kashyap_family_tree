@@ -42,6 +42,15 @@ describe('E1-2 minor rules (IAM-08, PRF-10)', () => {
     it('does nothing when the switch is off', async () => {
       await expect(make(false).assertNotMinor('u')).resolves.toBeUndefined();
     });
+    it('isKnownMinor reports a minor even when the age switch is off (privacy exclusions)', async () => {
+      await expect(make(false).isKnownMinor('u')).resolves.toBe(true);
+      await expect(make(false).isMinorAccount('u')).resolves.toBe(false);
+    });
+    it('isKnownMinor is false for an adult or an unknown age', async () => {
+      const adult = { person_dob: '1980-01-01', unlinked_profile: {}, created_at: new Date() };
+      await expect(make(false, adult).isKnownMinor('u')).resolves.toBe(false);
+      await expect(make(false, { person_dob: null, unlinked_profile: {}, created_at: new Date() }).isKnownMinor('u')).resolves.toBe(false);
+    });
     it('does nothing for an unknown age', async () => {
       await expect(make(true, { person_dob: null, unlinked_profile: {}, created_at: new Date() }).assertNotMinor('u')).resolves.toBeUndefined();
     });

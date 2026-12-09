@@ -1,4 +1,6 @@
-import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, Injectable, NotFoundException, Optional } from '@nestjs/common';
+import { AnalyticsEventName } from '@kashyap/contracts';
+import { AnalyticsService, classifyPushKind, lagBucket } from '../analytics';
 import { DatabaseService } from '../../database/database.service';
 import { broadcastEligibility } from './broadcast-eligibility';
 import { calendarNoticeEligibility, syncLateClaimerCalendarInbox } from '../calendar/calendar-eligibility';
@@ -13,7 +15,10 @@ const destinations: Record<Category, string> = { WORKFLOW: '/claims', CHAT: '/ch
 
 @Injectable()
 export class NotificationInboxService {
-  constructor(private readonly db: DatabaseService) {}
+  constructor(
+    private readonly db: DatabaseService,
+    @Optional() private readonly analytics?: AnalyticsService,
+  ) {}
 
   private classify(action: string): { category: Category; destination: string; message: string } | null {
     if (action === 'NOTIFICATION_BROADCAST_CREATED') return {
@@ -130,10 +135,43 @@ export class NotificationInboxService {
   async markRead(userId:string,id:string) {
     if (!/^[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}$/i.test(id)) throw new NotFoundException();
     const directIds=await eligibleDirectConversationIds(this.db,userId);
-    const updated=await this.db.query(`UPDATE notification_inbox n SET read_at=COALESCE(read_at,NOW())
-      WHERE n.id=$1 AND n.recipient_user_id=$2 AND ${this.visible('$3')} RETURNING n.id,n.read_at`,[id,userId,directIds]);
+    const updated=await this.db.query(`WITH target AS (
+      SELECT n.id,n.action,n.read_at AS prev_read_at FROM notification_inbox n
+      WHERE n.id=$1 AND n.recipient_user_id=$2 AND ${this.visible('$3')}
+    )
+    UPDATE notification_inbox n SET read_at=COALESCE(n.read_at,NOW())
+      FROM target t WHERE n.id=t.id RETURNING n.id,n.read_at,t.action,t.prev_read_at`,[id,userId,directIds]);
     if(!updated.rows.length)throw new NotFoundException();
-    return {id:updated.rows[0].id,readAt:updated.rows[0].read_at};
+    const row=updated.rows[0];
+    if(row.prev_read_at===null){
+      this.analytics?.record(AnalyticsEventName.PUSH_OPENED,userId,{kind:classifyPushKind(row.action)});
+    }
+    return {id:row.id,readAt:row.read_at};
+  }
+
+  async recordDeviceReceipt(userId:string,intentId:string) {
+    if (!/^[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}$/i.test(intentId)) throw new NotFoundException();
+    const updated=await this.db.query(`WITH target AS (
+      SELECT id,event_type,dispatched_at,created_at,device_received_at
+      FROM notification_dispatches
+      WHERE (id=$1 OR outbox_id=$1) AND recipient_user_id=$2 AND channel='PUSH'
+      ORDER BY (id=$1) DESC LIMIT 1 FOR UPDATE
+    ), saved AS (
+      UPDATE notification_dispatches d
+      SET device_received_at=COALESCE(d.device_received_at,NOW())
+      FROM target t WHERE d.id=t.id
+      RETURNING d.id,d.device_received_at,t.device_received_at AS prev_device_received_at,
+        t.event_type,t.dispatched_at,t.created_at
+    ) SELECT * FROM saved`,[intentId,userId]);
+    if(!updated.rows.length)throw new NotFoundException();
+    const row=updated.rows[0];
+    if(row.prev_device_received_at===null){
+      this.analytics?.record(AnalyticsEventName.PUSH_RECEIVED,userId,{
+        kind:classifyPushKind(row.event_type),
+        lag_bucket:lagBucket(row.dispatched_at??row.created_at,row.device_received_at),
+      });
+    }
+    return {id:row.id,receivedAt:row.device_received_at};
   }
 
   async markUnread(userId:string,id:string) {

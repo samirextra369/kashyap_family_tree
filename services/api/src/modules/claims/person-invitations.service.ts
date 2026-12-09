@@ -1,6 +1,6 @@
-import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException, ServiceUnavailableException } from '@nestjs/common';
+import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException, Optional, ServiceUnavailableException } from '@nestjs/common';
 import { createHash, createHmac, randomBytes, timingSafeEqual } from 'crypto';
-import { IssuePersonInvitationDto, PersonInvitationReceiptDto, Role } from '@kashyap/contracts';
+import { AnalyticsEventName, IssuePersonInvitationDto, PersonInvitationReceiptDto, Role } from '@kashyap/contracts';
 import { DatabaseService } from '../../database/database.service';
 import { AuditOutboxRepository } from '../../database/repositories/audit-outbox.repository';
 import { UserRepository } from '../../database/repositories/user.repository';
@@ -10,13 +10,19 @@ import { getJwtSecret } from '../auth/auth.constants';
 import { normalizeEmail } from '../auth/email/email-auth.service';
 import { allowedFields, textField, uuid } from '../../common/validation/request-fields';
 import { readPersonalProfile } from '../profile/profile-onboarding';
+import { AnalyticsService, daysSince } from '../analytics';
 
 const activeClaims = ['PENDING_TIER1', 'PENDING_TIER2', 'CORRECTION_REQUESTED', 'RESUBMITTED', 'ESCALATED', 'DISPUTED'];
 const hash = (value: string) => createHash('sha256').update(value).digest('hex');
 
 @Injectable()
 export class PersonInvitationsService {
-  constructor(private readonly db: DatabaseService, private readonly audit: AuditOutboxRepository, private readonly users: UserRepository) {}
+  constructor(
+    private readonly db: DatabaseService,
+    private readonly audit: AuditOutboxRepository,
+    private readonly users: UserRepository,
+    @Optional() private readonly analytics?: AnalyticsService,
+  ) {}
 
   private recipientHash(channel: string, value: string): string {
     return createHmac('sha256', getJwtSecret()).update(`person-invitation:${channel}:${value}`).digest('hex');
@@ -80,7 +86,7 @@ export class PersonInvitationsService {
     const recipientHash = this.recipientHash(channel, destination);
     const payloadHash = hash(JSON.stringify({ personId, channel, recipientHash, hours, reason }));
     const token = randomBytes(32).toString('base64url');
-    return this.transaction(async tx => {
+    const receipt = await this.transaction(async tx => {
       // Serialize issuance retries for one issuer without exposing bearer material.
       await tx.query("SELECT pg_advisory_xact_lock(hashtext('person-invitation:'||$1::text))", [requester.id]);
       const person = (await tx.query('SELECT * FROM persons WHERE id=$1 FOR UPDATE', [personId])).rows[0];
@@ -104,13 +110,17 @@ export class PersonInvitationsService {
         newValue: { personId, channel, expiresAt: row.expires_at } }, tx);
       return this.receipt(row, token);
     });
+    if (!receipt.alreadyIssued) {
+      this.analytics?.record(AnalyticsEventName.LINK_PATH_STARTED, requester.id, { path: 'invitation' });
+    }
+    return receipt;
   }
 
   async redeem(requester: AuthenticatedUser, body: unknown) {
     allowedFields(body, ['token']);
     const token = (body as any).token;
     if (typeof token !== 'string' || !/^[A-Za-z0-9_-]{43}$/.test(token)) throw new BadRequestException('Invalid invitation token');
-    return this.transaction(async tx => {
+    const outcome = await this.transaction(async tx => {
       const invitation = (await tx.query('SELECT * FROM person_link_invitations WHERE token_hash=$1 FOR UPDATE', [hash(token)])).rows[0];
       if (!invitation) throw new NotFoundException('Invitation unavailable');
       let user: any, person: any;
@@ -125,7 +135,7 @@ export class PersonInvitationsService {
       }
       if (invitation.consumed_at) {
         if (invitation.consumed_by === user.id && user.person_id === person?.id && person?.claimed_user_id === user.id && !person.is_archived && person.is_claimed) {
-          return { status: 'LINKED' as const, personId: person.id, alreadyRedeemed: true };
+          return { response: { status: 'LINKED' as const, personId: person.id, alreadyRedeemed: true }, daysSinceProfile: 0 };
         }
         throw new ConflictException('Invitation has already been used');
       }
@@ -145,8 +155,20 @@ export class PersonInvitationsService {
       await tx.query('UPDATE person_link_invitations SET consumed_at=CURRENT_TIMESTAMP,consumed_by=$1 WHERE id=$2', [user.id, invitation.id]);
       await this.audit.recordAuditIntent({ action: 'PERSON_LINK_INVITATION_REDEEMED', entityType: 'PERSON_LINK_INVITATION', entityId: invitation.id, actorId: user.id,
         newValue: { personId: person.id, issuerId: invitation.issuer_user_id, role: Role.VERIFIED_MEMBER, branchId: person.branch_id } }, tx);
-      return { status: 'LINKED' as const, personId: person.id, alreadyRedeemed: false };
+      const profileAudit = (await tx.query(
+        `SELECT created_at FROM audit_outbox WHERE entity_type = 'USER_ACCOUNT' AND entity_id = $1 AND action = 'PERSONAL_PROFILE_COMPLETED' ORDER BY created_at ASC LIMIT 1`,
+        [user.id],
+      )).rows[0];
+      const daysSinceProfile = daysSince(profileAudit?.created_at ?? user.min_age_attested_at ?? user.created_at);
+      return { response: { status: 'LINKED' as const, personId: person.id, alreadyRedeemed: false }, daysSinceProfile };
     });
+    if (!outcome.response.alreadyRedeemed) {
+      this.analytics?.record(AnalyticsEventName.LINK_COMPLETED, requester.id, {
+        path: 'invitation',
+        days_since_profile: outcome.daysSinceProfile,
+      });
+    }
+    return outcome.response;
   }
 
   async revoke(requester: AuthenticatedUser, invitationId: string, body: unknown) {

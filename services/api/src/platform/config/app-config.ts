@@ -21,7 +21,7 @@ const BOOLEAN_FLAGS = [
   'COMMUNITY_REELS_ENABLED', 'CHAT_CALLS_ENABLED', 'AUTH_EMAIL_PILOT_ENABLED', 'ALLOW_SIMULATED_NOTIFICATIONS',
   'ALLOW_IN_MEMORY_AUTH_FALLBACK', 'MEDIA_S3_FORCE_PATH_STYLE', 'MEDIA_REQUIRE_BUCKET_VERSIONING',
   'SIMULATE_SCANNER_FAILURE', 'USE_SPARROW_SMS', 'MIN_AGE_ENFORCEMENT_ENABLED',
-  'AUTH_ACCESS_INVITES_ENFORCED',
+  'AUTH_ACCESS_INVITES_ENFORCED', 'ANALYTICS_ENABLED',
 ] as const;
 
 /** Flags that must never be on in a deployed environment. */
@@ -64,6 +64,8 @@ const schema = z.object({
   ACCESS_INVITE_HASH_KEY: z.string().optional(),
   MEDIA_HMAC_SECRET: z.string().optional(),
   MFA_ENCRYPTION_KEY: z.string().optional(),
+  ANALYTICS_HASH_KEY: z.string().optional(),
+  ANALYTICS_RETENTION_DAYS: int(1, 3650).optional(),
 }).passthrough();
 
 export interface AppConfig {
@@ -84,6 +86,8 @@ export interface AppConfig {
   chat: { resyncSeconds: number; degradedPollSeconds: number; authRecheckSeconds: number };
   /** E0-6: batched push sends. batchSize is the FCM tokens per call (max 500); the dispatcher polls faster while a backlog exists. */
   push: { batchSize: number; maxParallelBatches: number; idleIntervalMs: number; backlogIntervalMs: number };
+  /** E5-5 / A-14: first-party pseudonymous pilot analytics (default off). */
+  analytics: { enabled: boolean; hashKey: string; retentionDays: number };
   devLoginEnabled: boolean;
   devHeuristicOnlyScan: boolean;
   /** api | worker | all (default). See platform/runtime/process-role.ts. */
@@ -117,9 +121,15 @@ export function loadAppConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     problems.push(`ACCESS_INVITE_HASH_KEY is required when AUTH_ACCESS_INVITES_ENFORCED=true and must be at least ${SECRET_MIN} characters`);
   }
 
+  const analyticsEnabled = env.ANALYTICS_ENABLED === 'true';
+  const analyticsHashKey = (env.ANALYTICS_HASH_KEY || '').trim();
+  if (analyticsEnabled && analyticsHashKey.length < SECRET_MIN) {
+    problems.push(`ANALYTICS_HASH_KEY is required when ANALYTICS_ENABLED=true and must be at least ${SECRET_MIN} characters`);
+  }
+
   if (deployed) {
     if ((env.JWT_SECRET || '').trim().length < SECRET_MIN) problems.push(`JWT_SECRET is required in ${nodeEnv} and must be at least ${SECRET_MIN} characters`);
-    for (const key of ['EMAIL_OTP_HASH_KEY', 'ACCESS_INVITE_HASH_KEY', 'MEDIA_HMAC_SECRET', 'MFA_ENCRYPTION_KEY'] as const) {
+    for (const key of ['EMAIL_OTP_HASH_KEY', 'ACCESS_INVITE_HASH_KEY', 'MEDIA_HMAC_SECRET', 'MFA_ENCRYPTION_KEY', 'ANALYTICS_HASH_KEY'] as const) {
       if (env[key] !== undefined && env[key]!.trim().length < SECRET_MIN) problems.push(`${key} must be at least ${SECRET_MIN} characters in ${nodeEnv}`);
     }
     for (const flag of FORBIDDEN_WHEN_DEPLOYED) if (env[flag] === 'true') problems.push(`${flag} is not allowed in ${nodeEnv}`);
@@ -156,6 +166,7 @@ export function loadAppConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     chat: { resyncSeconds: data.CHAT_RESYNC_SECONDS ?? 60, degradedPollSeconds: data.CHAT_DEGRADED_POLL_SECONDS ?? 5, authRecheckSeconds: data.CHAT_AUTH_RECHECK_SECONDS ?? 10 },
     push: { batchSize: data.PUSH_BATCH_SIZE ?? 500, maxParallelBatches: data.PUSH_MAX_PARALLEL_BATCHES ?? 4,
       idleIntervalMs: data.NOTIFICATION_IDLE_INTERVAL_MS ?? 5000, backlogIntervalMs: data.NOTIFICATION_BACKLOG_INTERVAL_MS ?? 250 },
+    analytics: { enabled: analyticsEnabled, hashKey: analyticsHashKey, retentionDays: data.ANALYTICS_RETENTION_DAYS ?? 395 },
     devLoginEnabled: devLogin,
     devHeuristicOnlyScan: devScan,
     role,

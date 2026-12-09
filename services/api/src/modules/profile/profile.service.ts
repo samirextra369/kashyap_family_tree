@@ -35,7 +35,9 @@ import {
   DeleteAccountResponseDto,
   ErrorCode,
   Role,
+  AnalyticsEventName,
 } from '@kashyap/contracts';
+import { AnalyticsService } from '../analytics';
 import * as crypto from 'crypto';
 import { MediaStorageService } from '../../media/media-storage.service';
 import { attachedEvidenceAccess } from '../../media/evidence-access.policy';
@@ -93,6 +95,7 @@ export class ProfileService implements OnModuleInit, OnModuleDestroy {
     @Optional() private readonly emailProvider?: EmailProvider,
     @Optional() @Inject(APP_CONFIG) private readonly appConfig?: AppConfig,
     @Optional() private readonly settings?: ApplicationSettingsService,
+    @Optional() private readonly analytics?: AnalyticsService,
   ) {
     this.hmacSecret = getMediaHmacSecret();
 
@@ -248,7 +251,7 @@ export class ProfileService implements OnModuleInit, OnModuleDestroy {
     const wantsBs = (body as { birthDate?: { calendar?: unknown } } | null)?.birthDate?.calendar === 'BS';
     const bsConversionApproved = wantsBs && this.settings ? await this.settings.bsConversionApproved() : false;
     const profile = validatePersonalProfile(body, new Date(), enforceAge ? minAge!.years : undefined, { bsConversionApproved });
-    return this.db.transaction(async client => {
+    const result = await this.db.transaction(async client => {
       const result = await client.query('SELECT * FROM user_accounts WHERE id = $1 FOR UPDATE', [userId]);
       const user = result.rows[0];
       if (!user) throw new NotFoundException('User account not found');
@@ -270,6 +273,11 @@ export class ProfileService implements OnModuleInit, OnModuleDestroy {
       }
       return this.getMe(userId, client);
     });
+    this.analytics?.record(AnalyticsEventName.PROFILE_SAVED, userId, {
+      dob_calendar: profile.birthDate.calendar,
+      has_parent_hint: Boolean(profile.fatherName || profile.motherName),
+    });
+    return result;
   }
 
   async updateProfile(userId: string, dto: any) {

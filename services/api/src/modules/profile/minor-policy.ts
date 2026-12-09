@@ -102,6 +102,16 @@ export class MinorPolicyService {
     return isMinor(birthDate, todayInNepal()) === true;
   }
 
+  /**
+   * True when the account's recorded date of birth makes it under 18 today, regardless of
+   * MIN_AGE_ENFORCEMENT_ENABLED. Use for privacy exclusions (e.g. analytics) that must hold even
+   * while the age gate is off. Unknown or invalid DOB returns false (no age declared yet).
+   */
+  async isKnownMinor(userId: string, client?: Queryable): Promise<boolean> {
+    const { birthDate } = await loadAccountBirthDate(client ?? this.db, userId);
+    return isMinor(birthDate, todayInNepal()) === true;
+  }
+
   async assertNotMinor(userId: string, client?: Queryable): Promise<void> {
     if (await this.isMinorAccount(userId, client)) throw minorNotAllowed();
   }

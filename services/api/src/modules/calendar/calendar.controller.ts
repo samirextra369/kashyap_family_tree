@@ -6,11 +6,14 @@ import {
   Patch,
   BadRequestException,
   Body,
+  Optional,
   Param,
   Query,
   UseGuards,
 } from '@nestjs/common';
 import {
+  AnalyticsCalendarEntry,
+  AnalyticsEventName,
   CreateCalendarEventDto,
   ResolveCalendarCreationDto,
   CalendarEventDetailDto,
@@ -21,11 +24,20 @@ import {
 import { CalendarService } from './calendar.service';
 import { CurrentUser, AuthenticatedUser } from '../auth/decorators/current-user.decorator';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
+import { AnalyticsService } from '../analytics';
+
+function normalizeCalendarEntry(entry: string | undefined, fallback: AnalyticsCalendarEntry): AnalyticsCalendarEntry {
+  if (entry === 'home_header' || entry === 'deep_link' || entry === 'tab') return entry;
+  return fallback;
+}
 
 @Controller('calendar')
 @UseGuards(JwtAuthGuard)
 export class CalendarController {
-  constructor(private readonly calendarService: CalendarService) {}
+  constructor(
+    private readonly calendarService: CalendarService,
+    @Optional() private readonly analytics?: AnalyticsService,
+  ) {}
 
   @Post(['', 'events'])
   @Header('Cache-Control','private, no-store')
@@ -92,7 +104,11 @@ export class CalendarController {
   }
 
   @Get('period')
-  period(@CurrentUser() user:AuthenticatedUser,@Query('source') source?:string,@Query('view') view?:string,@Query('date') date?:string,@Query('before') before?:string){return this.calendarService.periodEvents(user,{source,view,date,before});}
+  async period(@CurrentUser() user:AuthenticatedUser,@Query('source') source?:string,@Query('view') view?:string,@Query('date') date?:string,@Query('before') before?:string,@Query('entry') entry?:string){
+    const result = await this.calendarService.periodEvents(user,{source,view,date,before});
+    this.analytics?.record(AnalyticsEventName.CALENDAR_OPENED, user.id, { entry: normalizeCalendarEntry(entry, 'tab') });
+    return result;
+  }
 
   @Get('browse')
   browse(@CurrentUser() user:AuthenticatedUser,@Query('yearBs') year?:string,@Query('monthBs') month?:string,@Query('before') before?:string,@Query('branchId') branchId?:string,@Query('audienceScope') audienceScope?:EventAudienceScope){
@@ -104,8 +120,11 @@ export class CalendarController {
     @Param('id') id: string,
     @CurrentUser() user: AuthenticatedUser,
     @Query('tz') tz?: string,
+    @Query('entry') entry?: string,
   ): Promise<CalendarEventDetailDto> {
-    return this.calendarService.getEventById(id, user, tz);
+    const result = await this.calendarService.getEventById(id, user, tz);
+    this.analytics?.record(AnalyticsEventName.CALENDAR_OPENED, user.id, { entry: normalizeCalendarEntry(entry, 'deep_link') });
+    return result;
   }
 
   @Post('events/:id/rsvp')
