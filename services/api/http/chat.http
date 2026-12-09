@@ -1,0 +1,51 @@
+### Chat module — routes from src/modules/chat/chat.controller.ts
+@host = http://localhost:3000
+
+### Dev login (seeded account)
+# @name login
+POST {{host}}/auth/dev/login
+Content-Type: application/json
+
+{
+  "email": "hari.fictional@example.test"
+}
+
+@token = {{login.response.body.accessToken}}
+
+### List conversations
+GET {{host}}/chat/conversations
+Authorization: Bearer {{token}}
+
+### Create a family-branch group (branch moderator authority required)
+POST {{host}}/chat/conversations
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "type": "FAMILY_BRANCH",
+  "branchId": "{{branchId}}",
+  "title": "Fictional Family Chat"
+}
+
+### List messages
+GET {{host}}/chat/conversations/{{conversationId}}/messages
+Authorization: Bearer {{token}}
+
+### Send a message (clientMessageId must be a UUID)
+POST {{host}}/chat/conversations/{{conversationId}}/messages
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "content": "Namaste (fictional message)",
+  "clientMessageId": "{{clientMessageId}}"
+}
+
+### Mark read up to a sequence
+POST {{host}}/chat/conversations/{{conversationId}}/read
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "sequence": 1
+}

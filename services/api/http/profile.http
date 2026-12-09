@@ -1,0 +1,60 @@
+### Profile module — routes from src/modules/profile/profile.controller.ts
+@host = http://localhost:3000
+
+### Dev login (seeded account)
+# @name login
+POST {{host}}/auth/dev/login
+Content-Type: application/json
+
+{
+  "email": "hari.fictional@example.test"
+}
+
+@token = {{login.response.body.accessToken}}
+
+### Current profile
+GET {{host}}/me
+Authorization: Bearer {{token}}
+
+### Update profile
+PATCH {{host}}/me
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "occupation": "Fictional occupation",
+  "currentAddress": "Fictional address"
+}
+
+### Privacy settings
+GET {{host}}/me/privacy
+Authorization: Bearer {{token}}
+
+### Update privacy settings
+PUT {{host}}/me/privacy
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "profileVisibility": "VERIFIED_COMMUNITY",
+  "contactVisibility": "IMMEDIATE_FAMILY",
+  "addressVisibility": "IMMEDIATE_FAMILY"
+}
+
+### Notification preferences
+GET {{host}}/me/preferences
+Authorization: Bearer {{token}}
+
+### Update notification preferences
+PUT {{host}}/me/preferences
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "pushEnabled": true,
+  "smsEnabled": false,
+  "emailEnabled": true,
+  "familyEventsEnabled": true,
+  "juthoAlertsEnabled": true,
+  "communityPostsEnabled": false
+}
