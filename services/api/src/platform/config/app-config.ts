@@ -21,7 +21,7 @@ const BOOLEAN_FLAGS = [
   'COMMUNITY_REELS_ENABLED', 'CHAT_CALLS_ENABLED', 'AUTH_EMAIL_PILOT_ENABLED', 'ALLOW_SIMULATED_NOTIFICATIONS',
   'ALLOW_IN_MEMORY_AUTH_FALLBACK', 'MEDIA_S3_FORCE_PATH_STYLE', 'MEDIA_REQUIRE_BUCKET_VERSIONING',
   'SIMULATE_SCANNER_FAILURE', 'USE_SPARROW_SMS', 'MIN_AGE_ENFORCEMENT_ENABLED',
-  'AUTH_ACCESS_INVITES_ENFORCED',
+  'AUTH_ACCESS_INVITES_ENFORCED', 'CALENDAR_REMINDER_EDGES_ENABLED',
 ] as const;
 
 /** Flags that must never be on in a deployed environment. */
@@ -84,6 +84,8 @@ export interface AppConfig {
   chat: { resyncSeconds: number; degradedPollSeconds: number; authRecheckSeconds: number };
   /** E0-6: batched push sends. batchSize is the FCM tokens per call (max 500); the dispatcher polls faster while a backlog exists. */
   push: { batchSize: number; maxParallelBatches: number; idleIntervalMs: number; backlogIntervalMs: number };
+  /** E4-7 / D-12 (pending sign-off): early-event, late-publish coalescing, and opt-in device-tz quiet hours. Default off. */
+  calendar: { reminderEdgesEnabled: boolean };
   devLoginEnabled: boolean;
   devHeuristicOnlyScan: boolean;
   /** api | worker | all (default). See platform/runtime/process-role.ts. */
@@ -156,6 +158,7 @@ export function loadAppConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     chat: { resyncSeconds: data.CHAT_RESYNC_SECONDS ?? 60, degradedPollSeconds: data.CHAT_DEGRADED_POLL_SECONDS ?? 5, authRecheckSeconds: data.CHAT_AUTH_RECHECK_SECONDS ?? 10 },
     push: { batchSize: data.PUSH_BATCH_SIZE ?? 500, maxParallelBatches: data.PUSH_MAX_PARALLEL_BATCHES ?? 4,
       idleIntervalMs: data.NOTIFICATION_IDLE_INTERVAL_MS ?? 5000, backlogIntervalMs: data.NOTIFICATION_BACKLOG_INTERVAL_MS ?? 250 },
+    calendar: { reminderEdgesEnabled: env.CALENDAR_REMINDER_EDGES_ENABLED === 'true' },
     devLoginEnabled: devLogin,
     devHeuristicOnlyScan: devScan,
     role,

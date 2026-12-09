@@ -2,6 +2,7 @@ import { BadRequestException, Injectable, NotFoundException } from '@nestjs/comm
 import { DatabaseService } from '../../database/database.service';
 import { broadcastEligibility } from './broadcast-eligibility';
 import { calendarNoticeEligibility, syncLateClaimerCalendarInbox } from '../calendar/calendar-eligibility';
+import { validateViewerTimeZone } from '../calendar';
 import { claimDisputeNotice, notificationCategoryEnabled } from './notification-policy';
 
 import { communityNoticeEligibility } from '../community/community-notice-eligibility';
@@ -15,7 +16,7 @@ const destinations: Record<Category, string> = { WORKFLOW: '/claims', CHAT: '/ch
 export class NotificationInboxService {
   constructor(private readonly db: DatabaseService) {}
 
-  private classify(action: string): { category: Category; destination: string; message: string } | null {
+  private classify(action: string, newValue?: Record<string, unknown> | null): { category: Category; destination: string; message: string } | null {
     if (action === 'NOTIFICATION_BROADCAST_CREATED') return {
       category: 'BROADCAST', destination: destinations.BROADCAST,
       message: 'प्रशासनिक सूचना उपलब्ध छ। (An official notice is available)',
@@ -28,6 +29,8 @@ export class NotificationInboxService {
     if (['CALENDAR_EVENT_CREATED','CALENDAR_EVENT_UPDATED','CALENDAR_EVENT_CANCELLED','CALENDAR_EVENT_REMINDER_DUE','CALENDAR_EVENT_RSVP_CHANGED','CALENDAR_EVENT_DAY_REMINDER'].includes(action)) return {
       category: 'EVENT', destination: destinations.EVENT,
       message: action === 'CALENDAR_EVENT_CANCELLED' ? 'कार्यक्रम रद्द भएको छ। (An event was cancelled)'
+        : action === 'CALENDAR_EVENT_DAY_REMINDER' && newValue?.reminderKind === 'EVENING_BEFORE'
+          ? 'भोलि बिहान पारिवारिक कार्यक्रम छ। (Tomorrow morning: family ceremony)'
         : ['CALENDAR_EVENT_REMINDER_DUE','CALENDAR_EVENT_DAY_REMINDER'].includes(action) ? 'कार्यक्रमको सम्झना उपलब्ध छ। (An event reminder is available)'
         : action === 'CALENDAR_EVENT_RSVP_CHANGED' ? 'कार्यक्रमको उपस्थितिसम्बन्धी जवाफ अपडेट भएको छ। (An event attendance response was updated)'
         : 'कार्यक्रम अपडेट उपलब्ध छ। (An event update is available)',
@@ -43,8 +46,8 @@ export class NotificationInboxService {
     return null; // Audit-only events must never create member notifications.
   }
 
-  async record(outbox: {id: string; action: string; entity_id?: string}, recipientId: string, prefs: any): Promise<void> {
-    const kind = this.classify(outbox.action);
+  async record(outbox: {id: string; action: string; entity_id?: string; new_value?: Record<string, unknown> | null}, recipientId: string, prefs: any): Promise<void> {
+    const kind = this.classify(outbox.action, outbox.new_value);
     if (!kind || prefs.in_app_enabled === false || !notificationCategoryEnabled(outbox.action, prefs)) return;
     await this.db.query(`INSERT INTO notification_inbox
       (outbox_id,recipient_user_id,category,action,message,destination,chat_message_id)
@@ -154,24 +157,46 @@ export class NotificationInboxService {
   }
 
   async preferences(userId:string) {
-    const rows=await this.db.query(`SELECT in_app_enabled,workflow_enabled,chat_enabled,family_events_enabled
+    const rows=await this.db.query(`SELECT in_app_enabled,workflow_enabled,chat_enabled,family_events_enabled,
+      quiet_hours_use_device_tz,quiet_hours_timezone
       FROM notification_preferences WHERE user_id=$1`,[userId]);
     const p=rows.rows[0];return {inAppEnabled:p?.in_app_enabled??true,workflowEnabled:p?.workflow_enabled??true,
-      chatEnabled:p?.chat_enabled??true,familyEventsEnabled:p?.family_events_enabled??true};
+      chatEnabled:p?.chat_enabled??true,familyEventsEnabled:p?.family_events_enabled??true,
+      quietHoursUseDeviceTz:p?.quiet_hours_use_device_tz??false,quietHoursTimezone:p?.quiet_hours_timezone??null};
   }
 
   async updatePreferences(userId:string,body:Record<string,unknown>) {
-    const keys:Preference[]=['inAppEnabled','workflowEnabled','chatEnabled','familyEventsEnabled'];
+    const boolKeys:Preference[]=['inAppEnabled','workflowEnabled','chatEnabled','familyEventsEnabled'];
+    const allowed=[...boolKeys,'quietHoursUseDeviceTz','quietHoursTimezone'];
     if(!body || Array.isArray(body) || typeof body!=='object' || !Object.keys(body).length ||
-      Object.keys(body).some(key=>!keys.includes(key as Preference)||typeof body[key]!=='boolean'))
-      throw new BadRequestException('Expected one or more boolean notification preferences');
+      Object.keys(body).some(key=>!allowed.includes(key)))
+      throw new BadRequestException('Expected valid notification preferences');
+    for (const key of [...boolKeys,'quietHoursUseDeviceTz']) {
+      if (key in body && typeof body[key] !== 'boolean') {
+        throw new BadRequestException('Expected one or more boolean notification preferences');
+      }
+    }
+    let hasTz = false;
+    let tz: string | null = null;
+    if ('quietHoursTimezone' in body) {
+      hasTz = true;
+      if (body.quietHoursTimezone !== null) {
+        if (typeof body.quietHoursTimezone !== 'string' || body.quietHoursTimezone.trim() === '') {
+          throw new BadRequestException('Unsupported viewer time zone. Use an IANA zone such as Europe/London');
+        }
+        tz = validateViewerTimeZone(body.quietHoursTimezone) ?? null;
+      }
+    }
     await this.db.query(`INSERT INTO notification_preferences(user_id) VALUES($1) ON CONFLICT(user_id) DO NOTHING`,[userId]);
     await this.db.query(`UPDATE notification_preferences SET
       in_app_enabled=COALESCE($2::boolean,in_app_enabled),
       workflow_enabled=COALESCE($3::boolean,workflow_enabled),
       chat_enabled=COALESCE($4::boolean,chat_enabled),
-      family_events_enabled=COALESCE($5::boolean,family_events_enabled),updated_at=NOW()
-      WHERE user_id=$1`,[userId,...keys.map(k=>body[k]??null)]);
+      family_events_enabled=COALESCE($5::boolean,family_events_enabled),
+      quiet_hours_use_device_tz=COALESCE($6::boolean,quiet_hours_use_device_tz),
+      quiet_hours_timezone=CASE WHEN $7::boolean THEN $8::varchar ELSE quiet_hours_timezone END,
+      updated_at=NOW()
+      WHERE user_id=$1`,[userId,...boolKeys.map(k=>body[k]??null),body.quietHoursUseDeviceTz??null,hasTz,tz]);
     return this.preferences(userId);
   }
 }

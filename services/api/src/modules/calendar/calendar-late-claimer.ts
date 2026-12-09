@@ -140,6 +140,11 @@ export async function syncLateClaimerCalendarInboxWithVisibility(
   );
 }
 
+export interface SyncLateClaimerRemindersOptions {
+  reminderEdgesEnabled?: boolean;
+  now?: Date | null;
+}
+
 /**
  * Materializes remaining future reminders (event-day and offset) for invitees
  * who claimed their Person after event publication.
@@ -148,15 +153,34 @@ export async function syncLateClaimerRemindersWithVisibility(
   executor: SqlQueryExecutor,
   visibilityClause: string,
   onlyUserId?: string,
+  options?: SyncLateClaimerRemindersOptions,
 ): Promise<void> {
   if (onlyUserId !== undefined && !UUID_PATTERN.test(onlyUserId)) return;
   const userParam = onlyUserId ?? null;
+  const edgesEnabled = Boolean(options?.reminderEdgesEnabled);
+  const nowParam = options?.now ? options.now.toISOString() : null;
 
   await executor.query(
-    `INSERT INTO calendar_event_day_reminders(event_id, event_version, recipient_user_id, local_date, due_at)
-     SELECT e.id, e.version, u.id,
+    `INSERT INTO calendar_event_day_reminders(event_id, event_version, recipient_user_id, local_date, due_at, reminder_kind)
+     SELECT
+       e.id,
+       e.version,
+       u.id,
        (e.starts_at AT TIME ZONE 'Asia/Kathmandu')::date,
-       (((e.starts_at AT TIME ZONE 'Asia/Kathmandu')::date + TIME '08:00') AT TIME ZONE 'Asia/Kathmandu')
+       CASE
+         WHEN $2::boolean = TRUE
+           AND COALESCE(e.provenance->>'source', '') <> 'SOLAR_BS'
+           AND EXTRACT(HOUR FROM (e.starts_at AT TIME ZONE 'Asia/Kathmandu')) < 9
+         THEN ((((e.starts_at AT TIME ZONE 'Asia/Kathmandu')::date - 1) + TIME '20:00') AT TIME ZONE 'Asia/Kathmandu')
+         ELSE (((e.starts_at AT TIME ZONE 'Asia/Kathmandu')::date + TIME '08:00') AT TIME ZONE 'Asia/Kathmandu')
+       END,
+       CASE
+         WHEN $2::boolean = TRUE
+           AND COALESCE(e.provenance->>'source', '') <> 'SOLAR_BS'
+           AND EXTRACT(HOUR FROM (e.starts_at AT TIME ZONE 'Asia/Kathmandu')) < 9
+         THEN 'EVENING_BEFORE'
+         ELSE 'EVENT_DAY'
+       END
      FROM calendar_events e
      JOIN event_invitations i
        ON i.event_id = e.id
@@ -172,14 +196,29 @@ export async function syncLateClaimerRemindersWithVisibility(
       AND u.person_id = p.id
      WHERE e.lifecycle_state = 'ACTIVE'
        AND e.starts_at IS NOT NULL
-       AND e.starts_at > NOW()
+       AND e.starts_at > COALESCE($3::timestamptz, NOW())
        AND e.recurrence_rule_id IS NULL
        AND ($1::uuid IS NULL OR u.id = $1)
        AND ${visibilityClause}
-       AND (e.starts_at AT TIME ZONE 'Asia/Kathmandu')::date >= (NOW() AT TIME ZONE 'Asia/Kathmandu')::date
+       AND (
+         (
+           $2::boolean = TRUE
+           AND COALESCE(e.provenance->>'source', '') <> 'SOLAR_BS'
+           AND EXTRACT(HOUR FROM (e.starts_at AT TIME ZONE 'Asia/Kathmandu')) < 9
+           AND ((((e.starts_at AT TIME ZONE 'Asia/Kathmandu')::date - 1) + TIME '20:00') AT TIME ZONE 'Asia/Kathmandu') > COALESCE($3::timestamptz, NOW())
+         )
+         OR (
+           NOT (
+             $2::boolean = TRUE
+             AND COALESCE(e.provenance->>'source', '') <> 'SOLAR_BS'
+             AND EXTRACT(HOUR FROM (e.starts_at AT TIME ZONE 'Asia/Kathmandu')) < 9
+           )
+           AND (e.starts_at AT TIME ZONE 'Asia/Kathmandu')::date >= (COALESCE($3::timestamptz, NOW()) AT TIME ZONE 'Asia/Kathmandu')::date
+         )
+       )
      ORDER BY e.id, u.id
      ON CONFLICT (event_id, event_version, recipient_user_id) DO NOTHING`,
-    [userParam],
+    [userParam, edgesEnabled, nowParam],
   );
 
   await executor.query(
@@ -201,13 +240,13 @@ export async function syncLateClaimerRemindersWithVisibility(
       AND u.person_id = p.id
      WHERE e.lifecycle_state = 'ACTIVE'
        AND e.starts_at IS NOT NULL
-       AND e.starts_at > NOW()
-       AND e.starts_at - (minutes * INTERVAL '1 minute') > NOW()
+       AND e.starts_at > COALESCE($2::timestamptz, NOW())
+       AND e.starts_at - (minutes * INTERVAL '1 minute') > COALESCE($2::timestamptz, NOW())
        AND e.recurrence_rule_id IS NULL
        AND ($1::uuid IS NULL OR u.id = $1)
        AND ${visibilityClause}
      ORDER BY e.id, u.id, minutes
      ON CONFLICT (event_id, event_version, recipient_user_id, offset_minutes) DO NOTHING`,
-    [userParam],
+    [userParam, nowParam],
   );
 }

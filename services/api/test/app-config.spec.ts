@@ -70,4 +70,10 @@ describe('Typed app config (E0-2)', () => {
       hashKey: S,
     });
   });
+  it('E4-7 / D-12: calendar reminder edge cases switch defaults off and rejects invalid values', () => {
+    expect(loadAppConfig({}).calendar).toEqual({ reminderEdgesEnabled: false });
+    expect(loadAppConfig({ CALENDAR_REMINDER_EDGES_ENABLED: 'true' }).calendar).toEqual({ reminderEdgesEnabled: true });
+    expect(loadAppConfig({ CALENDAR_REMINDER_EDGES_ENABLED: 'false' }).calendar).toEqual({ reminderEdgesEnabled: false });
+    expect(problems({ CALENDAR_REMINDER_EDGES_ENABLED: 'yes' }).join()).toContain('CALENDAR_REMINDER_EDGES_ENABLED');
+  });
 });
