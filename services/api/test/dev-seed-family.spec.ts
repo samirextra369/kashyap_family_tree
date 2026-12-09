@@ -2,7 +2,7 @@ import { assertDatabaseUrl, assertDevelopmentEnvironment } from '../scripts/seed
 
 describe('seed-dev-family guards (Phase 0 dev tooling)', () => {
   it('refuses to run outside development', () => {
-    for (const nodeEnv of ['production', 'staging', 'test', undefined]) {
+    for (const nodeEnv of ['production', 'staging', 'test', '', undefined]) {
       expect(() => assertDevelopmentEnvironment({ NODE_ENV: nodeEnv } as NodeJS.ProcessEnv)).toThrow(
         /must be "development"/,
       );
