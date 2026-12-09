@@ -31,7 +31,8 @@ export class CalendarDeliveryService implements OnModuleInit, OnModuleDestroy {
     await client.query(`INSERT INTO calendar_notification_recipients(outbox_id,user_id,event_id,event_version)
       SELECT $1,u.id,e.id,e.version FROM calendar_events e JOIN user_accounts u ON
         (u.id=e.host_user_id OR EXISTS(SELECT 1 FROM event_invitations i
-          WHERE i.event_id=e.id AND i.invited_user_id=u.id AND i.revoked_at IS NULL))
+          WHERE i.event_id=e.id AND i.revoked_at IS NULL
+            AND (i.invited_user_id=u.id OR i.invited_person_id=u.person_id)))
       WHERE e.id=$2 AND ($3::uuid IS NULL OR u.id=$3) AND ${eventVisibility()}
       ON CONFLICT DO NOTHING`,[record.id,event.id,onlyUser??null]);
     return record.id;
@@ -50,6 +51,12 @@ export class CalendarDeliveryService implements OnModuleInit, OnModuleDestroy {
     return record.id;
   }
 
+  async recordProxyRsvp(event:any,actorId:string,invitedPersonId:string,previousResponse:string|null,response:string,client:any){
+    return this.audit.recordAuditIntent({action:'CALENDAR_EVENT_RSVP_PROXIED',entityType:'CALENDAR_EVENT',
+      entityId:event.id,actorId,oldValue:{response:previousResponse},
+      newValue:{eventVersion:event.version,response,invitedPersonId,proxyBy:actorId}},client);
+  }
+
   async reschedule(event:any,client:any,publicationOutboxId?:string){
     await client.query("UPDATE calendar_event_reminders SET status='CANCELLED' WHERE event_id=$1 AND status='PENDING'",[event.id]);
     await client.query("UPDATE calendar_event_day_reminders SET status='CANCELLED' WHERE event_id=$1 AND status='PENDING'",[event.id]);
@@ -63,8 +70,9 @@ export class CalendarDeliveryService implements OnModuleInit, OnModuleDestroy {
     await client.query(`INSERT INTO calendar_event_reminders(event_id,event_version,recipient_user_id,offset_minutes,due_at)
       SELECT e.id,e.version,u.id,minutes,e.starts_at-(minutes*INTERVAL '1 minute')
       FROM calendar_events e CROSS JOIN UNNEST(e.reminder_offsets) minutes JOIN user_accounts u ON
-        (u.id=e.host_user_id OR EXISTS(SELECT 1 FROM event_invitations i WHERE i.event_id=e.id AND i.invited_user_id=u.id
-          AND i.revoked_at IS NULL AND i.rsvp_status<>'DECLINED'))
+        (u.id=e.host_user_id OR EXISTS(SELECT 1 FROM event_invitations i WHERE i.event_id=e.id
+          AND i.revoked_at IS NULL AND i.rsvp_status<>'DECLINED'
+          AND (i.invited_user_id=u.id OR i.invited_person_id=u.person_id)))
       WHERE e.id=$1 AND e.starts_at>NOW() AND ${eventVisibility()}
         AND e.starts_at-(minutes*INTERVAL '1 minute')>NOW()
       ON CONFLICT(event_id,event_version,recipient_user_id,offset_minutes) DO NOTHING`,[event.id]);
@@ -76,7 +84,8 @@ export class CalendarDeliveryService implements OnModuleInit, OnModuleDestroy {
       SELECT e.id,e.version,u.id,(e.starts_at AT TIME ZONE 'Asia/Kathmandu')::date,
         (((e.starts_at AT TIME ZONE 'Asia/Kathmandu')::date+TIME '08:00') AT TIME ZONE 'Asia/Kathmandu')
       FROM calendar_events e JOIN user_accounts u ON (u.id=e.host_user_id OR EXISTS(
-        SELECT 1 FROM event_invitations i WHERE i.event_id=e.id AND i.invited_user_id=u.id AND i.revoked_at IS NULL AND i.rsvp_status<>'DECLINED'))
+        SELECT 1 FROM event_invitations i WHERE i.event_id=e.id AND i.revoked_at IS NULL AND i.rsvp_status<>'DECLINED'
+          AND (i.invited_user_id=u.id OR i.invited_person_id=u.person_id)))
       WHERE e.id=$1 AND e.recurrence_rule_id IS NULL AND ($2::uuid IS NULL OR u.id=$2) AND ${eventVisibility()}
         AND (e.starts_at AT TIME ZONE 'Asia/Kathmandu')::date>=(NOW() AT TIME ZONE 'Asia/Kathmandu')::date
       ON CONFLICT(event_id,event_version,recipient_user_id) DO UPDATE SET status='PENDING'
@@ -91,8 +100,9 @@ export class CalendarDeliveryService implements OnModuleInit, OnModuleDestroy {
       const eligible=(await client.query(`SELECT 1 FROM calendar_events e JOIN user_accounts u ON u.id=$2
         WHERE e.id=$1 AND e.version=$3 AND e.lifecycle_state='ACTIVE' AND ${eventVisibility()}
           AND (NOW() AT TIME ZONE 'Asia/Kathmandu')::date=$4::date
-          AND (u.id=e.host_user_id OR EXISTS(SELECT 1 FROM event_invitations i WHERE i.event_id=e.id AND i.invited_user_id=u.id
-            AND i.revoked_at IS NULL AND i.rsvp_status<>'DECLINED'))`,[event.id,job.recipient_user_id,job.event_version,job.local_date])).rows.length;
+          AND (u.id=e.host_user_id OR EXISTS(SELECT 1 FROM event_invitations i WHERE i.event_id=e.id
+            AND i.revoked_at IS NULL AND i.rsvp_status<>'DECLINED'
+            AND (i.invited_user_id=u.id OR i.invited_person_id=u.person_id)))`,[event.id,job.recipient_user_id,job.event_version,job.local_date])).rows.length;
       if(!eligible){await client.query("UPDATE calendar_event_day_reminders SET status='SKIPPED' WHERE id=$1",[job.id]);continue;}
       const outbox=await this.recordNotice(event,'CALENDAR_EVENT_DAY_REMINDER',event.host_user_id,client,job.recipient_user_id);
       if(publicationOutboxId)await client.query(`UPDATE calendar_notification_recipients nr SET suppress_push=TRUE WHERE nr.outbox_id=$1
@@ -126,7 +136,8 @@ export class CalendarDeliveryService implements OnModuleInit, OnModuleDestroy {
           const eligible=(await client.query(`SELECT 1 FROM calendar_events e JOIN user_accounts u ON u.id=$2
             WHERE e.id=$1 AND e.version=$3 AND e.lifecycle_state='ACTIVE' AND e.starts_at>NOW()
               AND ${eventVisibility()} AND (u.id=e.host_user_id OR EXISTS(SELECT 1 FROM event_invitations i
-                WHERE i.event_id=e.id AND i.invited_user_id=u.id AND i.revoked_at IS NULL AND i.rsvp_status<>'DECLINED'))
+                WHERE i.event_id=e.id AND i.revoked_at IS NULL AND i.rsvp_status<>'DECLINED'
+                AND (i.invited_user_id=u.id OR i.invited_person_id=u.person_id)))
               AND NOT EXISTS(SELECT 1 FROM calendar_event_day_reminders d WHERE d.event_id=e.id AND d.event_version=e.version
                 AND d.recipient_user_id=u.id AND d.due_at=(SELECT due_at FROM calendar_event_reminders WHERE id=$4::uuid))`,
             [e.id,job.recipient_user_id,job.event_version,job.id])).rows.length;

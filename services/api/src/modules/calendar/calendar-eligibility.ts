@@ -8,7 +8,8 @@ export function eventVisibility(e = 'e', u = 'u'): string {
     OR (${e}.audience_scope='BRANCH' AND EXISTS(SELECT 1 FROM user_roles br WHERE br.user_id=${u}.id
       AND br.branch_id=${e}.branch_id AND br.role NOT IN ('GUEST','REGISTERED_USER')))
     OR (${e}.audience_scope IN ('PRIVATE','INVITED_ONLY','FAMILY','IMMEDIATE_FAMILY') AND EXISTS(
-      SELECT 1 FROM event_invitations i WHERE i.event_id=${e}.id AND i.invited_user_id=${u}.id AND i.revoked_at IS NULL))
+      SELECT 1 FROM event_invitations i WHERE i.event_id=${e}.id AND i.revoked_at IS NULL
+        AND (i.invited_user_id=${u}.id OR i.invited_person_id=${u}.person_id)))
     OR (${e}.audience_scope IN ('FAMILY','IMMEDIATE_FAMILY') AND EXISTS(
       SELECT 1 FROM user_accounts host WHERE host.id=${e}.host_user_id AND (
         EXISTS(SELECT 1 FROM parent_links pl WHERE pl.confidence='VERIFIED' AND
@@ -23,12 +24,14 @@ export function calendarNoticeEligibility(nr = 'nr', o = 'o', e = 'e', u = 'u'):
   return `${nr}.event_version=${e}.version AND ${eventVisibility(e,u)}
     AND (${o}.action<>'CALENDAR_EVENT_RSVP_CHANGED' OR ${u}.id=${e}.host_user_id)
     AND (${u}.id=${e}.host_user_id OR EXISTS(SELECT 1 FROM event_invitations ci
-      WHERE ci.event_id=${e}.id AND ci.invited_user_id=${u}.id AND ci.revoked_at IS NULL))
+      WHERE ci.event_id=${e}.id AND ci.revoked_at IS NULL
+        AND (ci.invited_user_id=${u}.id OR ci.invited_person_id=${u}.person_id)))
     AND ((${o}.action='CALENDAR_EVENT_CANCELLED' AND ${e}.lifecycle_state='CANCELLED')
       OR (${o}.action<>'CALENDAR_EVENT_CANCELLED' AND ${e}.lifecycle_state='ACTIVE'))
     AND (${o}.action NOT IN ('CALENDAR_EVENT_REMINDER_DUE','CALENDAR_EVENT_DAY_REMINDER') OR
       ((${o}.action<>'CALENDAR_EVENT_REMINDER_DUE' OR ${e}.starts_at>NOW()) AND NOT EXISTS(
-      SELECT 1 FROM event_invitations declined WHERE declined.event_id=${e}.id AND declined.invited_user_id=${u}.id
+      SELECT 1 FROM event_invitations declined WHERE declined.event_id=${e}.id
+        AND (declined.invited_user_id=${u}.id OR declined.invited_person_id=${u}.person_id)
         AND declined.rsvp_status='DECLINED' AND declined.revoked_at IS NULL)))`;
 }
 export function verifiedCalendarIdentity(alias = 'u'): string {
