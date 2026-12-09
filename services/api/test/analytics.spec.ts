@@ -79,6 +79,14 @@ describe('E5-5 Pilot Analytics (A-14)', () => {
           AnalyticsEventName.EVENT_PUBLISHED,
           { type: EventType.BRATABANDHA, audience_preset: 'FAMILY', recipient_bucket: '11-50' },
         ],
+        [
+          AnalyticsEventName.EVENT_PUBLISHED,
+          { type: EventType.KUL_PUJA, audience_preset: 'GENEALOGY_DEFAULT', recipient_bucket: '1-10' },
+        ],
+        [
+          AnalyticsEventName.EVENT_PUBLISHED,
+          { type: EventType.BIWAHA, audience_preset: 'GENEALOGY_BOTH_FAMILIES', recipient_bucket: '51+' },
+        ],
         [AnalyticsEventName.PUSH_RECEIVED, { kind: 'reminder', lag_bucket: '< 1 min' }],
         [AnalyticsEventName.PUSH_OPENED, { kind: 'event' }],
         [AnalyticsEventName.RSVP_SUBMITTED, { response: 'GOING', via: 'self', first_or_change: 'first' }],

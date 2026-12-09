@@ -18,7 +18,7 @@ import {
   syncLateClaimerReminders,
 } from './calendar-eligibility';
 import { SqlQueryExecutor } from './calendar-late-claimer';
-import { assertOrganizerLinkedForFamilyScope } from './calendar-organizer-policy';
+import { assertOrganizerLinkedForFamilyScope, isFamilyAudienceScope } from './calendar-organizer-policy';
 import { buildCalendarEventRoster, CalendarRosterRow } from './calendar-roster';
 import { allowedFields, textField, uuid } from '../../common/validation/request-fields';
 
@@ -110,6 +110,11 @@ export class CalendarService {
   }
   async previewInvitations(userId:string,body:any,client?:any){
     if(body?.audienceSelection!==undefined)return this.audiences.preview(userId,body);
+    if(!body||typeof body!=='object'||Array.isArray(body))throw new BadRequestException('Unexpected request fields');
+    if(body.invitedUserIds===undefined&&(body.audienceScope===undefined||isFamilyAudienceScope(body.audienceScope))){
+      allowedFields(body,['audienceScope','branchId']);
+      return this.audiences.preview(userId,{...body,audienceSelection:{type:'DEFAULT'}});
+    }
     allowedFields(body,['invitedUserIds','audienceScope','branchId']);
     const ids=body.invitedUserIds??[];
     if(!Array.isArray(ids)||ids.length>100||new Set(ids).size!==ids.length)throw new BadRequestException('Select up to 100 distinct invitees');
@@ -254,7 +259,12 @@ export class CalendarService {
       }
       // Replay precedes time-sensitive validation and preview consumption.
       const date=await this.validate(payload,client);
-      const confirmed=dto.audienceSelection!==undefined?await this.audiences.confirm(userId,dto,client):null;
+      const useDefaultPreset=dto.audienceSelection===undefined&&dto.audiencePreviewId===undefined&&dto.invitedUserIds===undefined&&isFamilyAudienceScope(dto.audienceScope);
+      const confirmed=dto.audienceSelection!==undefined
+        ?await this.audiences.confirm(userId,dto,client)
+        :useDefaultPreset
+          ?await this.audiences.createAndConfirmDefault(userId,dto.audienceScope,dto.branchId??null,client)
+          :null;
       const preview=confirmed??await this.previewInvitations(userId,{invitedUserIds:dto.invitedUserIds??[],audienceScope:dto.audienceScope,branchId:dto.branchId},client);
       const e=(await client.query(`INSERT INTO calendar_events(host_user_id,title,description,event_type,audience_scope,branch_id,location,
         date_bs,tithi_year_bs,tithi_month_bs,tithi_paksha,tithi_number,is_public,provenance,starts_at,reminder_offsets)
@@ -269,8 +279,9 @@ export class CalendarService {
       await this.revision(e,'CALENDAR_EVENT_CREATED',userId,client);
       if(creationKey)await client.query(`UPDATE calendar_create_receipts SET event_id=$3
         WHERE account_id=$1 AND operation='CREATE_EVENT' AND creation_key=$2`,[userId,creationKey,e.id]);
-      const audiencePreset: AnalyticsAudiencePreset = dto.audienceSelection
-        ? (`GENEALOGY_${dto.audienceSelection.type}` as AnalyticsAudiencePreset)
+      const effectiveSelection = dto.audienceSelection ?? (useDefaultPreset ? { type: 'DEFAULT' as const } : undefined);
+      const audiencePreset: AnalyticsAudiencePreset = effectiveSelection
+        ? (`GENEALOGY_${effectiveSelection.type}` as AnalyticsAudiencePreset)
         : dto.audienceScope;
       const totalRecipients = preview.recipients.length + (confirmed?.unclaimedPersonIds?.length ?? 0);
       publishedMeta = {
