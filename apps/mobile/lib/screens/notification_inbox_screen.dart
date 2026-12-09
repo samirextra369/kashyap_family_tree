@@ -1,12 +1,16 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import '../localization/launch_copy.dart';
 import '../theme/app_theme.dart';
 import '../services/calendar_time.dart';
 import '../services/genealogy_api_service.dart';
+import '../services/oem_battery_service.dart';
 import 'chat_screen.dart';
 import 'my_change_requests_screen.dart';
 import 'community_screen.dart';
 import 'calendar_events_screen.dart';
 import 'calendar_event_detail_screen.dart';
+import 'oem_battery_checklist_screen.dart';
 import 'person_search_screen.dart';
 import 'official_notices_screen.dart';
 
@@ -14,12 +18,15 @@ class NotificationInboxScreen extends StatefulWidget {
   final GenealogyApiService apiService;
   final Future<bool> Function()? onEnablePush;
   final Future<void> Function()? onDisablePush;
-  const NotificationInboxScreen({super.key, required this.apiService, this.onEnablePush, this.onDisablePush});
+  final OemBatteryService? oemBatteryService;
+  const NotificationInboxScreen({super.key, required this.apiService, this.onEnablePush, this.onDisablePush, this.oemBatteryService});
   @override
   State<NotificationInboxScreen> createState() => _NotificationInboxScreenState();
 }
 
 class _NotificationInboxScreenState extends State<NotificationInboxScreen> {
+  late final OemBatteryService _oemService =
+      widget.oemBatteryService ?? OemBatteryService();
   List<dynamic> _items=[];
   String? _cursor,_error;
   Map<String,dynamic>? _preferences;
@@ -68,6 +75,16 @@ class _NotificationInboxScreenState extends State<NotificationInboxScreen> {
     finally{if(mounted)setState(()=>_busy=false);}
   }
 
+  Future<void> _openOemChecklist() async {
+    if (!mounted || defaultTargetPlatform != TargetPlatform.android) return;
+    await Navigator.push<void>(
+      context,
+      MaterialPageRoute<void>(
+        builder: (_) => OemBatteryChecklistScreen(service: _oemService),
+      ),
+    );
+  }
+
   Future<void> _preference(String key,bool value) async {
     setState(()=>_busy=true);
     try {final prefs=await widget.apiService.requestJson('/notifications/preferences',method:'PATCH',data:{key:value});
@@ -87,8 +104,16 @@ class _NotificationInboxScreenState extends State<NotificationInboxScreen> {
           OutlinedButton(onPressed:_busy?null:() async {
             setState(() { _busy=true; _pushStatus=null; });
             try { final enabled=await widget.onEnablePush!();
-              if(mounted) { setState(()=>_pushStatus=enabled?'उपकरण सूचना सक्रिय भयो (Device notifications enabled)'
-                :'अहिले सक्रिय भएन। उपकरणको अनुमति जाँच गर्नुहोस् वा पछि फेरि प्रयास गर्नुहोस्। (Not enabled yet. Check device permission or try again later.)'); }
+              if(!mounted) return;
+              setState(()=>_pushStatus=enabled?'उपकरण सूचना सक्रिय भयो (Device notifications enabled)'
+                :'अहिले सक्रिय भएन। उपकरणको अनुमति जाँच गर्नुहोस् वा पछि फेरि प्रयास गर्नुहोस्। (Not enabled yet. Check device permission or try again later.)');
+              if (enabled && defaultTargetPlatform == TargetPlatform.android) {
+                final alreadyShown = await _oemService.hasShownChecklist();
+                if (!alreadyShown && mounted) {
+                  await _oemService.markChecklistShown();
+                  await _openOemChecklist();
+                }
+              }
             } catch (_) { if(mounted) { setState(()=>_pushStatus='उपकरण सूचना उपलब्ध छैन (Device notifications unavailable)'); } }
             finally { if(mounted) { setState(()=>_busy=false); } }
           },child:const Text('उपकरण सूचना खोल्नुहोस् (Enable)')),
@@ -102,6 +127,23 @@ class _NotificationInboxScreenState extends State<NotificationInboxScreen> {
         ]),
         if(_pushStatus!=null)Text(_pushStatus!),
       ],
+      if(defaultTargetPlatform == TargetPlatform.android)
+        ListTile(
+          key: const ValueKey('oem-battery-checklist-tile'),
+          dense: true,
+          contentPadding: EdgeInsets.zero,
+          leading: const Icon(Icons.battery_saver_outlined),
+          title: Text(context.launchText(
+            ne: 'पृष्ठभूमि सूचना जाँचसूची',
+            en: 'Background notification checklist',
+          )),
+          subtitle: Text(context.launchText(
+            ne: 'रिमाइन्डर समयमै आउन ब्याट्री सेटिङ जाँच गर्नुहोस्',
+            en: 'Keep reminders reliable on this device',
+          )),
+          trailing: const Icon(Icons.chevron_right),
+          onTap: _busy ? null : _openOemChecklist,
+        ),
       if(_preferences!=null)ExpansionTile(title:const Text('सूचना प्राथमिकताहरू (Preferences)'),children:[
         for(final item in const <(String,String)>[
           ('inAppEnabled','इन एप सूचना (In app)'),('workflowEnabled','दाबी र संशोधन (Workflows)'),

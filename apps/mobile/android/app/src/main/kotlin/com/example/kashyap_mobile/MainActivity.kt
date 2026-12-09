@@ -6,7 +6,11 @@ import android.widget.FrameLayout
 import android.widget.MediaController
 import android.widget.VideoView
 import java.io.File
+import android.content.ComponentName
 import android.content.Intent
+import android.net.Uri
+import android.os.Build
+import android.provider.Settings
 import android.util.Base64
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
@@ -70,8 +74,121 @@ class MainActivity : FlutterActivity() {
         reelDialog?.dismiss()
         super.onDestroy()
     }
+    private fun tryStartIntents(intents: List<Intent>): Boolean {
+        for (intent in intents) {
+            try {
+                startActivity(intent)
+                return true
+            } catch (_: Exception) {
+                // Continue to the next vendor-specific or standard settings intent.
+            }
+        }
+        return false
+    }
+
+    private fun vendorToken(): String =
+        "${Build.MANUFACTURER.orEmpty()} ${Build.BRAND.orEmpty()}".lowercase()
+
+    private fun batteryIntents(): List<Intent> {
+        val vendor = vendorToken()
+        val appLabel = try {
+            applicationInfo.loadLabel(packageManager).toString()
+        } catch (_: Exception) {
+            packageName
+        }
+        val intents = mutableListOf<Intent>()
+        if (vendor.contains("xiaomi") || vendor.contains("redmi") || vendor.contains("poco")) {
+            intents.add(Intent().apply {
+                component = ComponentName(
+                    "com.miui.powerkeeper",
+                    "com.miui.powerkeeper.ui.HiddenAppsConfigActivity"
+                )
+                putExtra("package_name", packageName)
+                putExtra("package_label", appLabel)
+            })
+        } else if (vendor.contains("samsung")) {
+            intents.add(Intent().apply {
+                component = ComponentName(
+                    "com.samsung.android.lool",
+                    "com.samsung.android.sm.battery.ui.BatteryActivity"
+                )
+            })
+            intents.add(Intent().apply {
+                component = ComponentName(
+                    "com.samsung.android.lool",
+                    "com.samsung.android.sm.ui.battery.BatteryActivity"
+                )
+            })
+            intents.add(Intent().apply {
+                component = ComponentName(
+                    "com.samsung.android.sm",
+                    "com.samsung.android.sm.battery.ui.BatteryActivity"
+                )
+            })
+        } else if (vendor.contains("oneplus") || vendor.contains("oppo") || vendor.contains("realme")) {
+            intents.add(Intent().apply {
+                component = ComponentName(
+                    "com.oplus.battery",
+                    "com.oplus.powermanager.fuelgaue.PowerUsageModelActivity"
+                )
+            })
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+            intents.add(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))
+        }
+        return intents
+    }
+
+    private fun autostartIntents(): List<Intent> {
+        val vendor = vendorToken()
+        val components = when {
+            vendor.contains("xiaomi") || vendor.contains("redmi") || vendor.contains("poco") -> listOf(
+                ComponentName("com.miui.securitycenter", "com.miui.permcenter.autostart.AutoStartManagementActivity")
+            )
+            vendor.contains("realme") || vendor.contains("oppo") -> listOf(
+                ComponentName("com.oplus.safecenter", "com.oplus.safecenter.permission.startup.StartupAppListActivity"),
+                ComponentName("com.coloros.safecenter", "com.coloros.safecenter.permission.startup.StartupAppListActivity"),
+                ComponentName("com.coloros.safecenter", "com.coloros.safecenter.startupapp.StartupAppListActivity"),
+                ComponentName("com.oppo.safe", "com.oppo.safe.permission.startup.StartupAppListActivity")
+            )
+            vendor.contains("vivo") || vendor.contains("iqoo") -> listOf(
+                ComponentName("com.iqoo.secure", "com.iqoo.secure.ui.phoneoptimize.AddWhiteListActivity"),
+                ComponentName("com.vivo.permissionmanager", "com.vivo.permissionmanager.activity.BgStartUpManagerActivity"),
+                ComponentName("com.iqoo.secure", "com.iqoo.secure.ui.phoneoptimize.BgStartUpManagerActivity")
+            )
+            vendor.contains("oneplus") -> listOf(
+                ComponentName("com.oneplus.security", "com.oneplus.security.chainlaunch.view.ChainLaunchAppListActivity"),
+                ComponentName("com.oplus.safecenter", "com.oplus.safecenter.permission.startup.StartupAppListActivity")
+            )
+            vendor.contains("huawei") || vendor.contains("honor") -> listOf(
+                ComponentName("com.huawei.systemmanager", "com.huawei.systemmanager.startupmgr.ui.StartupNormalAppListActivity"),
+                ComponentName("com.huawei.systemmanager", "com.huawei.systemmanager.optimize.process.ProtectActivity"),
+                ComponentName("com.huawei.systemmanager", "com.huawei.systemmanager.appcontrol.activity.StartupAppControlActivity")
+            )
+            else -> emptyList()
+        }
+        return components.map { component -> Intent().apply { this.component = component } }
+    }
+
+    private fun openAppSettingsIntent(): Intent =
+        Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
+            data = Uri.fromParts("package", packageName, null)
+        }
+
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "kashyap/oem_battery").setMethodCallHandler { call, result ->
+            when (call.method) {
+                "getDeviceBrand" -> result.success(mapOf(
+                    "manufacturer" to (Build.MANUFACTURER ?: ""),
+                    "brand" to (Build.BRAND ?: "")
+                ))
+                "openBatterySettings" -> result.success(tryStartIntents(batteryIntents()))
+                "openAutostartSettings" -> result.success(tryStartIntents(autostartIntents()))
+                "openAppSettings" -> result.success(tryStartIntents(listOf(openAppSettingsIntent())))
+                else -> result.notImplemented()
+            }
+        }
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "kashyap/chat_attachments").setMethodCallHandler { call, result ->
             if (call.method == "playReel") {
                 val bytes = call.arguments as? ByteArray
