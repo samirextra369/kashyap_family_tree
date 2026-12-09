@@ -42,7 +42,10 @@ Refs: 02 §4.8 and I-11, AC-REV-2…5 (14), 07 G-02/G-03, 11 (`event_audience_st
      - If people are newly reachable, the organizer gets one in-app inbox item with a count only ("N relatives are now reachable"), and no push.
      - Clear the flag in the same transaction.
    - On error: the job keeps the flag set (fail closed), increments `attempts`, and retries with backoff.
-3. **Dispatcher fence**:
+3. **Dispatcher fence**. Update 9 Dec, after E0-6: calendar pushes now go through the **batched lane** `notifications/push-batch.service.ts`. The dispatcher injects the calendar eligibility SQL into that lane, and the lane marks ineligible dispatches `SKIPPED`, which is terminal. So **do not** put the stale check inside `calendarNoticeEligibility()`: that would permanently drop reminders for people who are still invited. Instead:
+   - In the lane, keep dispatches for events with `audience_stale_since IS NOT NULL` `PENDING`, with `next_retry_at = now() + 60 s`. That is the same non-terminal path quiet hours use, and the retry budget is untouched. Apply this in both the claim-time decision and the per-chunk recheck just before `sendBatch`. Make the per-chunk recheck read the event rows `FOR SHARE` (race, item 4).
+   - Keep the per-dispatch path for non-FCM providers consistent too. Original text follows.
+
    - In the per-recipient calendar check in `notification-dispatcher.service.ts`, if the event's `audience_stale_since` is set, throw `CalendarPushDeferred(now + 60 s)`. This applies on every path, including the provider's per-device `eligibilityOnly` re-check, so no push goes out for a stale event.
    - In `calendar-delivery.service.ts`, the due-reminder `SELECT`s skip stale events, so their rows stay `PENDING` and are emitted after the flag clears.
    - The inbox read path needs no change.

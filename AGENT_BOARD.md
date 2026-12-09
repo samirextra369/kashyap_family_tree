@@ -1,6 +1,6 @@
 # Agent board
 
-Supervisor: **Claude Code (Opus)**. It writes story specs, reviews every branch, runs the real tests, and merges into `feat/application-completion`. It implements only critical work (privacy or trust-model core) or work an agent failed at. Builders: **two agy instances** (trial from 9 Dec 2026; Claude Sonnet is the fallback). **agy is paused: its account ran out of AI credits on 9 Dec 2026.** Sonnet builds until the user restores agy credits. **opencode is paused** (free models only, usage-capped).
+Supervisor: **Claude Code (Opus)**. It writes story specs, reviews every branch, runs the real tests, and merges into `feat/application-completion`. It implements only critical work (privacy or trust-model core) or work an agent failed at. Builders: **two agy instances** (trial from 9 Dec 2026; Claude Sonnet is the fallback). agy credits restored on 9 Dec 2026: **two agy agents, one story each** (user's instruction). Sonnet is not used unless the user says so. **opencode is paused** (free models only, usage-capped).
 Rules for everyone: `AGENTS.md`. Story specs: `docs/redesign/16-R0-Backlog.md`. Acceptance criteria: `docs/redesign/14-Acceptance-Criteria.md`.
 
 ## Lanes (one agent per module area at a time, so branches never conflict)
@@ -24,7 +24,7 @@ Anything outside your lane (`app.module.ts`, `package.json`, `pnpm-lock.yaml`, a
 | E0-4 strict TS, `any` ratchet, boundary ratchet | Supervisor | Done (this commit) | Jest-based because ESLint is not set up; `auth/index.ts` is the public surface |
 | E0-4b restore ESLint (flat config, typescript-eslint) | Sonnet | Merged (`455b5f97`) | 0 errors, 158 warnings (6 rules at warn); CI lint step; admin lint skipped |
 | E0-5 chat push via Redis pub/sub | Sonnet | Merged (`4a8bd236`) | Review fix: 10 s auth re-check (closes revoked sockets in about 10.6 s) |
-| E0-6 push batching | Sonnet (agy out of credits) | **In progress** | Migration 082 reserved. Fake FCM; 10,000 reminders by 08:15 |
+| E0-6 push batching | Sonnet | Merged (`1385df23`, fix `306e5475`) | Supervisor fixes: INVALID_ARGUMENT keeps tokens; per-process parallelism cap |
 | E4-1 RSVP roster | agy | Merged (`a750df58`) | Organizer-only `GET /calendar/events/:id/roster` |
 | E4-6 unlinked organizer, late claimers | agy #1 | Merged (`c3d22717`) | Supervisor fix: reminder sync outside the event-locked transaction |
 | E2-6 device-local start time + E2-5 BS-only dates | Sonnet | Merged (`bd0c95b8`) | Supervisor fix: death-date label guard. 083 unused. Mobile display not built |
@@ -34,9 +34,10 @@ Anything outside your lane (`app.module.ts`, `package.json`, `pnpm-lock.yaml`, a
 | E1-2 minor defaults 16–17 | Sonnet | Merged (`16f888ef`) | Migration 078; `MinorPolicyService` via `'../profile'` for other lanes |
 | E4-2 event card | agy #2 | Merged (`0b08fe4e`) | Passed review with no fixes. Migration 079 |
 | E4-3 event group | agy #2 | Merged (`81524c06`) | Supervisor fix: migration renumbered 080 → 081 (parallel clash) |
+| E3-2 Find my family (scoped, rate limits) | agy #2 | **In progress** | Migration 087 reserved. Also fixes the create-person candidate leak |
 | E3-1 matching and transliteration | Sonnet | Merged (`245ed874`) | Migration 084. Dart copy is generated (CI-only check) |
-| E3-6 revert cascade | Sonnet (supervisor spec) | Starts after E0-6 merges (both touch the push dispatcher) | Critical. Spec: `docs/redesign/specs/E3-6-revert-cascade.md`. Migration 085 |
-| E3-7 relatives visibility | Sonnet (supervisor spec) | **In progress** | Critical. Spec: `docs/redesign/specs/E3-7-relatives-visibility.md`. Migration 086 |
+| E3-6 revert cascade | agy #1 | **In progress** | Critical. Spec: `docs/redesign/specs/E3-6-revert-cascade.md`. Migration 085 |
+| E3-7 relatives visibility | Sonnet | Merged (`09833970`) | Critical. Spec: `docs/redesign/specs/E3-7-relatives-visibility.md`. Migration 086 |
 
 ## Capacity
 At most **two builder agents run at once** (5.6 GB laptop), and one agy run at a time. agy owns two lanes, so its stories run in this order: E4-1 → E1-3 → E4-6 → E0-3b → E2-6 → E2-5.
@@ -48,12 +49,13 @@ At most **two builder agents run at once** (5.6 GB laptop), and one agy run at a
 
 ## Follow-ups from reviews
 - **E3-2:** the create-person duplicate stop (`POST /people`, admins and verifiers) returns full `candidateMatches`, including Persons hidden from the actor. This is pre-existing. Return neutral candidates and no scores (doc 15 §7).
+- **E3-7 product check:** divorced and separated spouses count as one kinship hop (mirrors the immediate-family rule).
 - **Change requests:** gender defaults to `MALE` when missing. With the E3-1 sex signal, this penalises real female duplicates. Make the default unknown.
 - **person_names writers outside genealogy** (auth, change requests, seed) don't set match keys. The startup backfill and trigram fallback cover them; a periodic backfill tick would close the gap.
-- **Mobile:** show `deviceLocal.label`, the BS-only labels and event-group and event-card UI. Needs a time-zone plugin.
+- **Mobile:** add the RELATIVES option to the privacy screen (unknown values are not preselected today). Show `deviceLocal.label`, the BS-only labels and event-group and event-card UI. Needs a time-zone plugin.
 
 ## Migration numbers
-The supervisor reserves a number for each story in its prompt (parallel agents clashed on 080). Next free: 087 (083 was reserved but unused).
+The supervisor reserves a number for each story in its prompt (parallel agents clashed on 080). Next free: 088 (083 was reserved but unused).
 
 ## Test notes
 - Run `calendar-audience.integration.spec.ts` on its own: inside a large hosted batch it timed out (7 of 10 failed after 19 min), alone it passes 10/10.
