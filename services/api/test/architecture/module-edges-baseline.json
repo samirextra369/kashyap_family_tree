@@ -44,7 +44,6 @@
  "modules/chat/chat.gateway.ts -> modules/auth/membership.policy",
  "modules/chat/chat.service.ts -> modules/auth/decorators/current-user.decorator",
  "modules/chat/chat.service.ts -> modules/auth/membership.policy",
- "modules/chat/chat.service.ts -> modules/calendar/calendar-eligibility",
  "modules/chat/chat.service.ts -> modules/genealogy/genealogy.service",
  "modules/chat/chat.service.ts -> modules/genealogy/privacy/privacy-engine.service",
  "modules/chat/direct-chat-safety.ts -> modules/genealogy/privacy/privacy-engine.service",
