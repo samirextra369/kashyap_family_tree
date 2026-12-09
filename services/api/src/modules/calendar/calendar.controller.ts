@@ -86,8 +86,9 @@ export class CalendarController {
     @Query('monthBs') monthBs?: string,
     @Query('branchId') branchId?: string,
     @Query('audienceScope') audienceScope?: EventAudienceScope,
+    @Query('tz') tz?: string,
   ): Promise<CalendarEventDetailDto[]> {
-    return this.calendarService.listEvents(user, { branchId, audienceScope, yearBs: yearBs === undefined ? undefined : Number(yearBs), monthBs: monthBs === undefined ? undefined : Number(monthBs) });
+    return this.calendarService.listEvents(user, { branchId, audienceScope, tz, yearBs: yearBs === undefined ? undefined : Number(yearBs), monthBs: monthBs === undefined ? undefined : Number(monthBs) });
   }
 
   @Get('period')
@@ -102,8 +103,9 @@ export class CalendarController {
   async getEvent(
     @Param('id') id: string,
     @CurrentUser() user: AuthenticatedUser,
+    @Query('tz') tz?: string,
   ): Promise<CalendarEventDetailDto> {
-    return this.calendarService.getEventById(id, user);
+    return this.calendarService.getEventById(id, user, tz);
   }
 
   @Post('events/:id/rsvp')

@@ -146,6 +146,7 @@ describe('Genealogy Core & Duplicate Governance Integration (Real PostgreSQL / D
         generation: overrides.generation || 4,
         birthYearBs: overrides.birthYearBs || 2040,
         birthDateBs: overrides.birthDateBs || '2040-01-01',
+        birthDateAd: overrides.birthDateAd,
         birthPlace: overrides.birthPlace || 'पोखरा',
         moolGhar: overrides.moolGhar || 'कास्की',
         justificationReason: overrides.justificationReason || 'प्रशासनिक परीक्षण दर्ता - नयाँ व्यक्ति प्रविष्टि',
@@ -417,6 +418,26 @@ describe('Genealogy Core & Duplicate Governance Integration (Real PostgreSQL / D
       );
       expect(csvExport.totalRecords).toBeGreaterThan(0);
       expect(Array.isArray(csvExport.persons)).toBe(true);
+    });
+  });
+  describe('CAL-08 BS-only historical dates (AC-CAL-08-1)', () => {
+    it('stores a pre-BS-2000 birth with no AD date and labels it BS only', async () => {
+      const p = await createTestPerson({ livingStatus: LivingStatus.DECEASED, birthYearBs: 1985, birthDateBs: '1985-05-10' });
+      const read = await genealogyService.getPersonById(p.id, { userId: superAdminUser.id, roles: [Role.SUPER_ADMIN] });
+      expect(read.birthDateBs).toBe('1985-05-10');
+      expect(read.birthDateAd ?? null).toBeNull();
+      expect(read.birthDateBsOnly).toBe(true);
+      expect(read.birthDateLabel).toBe('1985-05-10 BS (BS only)');
+      const row = (await db.query('SELECT birth_date_ad FROM persons WHERE id=$1', [p.id])).rows[0];
+      expect(row.birth_date_ad).toBeNull();
+    });
+
+    it('rejects an AD date beside a BS-only date and keeps in-table dates unflagged', async () => {
+      await expect(createTestPerson({ birthYearBs: 1985, birthDateBs: '1985-05-10', birthDateAd: '1928-08-26' })).rejects.toThrow(/no AD date/);
+      const p = await createTestPerson({ birthYearBs: 2040, birthDateBs: '2040-01-01' });
+      const read = await genealogyService.getPersonById(p.id, { userId: superAdminUser.id, roles: [Role.SUPER_ADMIN] });
+      expect(read.birthDateBsOnly).toBe(false);
+      expect(read.birthDateLabel).toBeUndefined();
     });
   });
 });
