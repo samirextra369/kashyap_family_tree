@@ -1,3 +1,8 @@
 /** Public surface of the application-settings module. */
 export { ApplicationSettingsService } from './application-settings.service';
-export { BS_CONVERSION_APPROVED_KEY, RELATIVES_MAX_DISTANCE_KEY } from './application-settings.catalog';
+export {
+  AUTO_PROPOSE_THRESHOLD_KEY,
+  BS_CONVERSION_APPROVED_KEY,
+  MUTUAL_CONSENT_BRANCHES_KEY,
+  RELATIVES_MAX_DISTANCE_KEY,
+} from './application-settings.catalog';
