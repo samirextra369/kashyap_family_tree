@@ -35,6 +35,7 @@ Anything outside your lane (`app.module.ts`, `package.json`, `pnpm-lock.yaml`, a
 | E4-2 event card | agy #2 | Merged (`0b08fe4e`) | Passed review with no fixes. Migration 079 |
 | E4-3 event group | agy #2 | Merged (`81524c06`) | Supervisor fix: migration renumbered 080 → 081 (parallel clash) |
 | E3-2 Find my family (scoped, rate limits) | agy #2 | Merged (`f4d8a453`) | Migration 087. Also fixed the create-person candidate leak. Passed review with no fixes |
+| F-1 review follow-ups (gender default, name-key tick) | agy #2 | **In progress** | Migration 089 reserved |
 | E2-2 BS conversion gate (audited, default off) | agy #3 | **In progress** | Migration 088. Turning it on needs D-04 approval |
 | E3-1 matching and transliteration | Sonnet | Merged (`245ed874`) | Migration 084. Dart copy is generated (CI-only check) |
 | E3-6 revert cascade | agy #1 | **In progress** | Critical. Spec: `docs/redesign/specs/E3-6-revert-cascade.md`. Migration 085 |
@@ -56,7 +57,7 @@ At most **two builder agents run at once** (5.6 GB laptop), and one agy run at a
 - **Mobile:** add the RELATIVES option to the privacy screen (unknown values are not preselected today). Show `deviceLocal.label`, the BS-only labels and event-group and event-card UI. Needs a time-zone plugin.
 
 ## Migration numbers
-The supervisor reserves a number for each story in its prompt (parallel agents clashed on 080). Next free: 089 (083 was reserved but unused). 088 reserved for E2-2.
+The supervisor reserves a number for each story in its prompt (parallel agents clashed on 080). Next free: 090 (083 was reserved but unused). 088 reserved for E2-2, 089 for F-1.
 
 ## Test notes
 - Run `calendar-audience.integration.spec.ts` on its own: inside a large hosted batch it timed out (7 of 10 failed after 19 min), alone it passes 10/10.
