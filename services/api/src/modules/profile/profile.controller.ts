@@ -111,6 +111,13 @@ export class ProfileController {
     return this.profileService.updatePrivacySettings(user.id, dto);
   }
 
+  @Post('privacy/review-acknowledgement')
+  @Header('Cache-Control', 'private, no-store')
+  @UseGuards(JwtAuthGuard)
+  acknowledgePrivacyReview(@CurrentUser() user: AuthenticatedUser) {
+    return this.profileService.acknowledgeAdultPrivacyPrompt(user.id);
+  }
+
   @Get('preferences')
   @UseGuards(JwtAuthGuard)
   async getPreferences(@CurrentUser() user: AuthenticatedUser): Promise<NotificationPreferencesDto> {

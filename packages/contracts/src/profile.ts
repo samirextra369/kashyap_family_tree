@@ -61,6 +61,10 @@ export interface UserProfileDetailDto {
   roleAssignments: Array<{ role: Role; branchId: string | null }>;
   person?: PersonDetailDto | null;
   privacy?: PrivacySettingsDto;
+  /** Present only for 16-17 year old accounts while age enforcement is on (IAM-08). */
+  minorDefaults?: { active: true; reason: 'AVAILABLE_FROM_AGE_18'; maxScope: Record<'profileVisibility' | 'contactVisibility' | 'addressVisibility' | 'dobVisibility', VisibilityScope> };
+  /** True once, after a minor-registered member turns 18 and until they acknowledge it. */
+  turnedAdultPromptDue?: boolean;
   preferences?: NotificationPreferencesDto;
   createdAt: string;
 }

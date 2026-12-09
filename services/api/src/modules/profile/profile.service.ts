@@ -19,6 +19,7 @@ import {
 } from '@nestjs/common';
 import { APP_CONFIG, AppConfig } from '../../platform/config/app-config';
 import { readPersonalProfile, validatePersonalProfile } from './profile-onboarding';
+import { MINOR_LOCK_REASON, MINOR_MAX_SCOPE, MinorPrivacyField, Queryable, isMinor, loadAccountBirthDate, minorVisibilityLocked, scopeExceeds, todayInNepal, turnedAdultSince } from './minor-policy';
 import { DatabaseService } from '../../database/database.service';
 import { PersonRecord, PersonRepository } from '../../database/repositories/person.repository';
 import { BranchRepository } from '../../database/repositories/branch.repository';
@@ -28,6 +29,7 @@ import { MalwareScannerService, ScanResultStatus } from './malware-scanner.servi
 import { ISmsProvider, SMS_PROVIDER } from '../auth/sms/sms-provider.interface';
 import {
   PrivacySettingsDto,
+  VisibilityScope,
   NotificationPreferencesDto,
   DeleteAccountResponseDto,
   ErrorCode,
@@ -174,6 +176,13 @@ export class ProfileService implements OnModuleInit, OnModuleDestroy {
       addressVisibility: linkedPerson?.address_visibility ?? rawPrivacy.addressVisibility ?? defaultAccountPrivacy,
       dobVisibility: linkedPerson?.dob_visibility ?? rawPrivacy.dobVisibility ?? defaultAccountPrivacy,
     };
+    const minorState = await this.minorState(userId, client);
+    if (minorState.minor) {
+      // Locked defaults: show the effective (clamped) scope, never a wider stored one.
+      for (const key of Object.keys(MINOR_MAX_SCOPE) as MinorPrivacyField[]) {
+        if (scopeExceeds(privacy[key] as VisibilityScope, MINOR_MAX_SCOPE[key])) privacy[key] = MINOR_MAX_SCOPE[key];
+      }
+    }
 
     let avatarUrl: string | undefined;
     if (user.avatar_asset_id) {
@@ -196,10 +205,39 @@ export class ProfileService implements OnModuleInit, OnModuleDestroy {
       person: personDetail,
       privacy,
       privacySettings: privacy,
+      minorDefaults: minorState.minor ? { active: true as const, reason: MINOR_LOCK_REASON, maxScope: { ...MINOR_MAX_SCOPE } } : undefined,
+      turnedAdultPromptDue: minorState.promptDue,
       preferences,
       createdAt: user.created_at ? new Date(user.created_at).toISOString() : new Date().toISOString(),
       updatedAt: user.updated_at ? new Date(user.updated_at).toISOString() : new Date().toISOString(),
     };
+  }
+
+  /** IAM-08 / PRF-10: minor locks and the one-time turning-18 prompt. All false while the switch is off or the AD DOB is unknown. */
+  private async minorState(userId: string, client?: Queryable): Promise<{ minor: boolean; promptDue: boolean }> {
+    if (!this.appConfig?.minAge?.enforcementEnabled) return { minor: false, promptDue: false };
+    const { birthDate, joinedDay, ackAt } = await loadAccountBirthDate(client ?? this.db, userId);
+    const today = todayInNepal();
+    return {
+      minor: isMinor(birthDate, today) === true,
+      promptDue: !ackAt && !!joinedDay && turnedAdultSince(birthDate, joinedDay, today),
+    };
+  }
+
+  /** AC-IAM-08-5: records that the member saw the one-time privacy review prompt. Changes no visibility setting. */
+  async acknowledgeAdultPrivacyPrompt(userId: string) {
+    return this.db.transaction(async client => {
+      const locked = await client.query('SELECT id FROM user_accounts WHERE id = $1 FOR UPDATE', [userId]);
+      if (!locked.rows[0]) throw new NotFoundException('User account not found');
+      if ((await this.minorState(userId, client)).promptDue) {
+        await client.query('UPDATE user_accounts SET adult_privacy_prompt_ack_at = NOW() WHERE id = $1', [userId]);
+        await this.auditOutboxRepo.recordAuditIntent({
+          action: 'ADULT_PRIVACY_PROMPT_ACKNOWLEDGED', entityType: 'USER_ACCOUNT', entityId: userId,
+          actorId: userId, actorRole: 'MEMBER', oldValue: {}, newValue: { acknowledged: true },
+        }, client);
+      }
+      return { turnedAdultPromptDue: false };
+    });
   }
 
   async completePersonalProfile(userId: string, body: unknown) {
@@ -370,6 +408,15 @@ export class ProfileService implements OnModuleInit, OnModuleDestroy {
         addressVisibility: dto.addressVisibility ?? previous.addressVisibility,
         dobVisibility: dto.dobVisibility ?? previous.dobVisibility,
       };
+      if ((await this.minorState(userId, txClient)).minor) {
+        const widened = (Object.keys(MINOR_MAX_SCOPE) as MinorPrivacyField[])
+          .filter(key => dto[key] !== undefined && scopeExceeds(dto[key] as VisibilityScope, MINOR_MAX_SCOPE[key]));
+        if (widened.length) throw minorVisibilityLocked(widened);
+        // Omitted fields are clamped too, so stored values never stay wider than the locked defaults.
+        for (const key of Object.keys(MINOR_MAX_SCOPE) as MinorPrivacyField[]) {
+          if (scopeExceeds(effective[key] as VisibilityScope, MINOR_MAX_SCOPE[key])) effective[key] = MINOR_MAX_SCOPE[key];
+        }
+      }
       // Community sharing also checks the account scopes. Keep any stricter
       // account setting when a linked member edits a different field.
       const accountScope = (key: keyof typeof effective) => {
