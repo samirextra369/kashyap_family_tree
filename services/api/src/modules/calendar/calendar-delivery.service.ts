@@ -1,7 +1,7 @@
 import { Injectable, Logger, OnModuleInit, OnModuleDestroy } from '@nestjs/common';
 import { DatabaseService } from '../../database/database.service';
 import { AuditOutboxRepository } from '../../database/repositories/audit-outbox.repository';
-import { eventVisibility } from './calendar-eligibility';
+import { eventVisibility, syncLateClaimerReminders } from './calendar-eligibility';
 import { runsBackgroundJobs } from '../../platform/runtime/process-role';
 
 @Injectable()
@@ -114,6 +114,7 @@ export class CalendarDeliveryService implements OnModuleInit, OnModuleDestroy {
 
   async emitDueEventDayReminders():Promise<number>{
     return this.db.transaction(async client=>{
+      await syncLateClaimerReminders(client);
       const events=(await client.query(`SELECT e.* FROM calendar_events e WHERE EXISTS(
         SELECT 1 FROM calendar_event_day_reminders d WHERE d.event_id=e.id AND d.status='PENDING' AND d.due_at<=NOW())
         ORDER BY e.id LIMIT 20 FOR UPDATE OF e SKIP LOCKED`)).rows;
@@ -126,6 +127,7 @@ export class CalendarDeliveryService implements OnModuleInit, OnModuleDestroy {
   async emitDueReminders():Promise<number>{
     // Event lock comes first everywhere, avoiding reminder/update lock inversion.
     return this.db.transaction(async client=>{
+      await syncLateClaimerReminders(client);
       const events=(await client.query(`SELECT e.* FROM calendar_events e
         WHERE EXISTS(SELECT 1 FROM calendar_event_reminders s WHERE s.event_id=e.id AND s.status='PENDING' AND s.due_at<=NOW())
         ORDER BY e.id LIMIT 20 FOR UPDATE OF e SKIP LOCKED`)).rows;

@@ -8,7 +8,14 @@ import { DatabaseService } from '../../database/database.service';
 import { AuthenticatedUser } from '../auth/decorators/current-user.decorator';
 import { CreateCalendarEventDto, ResolveCalendarCreationDto, CalendarCreationResolutionDto, CalendarEventDetailDto, CalendarEventRosterDto, CalendarEventRsvpDto, EventAudienceScope, ErrorCode, Role, EventType } from '@kashyap/contracts';
 import { CalendarDeliveryService } from './calendar-delivery.service';
-import { eventVisibility, recurrenceVisibility } from './calendar-eligibility';
+import {
+  eventVisibility,
+  recurrenceVisibility,
+  syncLateClaimerCalendarInbox,
+  syncLateClaimerReminders,
+} from './calendar-eligibility';
+import { SqlQueryExecutor } from './calendar-late-claimer';
+import { assertOrganizerLinkedForFamilyScope } from './calendar-organizer-policy';
 import { buildCalendarEventRoster, CalendarRosterRow } from './calendar-roster';
 import { allowedFields, textField, uuid } from '../../common/validation/request-fields';
 
@@ -59,12 +66,26 @@ export class CalendarService {
     return {...date,offsets};
   }
   private async actor(userId:string,client?:any){
-    const u=(await this.db.query(`SELECT u.*,ARRAY(SELECT role FROM user_roles r WHERE r.user_id=u.id) roles
-      FROM user_accounts u WHERE u.id=$1 AND u.is_active=TRUE AND u.is_suspended=FALSE AND u.deleted_at IS NULL`,[userId],client)).rows[0];
+    const u=(await this.db.query(`SELECT u.*,
+      ARRAY(SELECT role FROM user_roles r WHERE r.user_id=u.id) roles,
+      p.id AS linked_person_id,
+      p.is_archived AS linked_person_archived,
+      p.is_claimed AS linked_person_claimed,
+      p.claimed_user_id AS linked_person_claimed_user_id
+      FROM user_accounts u
+      LEFT JOIN persons p ON p.id=u.person_id
+      WHERE u.id=$1 AND u.is_active=TRUE AND u.is_suspended=FALSE AND u.deleted_at IS NULL`,[userId],client)).rows[0];
     if(!u)throw new ForbiddenException('Active account required');return u;
   }
   private async authorizeScope(userId:string,dto:any,client:any){
     const u=await this.actor(userId,client);
+    assertOrganizerLinkedForFamilyScope(dto?.audienceScope,dto?.audienceSelection!==undefined,{
+      accountId:u.id,
+      personId:u.linked_person_id??null,
+      personArchived:u.linked_person_archived??null,
+      personClaimed:u.linked_person_claimed??null,
+      personClaimedUserId:u.linked_person_claimed_user_id??null,
+    });
     if(dto.audienceScope===EventAudienceScope.BRANCH){
       if(!dto.branchId)throw new BadRequestException('Branch audience requires a branch');
       if(!(await client.query(`SELECT 1 FROM branches b WHERE b.id=$1 AND
@@ -123,14 +144,63 @@ export class CalendarService {
       return (await this.previewInvitations(userId,{...body,invitedUserIds:candidates.map((r:any)=>r.id)},client)).recipients;
     });
   }
-  private async saveInvitations(eventId:string,ids:string[],client:any){
-    await client.query('UPDATE event_invitations SET revoked_at=NOW() WHERE event_id=$1 AND revoked_at IS NULL AND NOT(invited_user_id=ANY($2::uuid[]))',[eventId,ids]);
-    for(const id of ids)await client.query(`INSERT INTO event_invitations(event_id,invited_user_id,rsvp_status) VALUES($1,$2,'INVITED')
-      ON CONFLICT(event_id,invited_user_id) DO UPDATE SET rsvp_status=CASE WHEN event_invitations.revoked_at IS NOT NULL THEN 'INVITED' ELSE event_invitations.rsvp_status END,
-        revoked_at=NULL,updated_at=NOW()`,[eventId,id]);
+  private async saveInvitations(
+    eventId:string,
+    recipients:ReadonlyArray<{userId:string;personId?:string|null}>,
+    client:SqlQueryExecutor,
+    unclaimedPersonIds:ReadonlyArray<string>=[],
+  ){
+    const userIds=recipients.map(r=>r.userId);
+    const personIds=[...new Set([...recipients.map(r=>r.personId).filter((id):id is string=>Boolean(id)),...unclaimedPersonIds])];
+    await client.query(
+      `UPDATE event_invitations SET revoked_at=NOW(),updated_at=NOW()
+       WHERE event_id=$1 AND revoked_at IS NULL
+         AND NOT((invited_user_id IS NOT NULL AND invited_user_id=ANY($2::uuid[]))
+           OR (invited_person_id IS NOT NULL AND invited_person_id=ANY($3::uuid[])))`,
+      [eventId,userIds,personIds],
+    );
+    for(const r of recipients){
+      const personId=r.personId??null;
+      const existing=(await client.query<{id:string}>(
+        `SELECT id FROM event_invitations
+         WHERE event_id=$1 AND revoked_at IS NULL
+           AND (invited_user_id=$2 OR ($3::uuid IS NOT NULL AND invited_person_id=$3))
+         ORDER BY (invited_user_id=$2) DESC,updated_at DESC LIMIT 1`,
+        [eventId,r.userId,personId],
+      )).rows[0];
+      if(existing){
+        await client.query(
+          `UPDATE event_invitations
+           SET invited_user_id=COALESCE(invited_user_id,$2),invited_person_id=COALESCE(invited_person_id,$3),updated_at=NOW()
+           WHERE id=$1`,
+          [existing.id,r.userId,personId],
+        );
+      }else{
+        await client.query(
+          `INSERT INTO event_invitations(event_id,invited_user_id,invited_person_id,rsvp_status) VALUES($1,$2,$3,'INVITED')
+           ON CONFLICT(event_id,invited_user_id) DO UPDATE SET
+             rsvp_status=CASE WHEN event_invitations.revoked_at IS NOT NULL THEN 'INVITED' ELSE event_invitations.rsvp_status END,
+             invited_person_id=COALESCE(event_invitations.invited_person_id,$3),
+             revoked_at=NULL,updated_at=NOW()`,
+          [eventId,r.userId,personId],
+        );
+      }
+    }
+    for(const personId of unclaimedPersonIds){
+      const existing=(await client.query<{id:string}>(
+        'SELECT id FROM event_invitations WHERE event_id=$1 AND invited_person_id=$2 AND revoked_at IS NULL LIMIT 1',
+        [eventId,personId],
+      )).rows[0];
+      if(!existing){
+        await client.query(
+          `INSERT INTO event_invitations(event_id,invited_person_id,rsvp_status) VALUES($1,$2,'INVITED') ON CONFLICT DO NOTHING`,
+          [eventId,personId],
+        );
+      }
+    }
   }
   private async revision(event:any,action:string,actorId:string,client:any){
-    const ids=(await client.query('SELECT invited_user_id FROM event_invitations WHERE event_id=$1 AND revoked_at IS NULL ORDER BY invited_user_id',[event.id])).rows.map((x:any)=>x.invited_user_id);
+    const ids=(await client.query('SELECT invited_user_id FROM event_invitations WHERE event_id=$1 AND revoked_at IS NULL AND invited_user_id IS NOT NULL ORDER BY invited_user_id',[event.id])).rows.map((x:any)=>x.invited_user_id);
     await client.query('INSERT INTO calendar_event_revisions(event_id,version,actor_id,action,snapshot) VALUES($1,$2,$3,$4,$5)',
       [event.id,event.version,actorId,action,JSON.stringify({...event,invitedUserIds:ids})]);
     const notice=await this.delivery.recordNotice(event,action,actorId,client);
@@ -176,7 +246,7 @@ export class CalendarService {
         VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16) RETURNING *`,
         [userId,dto.title.trim(),dto.description??null,dto.eventType,dto.audienceScope,dto.branchId??null,dto.location??null,date.dateBs,
           dto.tithiYearBs??null,dto.tithiMonthBs??null,dto.tithiPaksha?.toUpperCase()??null,dto.tithiNumber??null,dto.audienceScope==='PUBLIC',JSON.stringify(date.provenance),date.startsAt,date.offsets])).rows[0];
-      await this.saveInvitations(e.id,preview.recipients.map((r:any)=>r.userId),client);
+      await this.saveInvitations(e.id,preview.recipients,client,confirmed?.unclaimedPersonIds??[]);
       if(confirmed){
         await client.query('UPDATE calendar_events SET audience_preview_id=$2 WHERE id=$1',[e.id,confirmed.id]);e.audience_preview_id=confirmed.id;
         await this.audiences.consume(confirmed,e,userId,client);
@@ -251,10 +321,10 @@ export class CalendarService {
       if(e.audience_preview_id&&(dto.audienceScope!==undefined||dto.branchId!==undefined)&&dto.audienceSelection===undefined&&dto.invitedUserIds===undefined)
         throw new BadRequestException('Visibility changed; preview the genealogy audience again');
       const confirmed=dto.audienceSelection!==undefined?await this.audiences.confirm(actor.id,next,client):null;
-      if(confirmed)await this.saveInvitations(e.id,confirmed.recipients.map((r:any)=>r.userId),client);
+      if(confirmed)await this.saveInvitations(e.id,confirmed.recipients,client,confirmed.unclaimedPersonIds);
       if(dto.invitedUserIds!==undefined){
         const preview=await this.previewInvitations(actor.id,{invitedUserIds:dto.invitedUserIds,audienceScope:next.audienceScope,branchId:next.branchId},client);
-        await this.saveInvitations(e.id,preview.recipients.map((r:any)=>r.userId),client);
+        await this.saveInvitations(e.id,preview.recipients,client,[]);
       }
       const updated=(await client.query(`UPDATE calendar_events SET title=$2,description=$3,event_type=$4,audience_scope=$5,branch_id=$6,location=$7,
         date_bs=$8,tithi_year_bs=$9,tithi_month_bs=$10,tithi_paksha=$11,tithi_number=$12,is_public=$13,provenance=$14,starts_at=$15,reminder_offsets=$16,
@@ -368,6 +438,8 @@ export class CalendarService {
     if(options?.monthBs!==undefined&&(!Number.isInteger(options.monthBs)||options.monthBs<1||options.monthBs>12))throw new BadRequestException('monthBs must be 1..12');
     if(options?.branchId)uuid(options.branchId,'branch');
     if(options?.audienceScope&&!Object.values(EventAudienceScope).includes(options.audienceScope))throw new BadRequestException('Invalid event audience');
+    await syncLateClaimerCalendarInbox(this.db,actor.id);
+    await syncLateClaimerReminders(this.db,actor.id);
     const rows=(await this.db.query(`SELECT e.* FROM calendar_events e JOIN user_accounts u ON u.id=$1
       WHERE ${recurrenceVisibility()} AND (${eventVisibility()} OR EXISTS(SELECT 1 FROM user_roles r WHERE r.user_id=u.id AND r.role='SUPER_ADMIN'))
       AND ($2::int IS NULL OR left(e.date_bs,4)=$2::text OR e.tithi_year_bs=$2)
@@ -385,6 +457,8 @@ export class CalendarService {
     if(options?.monthBs!==undefined&&(!Number.isInteger(options.monthBs)||options.monthBs<1||options.monthBs>12))throw new BadRequestException('monthBs must be 1..12');
     if(options?.branchId)uuid(options.branchId,'branch');
     if(options?.audienceScope&&!Object.values(EventAudienceScope).includes(options.audienceScope))throw new BadRequestException('Invalid event audience');
+    await syncLateClaimerCalendarInbox(this.db,actor.id);
+    await syncLateClaimerReminders(this.db,actor.id);
     const rows=(await this.db.query(`SELECT e.* FROM calendar_events e JOIN user_accounts u ON u.id=$1
       WHERE ${recurrenceVisibility()} AND (${eventVisibility()} OR EXISTS(SELECT 1 FROM user_roles r WHERE r.user_id=u.id AND r.role='SUPER_ADMIN'))
       AND ($2::int IS NULL OR left(e.date_bs,4)=$2::text OR e.tithi_year_bs=$2)
@@ -398,6 +472,8 @@ export class CalendarService {
   }
   async periodEvents(actor:AuthenticatedUser,options:{source?:string;view?:string;date?:string;before?:string}){
     const period=calendarPeriod(options.source,options.view,options.date),cursor=periodCursor(options.before,period);
+    await syncLateClaimerCalendarInbox(this.db,actor.id);
+    await syncLateClaimerReminders(this.db,actor.id);
     const dateFilter=period.source==='AD'?"e.starts_at>=(bounds.period_start::date::timestamp AT TIME ZONE 'Asia/Kathmandu') AND e.starts_at<(bounds.period_end::date::timestamp AT TIME ZONE 'Asia/Kathmandu')":
       period.view==='DAY'?"e.date_bs=bounds.period_start":"left(e.date_bs,7)=bounds.period_start OR (e.date_bs IS NULL AND e.tithi_year_bs=bounds.period_year AND e.tithi_month_bs=bounds.period_month)";
     const displayDate=period.source==='AD'?"to_char(e.starts_at AT TIME ZONE 'Asia/Kathmandu','YYYY-MM-DD')":"e.date_bs";
@@ -419,7 +495,10 @@ export class CalendarService {
   }
   async getEventById(id:string,actor:AuthenticatedUser){return this.getEvent(id,actor);}
   async getEvent(id:string,actor:AuthenticatedUser):Promise<CalendarEventDetailDto>{
-    const e=(await this.db.query('SELECT * FROM calendar_events WHERE id=$1',[uuid(id)])).rows[0];
+    const eventId=uuid(id);
+    await syncLateClaimerCalendarInbox(this.db,actor.id);
+    await syncLateClaimerReminders(this.db,actor.id);
+    const e=(await this.db.query('SELECT * FROM calendar_events WHERE id=$1',[eventId])).rows[0];
     if(!e)throw new NotFoundException('Calendar event not found');
     if(!await this.canViewEvent(e,actor))throw new ForbiddenException({errorCode:ErrorCode.FORBIDDEN,message:'You do not have access to view this calendar event'});
     return this.detail(e,actor.id);
@@ -490,6 +569,8 @@ export class CalendarService {
           ON CONFLICT(event_id,invited_user_id) DO UPDATE SET rsvp_status=$3,notes=$4,revoked_at=NULL,responded_at=NOW(),updated_at=NOW()`,[e.id,userId,dto.response,dto.note??null]);
       }
       await this.applyRsvpReminders(e,client,userId,dto.response);
+      await syncLateClaimerCalendarInbox(client,userId);
+      await syncLateClaimerReminders(client,userId);
       if(previous?.rsvp_status!==dto.response){
         await this.delivery.recordRsvpChange(e,userId,previous?.rsvp_status??null,dto.response,client);
       }
