@@ -1,6 +1,6 @@
 # Agent board
 
-Supervisor: **Claude Code (Opus)**. It writes story specs, reviews every branch, runs the real tests, and merges into `feat/application-completion`. It implements only critical work (privacy or trust-model core) or work an agent failed at. Builders: **agy** and **Claude Sonnet** (spawned by the supervisor). **opencode is paused** (free models only, usage-capped).
+Supervisor: **Claude Code (Opus)**. It writes story specs, reviews every branch, runs the real tests, and merges into `feat/application-completion`. It implements only critical work (privacy or trust-model core) or work an agent failed at. Builders: **two agy instances** (trial from 9 Dec 2026; Claude Sonnet is the fallback). **opencode is paused** (free models only, usage-capped).
 Rules for everyone: `AGENTS.md`. Story specs: `docs/redesign/16-R0-Backlog.md`. Acceptance criteria: `docs/redesign/14-Acceptance-Criteria.md`.
 
 ## Lanes (one agent per module area at a time, so branches never conflict)
@@ -23,7 +23,7 @@ Anything outside your lane (`app.module.ts`, `package.json`, `pnpm-lock.yaml`, a
 | P0 seed + HTTP, E1-4, E2-1, E4-4 | opencode | Merged | Reviewed. E4-4 got a 409 fix for proxy answers to app users |
 | E0-4 strict TS, `any` ratchet, boundary ratchet | Supervisor | Done (this commit) | Jest-based because ESLint is not set up; `auth/index.ts` is the public surface |
 | E0-4b restore ESLint (flat config, typescript-eslint) | Sonnet | After E0-6 | `pnpm lint` currently cannot run anywhere |
-| E0-5 chat push via Redis pub/sub | Sonnet | **Review fix in progress** | Needs a cheap 10 s auth re-check: suspension/age protection must still close sockets fast |
+| E0-5 chat push via Redis pub/sub | Sonnet | Merged (`4a8bd236`) | Review fix: 10 s auth re-check (closes revoked sockets in about 10.6 s) |
 | E0-6 push batching | Sonnet | After E0-5 | k6 scenario: 10,000 reminders by 08:15 |
 | E4-1 RSVP roster | agy | Merged (`a750df58`) | Organizer-only `GET /calendar/events/:id/roster` |
 | E4-6 unlinked organizer, late claimers | agy | **In progress** | Calendar lane |
@@ -33,7 +33,8 @@ Anything outside your lane (`app.module.ts`, `package.json`, `pnpm-lock.yaml`, a
 | E0-3b Reels transcoding in the worker | agy | After E1-3 | Respect `runsBackgroundJobs()` |
 | E1-1 age floor 16 | Sonnet | Merged (`dfb8d8d`) | Switch default off (D-07 open); migration 076 |
 | E1-2 minor defaults 16–17 | Sonnet | Merged (`16f888ef`) | Migration 078; `MinorPolicyService` via `'../profile'` for other lanes |
-| E4-2 event card, E4-3 event group | Sonnet | After E0-5 | Chat lane |
+| E4-2 event card | agy #2 | **In progress** | Trial: second agy instead of Sonnet. Per-viewer render, neutral when hidden |
+| E4-3 event group | agy #2 | After E4-2 | Chat lane |
 | E3-1 matching and transliteration | agy | After E2-5 | Spec in doc 15; fixtures M-01…M-12 |
 | E3-6 revert cascade, E3-7 visibility freshness | Supervisor | Queued | Critical: privacy after a link is undone. Supervisor builds |
 
