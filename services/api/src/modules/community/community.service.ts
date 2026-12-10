@@ -323,7 +323,7 @@ export class CommunityService {
       const rows=(await client.query(`SELECT r.sequence::text, r.comment_id AS "commentId", r.category,r.reason,r.status,r.review_notes AS "reviewNotes",r.created_at AS "createdAt",r.resolved_at AS "resolvedAt",c.content,c.deleted_at IS NOT NULL AS removed,c.moderation_version AS "moderationVersion",c.removal_kind AS "removalKind",
         (c.deleted_at IS NOT NULL AND c.removal_kind='CASE' AND NOT EXISTS(SELECT 1 FROM community_comment_reports other WHERE other.comment_id=c.id AND other.reporter_user_id=$2)) AS "canRestore"
         FROM community_comment_reports r JOIN community_comments c ON c.id=r.comment_id
-        WHERE c.post_id=$1 AND c.author_user_id<>$2 AND r.reporter_user_id<>$2 AND ($3::bigint IS NULL OR r.sequence<$3)
+        WHERE c.post_id=$1 AND c.author_user_id<>$2 AND r.reporter_user_id IS DISTINCT FROM $2 AND ($3::bigint IS NULL OR r.sequence<$3)
         ORDER BY r.sequence DESC LIMIT 51`,[id,user.id,cursor])).rows;
       return {items:rows.slice(0,50),nextBefore:rows.length>50?rows[49].sequence:null};
     });
