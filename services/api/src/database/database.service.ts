@@ -85,7 +85,7 @@ export class DatabaseService implements OnModuleInit, OnModuleDestroy {
       client.release();
       this.isMemoryDb = false;
       this.isConnected = true;
-    } catch (err: any) {
+    } catch (err) {
       this.isConnected = false;
       this.logger.error(`DATABASE_CONNECTION_UNAVAILABLE sqlstate=${diagnosticSqlstate(err)}`);
       throw new Error('DATABASE_CONNECTION_UNAVAILABLE');
@@ -149,7 +149,7 @@ export class DatabaseService implements OnModuleInit, OnModuleDestroy {
         this.logger.warn(`DATABASE_QUERY_SLOW durationMs=${duration}`);
       }
       return res;
-    } catch (err: any) {
+    } catch (err) {
       this.logger.error(`DATABASE_QUERY_UNAVAILABLE sqlstate=${diagnosticSqlstate(err)}`);
       throw err;
     }

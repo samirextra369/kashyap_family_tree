@@ -1,3 +1,4 @@
+import type { PoolClient } from 'pg';
 import { communityReelsEnabled } from '../capabilities/capabilities';
 import { communitySharing } from './community-privacy';
 import { PrivacyEngineService } from '../genealogy/privacy/privacy-engine.service';
@@ -13,7 +14,7 @@ export class CommunityService {
   private readonly privacy=new PrivacyEngineService();
   constructor(private readonly db: DatabaseService, private readonly audit: AuditOutboxRepository) {}
 
-  async visiblePost(id: string, user: AuthenticatedUser, client?: any) {
+  async visiblePost(id: string, user: AuthenticatedUser, client?: PoolClient) {
     member(user);
     const result = await this.db.query('SELECT * FROM community_posts WHERE id = $1 AND deleted_at IS NULL' + (client ? ' FOR UPDATE' : ''), [uuid(id)], client);
     const row = result.rows[0];
@@ -143,7 +144,7 @@ export class CommunityService {
     });
   }
 
-  async saveRevision(post: any, editorId: string, reason: string, client: any) {
+  async saveRevision(post: any, editorId: string, reason: string, client: PoolClient) {
     await client.query(`INSERT INTO community_post_revisions
       (post_id,version,editor_user_id,title,content,category,reason,locality,locality_visibility,contact_visibility,contact_consent) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)`,
       [post.id,post.version,editorId,post.title,post.content,post.category,reason,post.locality?JSON.stringify(post.locality):null,post.locality_visibility||'PRIVATE',post.contact_visibility||'PRIVATE',post.contact_consent||false]);

@@ -1,3 +1,4 @@
+import type { PoolClient } from 'pg';
 import { communityReelsEnabled } from '../capabilities/capabilities';
 import { BadRequestException, ConflictException, Injectable, NotFoundException, ServiceUnavailableException } from '@nestjs/common';
 import { createHash, randomUUID } from 'node:crypto';
@@ -39,7 +40,7 @@ export class CommunityReelService {
     const buffer = file?.buffer;
     if (!buffer?.length || buffer.length > REEL_MAX_BYTES) throw new BadRequestException('Choose an MP4 up to 20 MiB');
     const checksum = createHash('sha256').update(buffer).digest('hex');
-    const replay = async (client?: any) => {
+    const replay = async (client?: PoolClient) => {
       const row = (await this.db.query(`SELECT p.*,m.asset_id,m.reel_status,m.reel_duration_seconds,a.sha256_checksum
         FROM community_posts p LEFT JOIN community_post_media m ON m.post_id=p.id AND m.removed_at IS NULL
         LEFT JOIN media_assets a ON a.id=m.asset_id WHERE p.id=$1`, [id], client)).rows[0];

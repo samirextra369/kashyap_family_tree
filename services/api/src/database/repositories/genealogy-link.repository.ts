@@ -219,7 +219,7 @@ export class GenealogyLinkRepository {
       }
       const cycleMatch = rows.find((r) => r.current_node === parentId);
       return Boolean(cycleMatch);
-    } catch (err: any) {
+    } catch (err) {
       if (err.message === 'MAX_TREE_DEPTH_EXCEEDED') {
         throw err;
       }

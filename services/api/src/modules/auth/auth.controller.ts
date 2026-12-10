@@ -42,9 +42,11 @@ import { SessionRepository } from '../../database/repositories/session.repositor
 import { getJwtSecret, JWT_ISSUER, JWT_AUDIENCE, JWT_ALGORITHM } from './auth.constants';
 import { JwtPayload } from './guards/jwt.strategy';
 
+type CookieUserRequest = Request & { cookies?: Record<string, string>; user?: { id?: string; sessionId?: string } };
+
 function getRefreshTokenFromReq(req: Request, dto?: { refreshToken?: string }): string | undefined {
   if (dto?.refreshToken && dto.refreshToken.trim()) return dto.refreshToken.trim();
-  if ((req as any).cookies?.refreshToken) return (req as any).cookies.refreshToken;
+  if ((req as CookieUserRequest).cookies?.refreshToken) return (req as CookieUserRequest).cookies.refreshToken;
   const cookieHeader = req.headers.cookie;
   if (cookieHeader) {
     const match = cookieHeader.match(/(?:^|;\s*)refreshToken=([^;]+)/);
@@ -214,8 +216,8 @@ export class AuthController {
     const userAgent = req.headers['user-agent'] || 'unknown';
     const rawRefreshToken = getRefreshTokenFromReq(req, dto);
 
-    let verifiedUserId: string | undefined = (req as any).user?.id;
-    let verifiedSessionId: string | undefined = (req as any).user?.sessionId;
+    let verifiedUserId: string | undefined = (req as CookieUserRequest).user?.id;
+    let verifiedSessionId: string | undefined = (req as CookieUserRequest).user?.sessionId;
 
     const authHeader = req.headers.authorization;
     if (authHeader && authHeader.startsWith('Bearer ')) {

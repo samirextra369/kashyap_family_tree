@@ -1,3 +1,4 @@
+import type { PoolClient } from 'pg';
 import { Injectable, Logger } from '@nestjs/common';
 import { DatabaseService } from '../database.service';
 import { Role } from '@kashyap/contracts';
@@ -59,7 +60,7 @@ export class UserRepository {
     return res.rows[0] || null;
   }
 
-  async findById(id: string, client?: any): Promise<UserAccountRecord | null> {
+  async findById(id: string, client?: PoolClient): Promise<UserAccountRecord | null> {
     const query = `
       SELECT * FROM user_accounts
       WHERE id = $1 AND deleted_at IS NULL;
@@ -108,7 +109,7 @@ export class UserRepository {
     role: Role,
     branchId: string | null = null,
     grantedBy: string | null = null,
-    client?: any,
+    client?: PoolClient,
   ): Promise<UserRoleRecord> {
     // Check if role assignment already exists (handling NULL branch_id correctly with IS NOT DISTINCT FROM)
     const checkSql = `SELECT * FROM user_roles WHERE user_id = $1 AND role = $2 AND branch_id IS NOT DISTINCT FROM $3;`;
@@ -136,7 +137,7 @@ export class UserRepository {
     userId: string,
     role: Role,
     branchId: string | null = null,
-    client?: any,
+    client?: PoolClient,
   ): Promise<boolean> {
     const query = `
       DELETE FROM user_roles

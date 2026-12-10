@@ -42,7 +42,7 @@ export class RedisService implements OnModuleInit, OnModuleDestroy {
 
     try {
       await this.client.connect();
-    } catch (err: any) {
+    } catch (err) {
       this.isConnected = false;
       if (process.env.NODE_ENV === 'production') {
         this.logger.error(`FATAL: Redis connection failed in production: ${err.message}`, err.stack);

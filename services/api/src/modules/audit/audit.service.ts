@@ -11,8 +11,8 @@ export class AuditService {
  async listAuditLogs(user:AuthenticatedUser,query:any={}){
   if(!this.central(user))throw new ForbiddenException('Central audit authority required');
   allowedFields(query,['actorId','action','entityType','entityId','from','to','cursor','limit']);
-  const values:any[]=[];const where:string[]=[];
-  const filter=(column:string,value:any)=>{values.push(value);where.push(`${column}=$${values.length}`);};
+  const values:unknown[]=[];const where:string[]=[];
+  const filter=(column:string,value:unknown)=>{values.push(value);where.push(`${column}=$${values.length}`);};
   if(query.actorId)filter('actor_id',uuid(query.actorId,'actor'));
   for(const [key,column] of [['action','action'],['entityType','entity_type'],['entityId','entity_id']])if(query[key])filter(column,textField(query[key],key,150));
   for(const [key,op] of [['from','>='],['to','<=']])if(query[key]){

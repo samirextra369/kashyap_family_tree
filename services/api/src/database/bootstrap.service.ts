@@ -25,7 +25,7 @@ export class BootstrapService implements OnModuleInit {
     if (this.migrationService) {
       try {
         await this.migrationService.runMigrations();
-      } catch (err: any) {
+      } catch (err) {
         this.logger.error(`Database migration initialization failed: ${err.message}`, err.stack);
         throw err;
       }
@@ -34,7 +34,7 @@ export class BootstrapService implements OnModuleInit {
     // 1. Seed Core Reference Branches (needed for foreign keys and branch lookups)
     try {
       await this.seedReferenceBranches();
-    } catch (err: any) {
+    } catch (err) {
       this.logger.error(`Reference branch seeding failed: ${err.message}`, err.stack);
       throw err;
     }
@@ -58,7 +58,7 @@ export class BootstrapService implements OnModuleInit {
 
     try {
       await this.bootstrapDevelopmentAccounts();
-    } catch (err: any) {
+    } catch (err) {
       this.logger.error(`Admin bootstrap failed: ${err.message}`, err.stack);
       throw err;
     }

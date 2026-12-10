@@ -52,7 +52,7 @@ export class BranchAdministrationService {
   await this.audit.recordAuditIntent({ action,entityType:'BRANCH',entityId:id,actorId:userId,newValue:data },tx);
  }
  private async conflict<T>(work: () => Promise<T>): Promise<T> {
-  try { return await work(); } catch (e: any) {
+  try { return await work(); } catch (e) {
    if (e.code === '23505') throw new ConflictException('Record already exists; reload before editing');
    throw e;
   }

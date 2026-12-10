@@ -183,7 +183,7 @@ export class MediaStorageService implements OnModuleDestroy {
           buffer=Buffer.concat(chunks,total); }
         finally { await handle.close(); }
       }
-    } catch (error: any) {
+    } catch (error) {
       if (error?.code === 'ENOENT' || error?.name === 'NoSuchKey' || error?.$metadata?.httpStatusCode === 404) throw new NotFoundException('Media bytes not found');
       throw new ServiceUnavailableException('Private media storage read failed');
     }
@@ -201,7 +201,7 @@ export class MediaStorageService implements OnModuleDestroy {
         if (real !== path.join(root, ...(row.bucket === 'private-chat' ? ['chat'] : row.bucket === 'private-derivatives' ? ['derivatives'] : row.bucket === 'private-community' ? ['community'] : []), row.file_name)) throw new Error('Unsafe storage path');
         const stat = await fs.lstat(location); if (!stat.isFile() || stat.isSymbolicLink()) throw new Error('Unsafe storage path');
         await fs.unlink(location);
-      } catch (error: any) { if (error.code !== 'ENOENT') throw error; }
+      } catch (error) { if (error.code !== 'ENOENT') throw error; }
     }
   }
 }

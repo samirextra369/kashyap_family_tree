@@ -182,7 +182,7 @@ export class SessionRepository {
     });
   }
 
-  async revokeSession(sessionId: string, client?: any): Promise<void> {
+  async revokeSession(sessionId: string, client?: PoolClient): Promise<void> {
     const query = `
       UPDATE user_sessions
       SET revoked_at = CURRENT_TIMESTAMP
@@ -195,7 +195,7 @@ export class SessionRepository {
     }
   }
 
-  async revokeAllForUser(userId: string, client?: any): Promise<number> {
+  async revokeAllForUser(userId: string, client?: PoolClient): Promise<number> {
     const query = `
       UPDATE user_sessions
       SET revoked_at = CURRENT_TIMESTAMP

@@ -1,3 +1,4 @@
+import type { PoolClient } from 'pg';
 import { emailPilotEnabled } from './email-pilot';
 import { privilegedSessionExpired } from './privileged-session.policy';
 import {
@@ -1074,7 +1075,7 @@ export class AuthService {
       }
     }
 
-    const runInTx = async <T>(fn: (client?: any) => Promise<T>): Promise<T> => {
+    const runInTx = async <T>(fn: (client?: PoolClient) => Promise<T>): Promise<T> => {
       if (this.db) {
         return this.db.transaction(fn);
       }
@@ -1155,7 +1156,7 @@ export class AuthService {
       }
     }
 
-    const runInTx = async <T>(fn: (client?: any) => Promise<T>): Promise<T> => {
+    const runInTx = async <T>(fn: (client?: PoolClient) => Promise<T>): Promise<T> => {
       if (this.db) {
         return this.db.transaction(fn);
       }

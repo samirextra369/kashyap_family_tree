@@ -1,3 +1,4 @@
+import type { PoolClient } from 'pg';
 import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { DatabaseService } from '../../database/database.service';
 import { AuditOutboxRepository } from '../../database/repositories/audit-outbox.repository';
@@ -50,7 +51,7 @@ export class NotificationBroadcastsService {
 
   // Recheck current database roles at the point of use, including before returning
   // an idempotent response. Session role claims are never authority for a send.
-  private async authorize(user: AuthenticatedUser, input: NoticeInput, client?: any): Promise<void> {
+  private async authorize(user: AuthenticatedUser, input: NoticeInput, client?: PoolClient): Promise<void> {
     const authority = await this.db.query(`SELECT
       EXISTS(SELECT 1 FROM user_roles WHERE user_id=$1 AND role IN ('SUPER_ADMIN','CENTRAL_ADMIN')) AS global_admin,
       EXISTS(SELECT 1 FROM user_roles WHERE user_id=$1 AND role='BRANCH_ADMIN' AND branch_id=$2) AS branch_admin`,

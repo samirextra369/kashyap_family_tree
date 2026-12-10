@@ -149,7 +149,7 @@ export class MigrationService implements OnModuleInit {
             });
           }
           this.logger.log(`Migration ${file} applied successfully in ${Date.now() - start}ms.`);
-        } catch (err: any) {
+        } catch (err) {
           if (dedicatedClient) {
             try {
               await dedicatedClient.query('ROLLBACK');
@@ -166,7 +166,7 @@ export class MigrationService implements OnModuleInit {
         try {
           await dedicatedClient.query('SELECT pg_advisory_unlock($1)', [MIGRATION_LOCK_ID]);
           this.logger.log('Released PostgreSQL advisory lock for migration execution.');
-        } catch (unlockErr: any) {
+        } catch (unlockErr) {
           this.logger.error(`Failed to release advisory lock: ${unlockErr.message}`);
         } finally {
           dedicatedClient.release();

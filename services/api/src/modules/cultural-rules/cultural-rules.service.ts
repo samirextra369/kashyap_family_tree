@@ -1,3 +1,4 @@
+import type { PoolClient } from 'pg';
 import { PRIVILEGED_SESSION_MAX_AGE_MS } from '../auth/privileged-session.policy';
 import { AuditOutboxRepository } from '../../database/repositories/audit-outbox.repository';
 import { AuthenticatedUser } from '../auth/decorators/current-user.decorator';
@@ -523,13 +524,13 @@ export class CulturalRulesService {
     return actor.id;
   }
 
-  private async activeAccount(client: any, id: string) {
+  private async activeAccount(client: PoolClient, id: string) {
     const row = (await client.query(`SELECT id FROM user_accounts WHERE id=$1 AND is_active
       AND is_phone_verified AND NOT is_suspended AND deleted_at IS NULL FOR SHARE`, [id])).rows[0];
     if (!row) throw new ForbiddenException('Active verified account required');
   }
 
-  private async authority(client: any, id: string, ruleType: RuleType, duty: string) {
+  private async authority(client: PoolClient, id: string, ruleType: RuleType, duty: string) {
     const row = (await client.query(`SELECT a.id FROM cultural_rule_authorities a JOIN user_accounts u ON u.id=a.user_id
       WHERE a.user_id=$1 AND a.rule_type=$2 AND a.duty=$3 AND a.revoked_at IS NULL
       AND u.is_active AND u.is_phone_verified AND NOT u.is_suspended AND u.deleted_at IS NULL
@@ -537,7 +538,7 @@ export class CulturalRulesService {
     if (!row) throw new ForbiddenException('Current explicit cultural authority assignment required');
   }
 
-  private async verifiedDecisionSession(client: any, actor: AuthenticatedUser) {
+  private async verifiedDecisionSession(client: PoolClient, actor: AuthenticatedUser) {
     if (!actor.sessionId) throw new ForbiddenException('Fresh authenticator-verified session required');
     await client.query("SELECT pg_advisory_xact_lock(hashtext('authenticator:' || $1::text))", [actor.id]);
     const session = (await client.query(`SELECT s.id FROM user_sessions s JOIN account_authenticators f ON f.user_id=s.user_id
@@ -548,7 +549,7 @@ export class CulturalRulesService {
     if (!session) throw new ForbiddenException('Fresh authenticator-verified session required');
   }
 
-  private async proposalEvent(client: any, row: any, actorId: string, action: string, from: string | null, reason: string) {
+  private async proposalEvent(client: PoolClient, row: any, actorId: string, action: string, from: string | null, reason: string) {
     await client.query(`INSERT INTO cultural_rule_proposal_events(proposal_id,actor_id,action,from_status,to_status,reason)
       VALUES($1,$2,$3,$4,$5,$6)`, [row.id, actorId, action, from, row.status, reason]);
     await this.audit.recordAuditIntent({action: 'CULTURAL_RULE_PROPOSAL_' + action,
@@ -556,7 +557,7 @@ export class CulturalRulesService {
       oldValue: from === null ? null : {status: from}, newValue: {status: row.status, ruleType: row.rule_type}}, client);
   }
 
-  private async lockedProposal(client: any, id: string) {
+  private async lockedProposal(client: PoolClient, id: string) {
     const row = (await client.query('SELECT * FROM cultural_rule_proposals WHERE id=$1 FOR UPDATE', [uuid(id, 'proposal')])).rows[0];
     if (!row) throw new NotFoundException('Proposed rule not found');
     return row;
@@ -617,7 +618,7 @@ export class CulturalRulesService {
     });
   }
 
-  private async readableProposal(client: any, row: any, actorId: string) {
+  private async readableProposal(client: PoolClient, row: any, actorId: string) {
     await this.activeAccount(client, actorId);
     if (row.proposed_by_user_id !== actorId) {
       const authority = (await client.query(`SELECT id FROM cultural_rule_authorities WHERE user_id=$1 AND rule_type=$2

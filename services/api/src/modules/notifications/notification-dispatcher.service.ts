@@ -411,7 +411,7 @@ export class NotificationDispatcherService implements OnModuleInit, OnModuleDest
             channel,
             status: (persistedStatus ?? finalStatus) as NotificationDispatchResult['status'],
           });
-        } catch (err: any) {
+        } catch (err) {
           if(err instanceof CalendarPushDeferred&&dispatchId){
             const deferred=await this.deferCalendarPush(dispatchId,err.resumeAt,undefined,err.message!=='EVENT_AUDIENCE_STALE');
             results.push({outboxId:record.id,recipientUserId:userId,channel,status:deferred?'PENDING':'SKIPPED'});
@@ -487,7 +487,7 @@ export class NotificationDispatcherService implements OnModuleInit, OnModuleDest
           [finalStatus, providerOutcome ? JSON.stringify(providerOutcome) : null, job.id, claimId],
         );
         retried += finalized.rows.length;
-      } catch (err: any) {
+      } catch (err) {
         if (err instanceof NotificationLeaseLost) continue;
         if(err instanceof CalendarPushDeferred){await this.deferCalendarPush(job.id,err.resumeAt,claimId,err.message!=='EVENT_AUDIENCE_STALE');continue;}
         const newRetryCount = (job.retry_count || 0) + 1;
@@ -758,7 +758,7 @@ export class NotificationDispatcherService implements OnModuleInit, OnModuleDest
           [finalStatus, providerOutcome ? JSON.stringify(providerOutcome) : null, job.id, claimId, refIso],
         );
         recovered += finalized.rows.length;
-      } catch (err: any) {
+      } catch (err) {
         if (err instanceof NotificationLeaseLost) continue;
         if(err instanceof CalendarPushDeferred){await this.deferCalendarPush(job.id,err.resumeAt,claimId,err.message!=='EVENT_AUDIENCE_STALE');continue;}
         const nextRetry = (job.retry_count || 0) + 1;
