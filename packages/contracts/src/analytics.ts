@@ -23,7 +23,9 @@ export type AnalyticsAudiencePreset =
   | EventAudienceScope
   | 'GENEALOGY_BRANCH'
   | 'GENEALOGY_GENERATION'
-  | 'GENEALOGY_DESCENDANTS';
+  | 'GENEALOGY_DESCENDANTS'
+  | 'GENEALOGY_DEFAULT'
+  | 'GENEALOGY_BOTH_FAMILIES';
 export type AnalyticsRecipientBucket = '0' | '1-10' | '11-50' | '51+';
 export type AnalyticsPushKind = 'event' | 'reminder' | 'chat' | 'workflow' | 'broadcast' | 'other';
 export type AnalyticsPushLagBucket = '< 1 min' | '1-5 min' | '> 5 min';

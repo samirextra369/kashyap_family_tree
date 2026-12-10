@@ -7,7 +7,51 @@ import { EventAudienceScope } from './enums.js';
 export type GenealogyAudienceSelection =
   | { type: 'BRANCH'; branchId: string }
   | { type: 'GENERATION'; branchId: string; generation: number }
-  | { type: 'DESCENDANTS'; ancestorPersonId: string };
+  | { type: 'DESCENDANTS'; ancestorPersonId: string }
+  | {
+      type: 'DEFAULT';
+      includePersonIds?: string[];
+      excludePersonIds?: string[];
+      includeUserIds?: string[];
+      excludeUserIds?: string[];
+    }
+  | {
+      type: 'BOTH_FAMILIES';
+      partnerAPersonId?: string;
+      partnerBPersonId?: string;
+      includePersonIds?: string[];
+      excludePersonIds?: string[];
+      includeUserIds?: string[];
+      excludeUserIds?: string[];
+    };
+
+export interface CalendarAudienceRecipientDto {
+  userId: string;
+  personId: string | null;
+  name: string;
+}
+
+export interface CalendarAudienceGroupDto {
+  key: 'partner_a' | 'partner_b' | 'custom_include';
+  label: string;
+  recipientCount: number;
+  recipients: CalendarAudienceRecipientDto[];
+  unclaimedPersonCount: number;
+  unclaimedPersonIds: string[];
+  relativesWithoutAppLabel: string | null;
+}
+
+export interface CalendarAudiencePreviewDto {
+  previewId: string;
+  expiresAt: string | Date;
+  selection: GenealogyAudienceSelection;
+  recipientCount: number;
+  recipients: CalendarAudienceRecipientDto[];
+  unclaimedPersonCount: number;
+  unclaimedPersonIds: string[];
+  relativesWithoutAppLabel: string | null;
+  groups?: CalendarAudienceGroupDto[];
+}
 
 export interface CreateCalendarEventDto {
   /** Optional UUID retry identity, scoped to the authenticated account and create operation. */

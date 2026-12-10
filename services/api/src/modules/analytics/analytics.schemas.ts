@@ -30,6 +30,8 @@ const AUDIENCE_PRESETS = [
   'GENEALOGY_BRANCH',
   'GENEALOGY_GENERATION',
   'GENEALOGY_DESCENDANTS',
+  'GENEALOGY_DEFAULT',
+  'GENEALOGY_BOTH_FAMILIES',
 ] as const;
 const RECIPIENT_BUCKETS = ['0', '1-10', '11-50', '51+'] as const;
 const EVENT_TYPES = Object.values(EventType) as [EventType, ...EventType[]];
