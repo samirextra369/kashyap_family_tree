@@ -42,7 +42,21 @@ Anything outside your lane (`app.module.ts`, `package.json`, `pnpm-lock.yaml`, a
 | B-1 age check uses exact AD DOB (R0 blocker) | Supervisor | Merged (`ad8a1d0d`) | Newly linked members were treated as minors and blocked from chat |
 | B-2 RSVP notices coalesced per 2 min (R0 blocker, AC-EVT-07-2) | Sonnet | Merged (`2edcba6b`) | Migration 096 |
 | R0 core-journey API smoke test | Sonnet | Merged (`d50f3852`) | Release regression, doc 14 §8 |
-| C-1 ESLint warnings + any-budget cleanup | Sonnet | **Not started** | Deprioritised for the R0 release |
+| C-1 ESLint warnings + any-budget cleanup | Sonnet | Merged (`4939d960`) | Warnings 160 -> 84, any 579 -> 534 |
+
+### R1 wave (backend only, after `r0-rc1`)
+
+| Story | Builder | Status | Notes |
+|---|---|---|---|
+| R1-1 self-service data export (doc 19 §3) | Supervisor | Merged (`26866391`) | GET /me/export; no migration |
+| R1-2 retention jobs, dry run by default (doc 19 §2) | Sonnet | Merged (`8cc3c1fd`) | Migration 098; RETENTION_PURGE_ENABLED=false |
+| R1-3 import promotion, dual approval, rollback (GEN-14, RG-03) | Sonnet | Merged (`90d59ae0`) | Migration 099; IMPORT_PROMOTION_ENABLED=false |
+| R1-4 capability cohorts (ADR-0010) | Sonnet | Merged (`835ac5bb`) | Migration 100; Reels only |
+| R1-5 removal requests + privacy redaction (doc 19 §3) | Supervisor | Merged (`b5b63cc3`) | Migration 097 |
+| R1-6 kinship path explanation (KIN-04) | Sonnet | **In progress** | Neutral steps only; migration 101 if needed |
+| R1-7 account deletion flow to doc 19 §2 (PRF-09) | Sonnet | **In progress** | Migration 102 if needed |
+
+Full test pass across everything runs once the wave is merged (owner instruction, 11 Dec 2026).
 | E4-5 default audience + both-families preset (D-03 decided) | agy #2 | Merged (`2dcc3565`) | Supervisor fix: default is a confirmed preview, never a silent invite. 094 unused |
 | F-2 analytics opt-out | agy #3 | Merged (`df79eb6b`) | Backend only; the branch's mobile toggle was not merged. Opt-out deletes rows immediately (doc 19) |
 | E4-7 reminder edge cases | agy #1 | Merged (`59dbb803`) | D-12 parts behind CALENDAR_REMINDER_EDGES_ENABLED=false. AC-REV-3 race timed out once under load (853 s), passed alone (115/115 held) |
@@ -70,7 +84,7 @@ At most **two builder agents run at once** (5.6 GB laptop), and one agy run at a
 - **Mobile:** add the RELATIVES option to the privacy screen (unknown values are not preselected today). Show `deviceLocal.label`, the BS-only labels and event-group and event-card UI. Needs a time-zone plugin.
 
 ## Migration numbers
-The supervisor reserves a number for each story in its prompt (parallel agents clashed on 080). Next free: 097 (083, 089, 094 unused).
+The supervisor reserves a number for each story in its prompt (parallel agents clashed on 080). Next free: 103 (083, 089, 094 unused; 101 R1-6, 102 R1-7 reserved).
 
 ## Test notes
 - Run `calendar-audience.integration.spec.ts` on its own: inside a large hosted batch it timed out (7 of 10 failed after 19 min), alone it passes 10/10.
