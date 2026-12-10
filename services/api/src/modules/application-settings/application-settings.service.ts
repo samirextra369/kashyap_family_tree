@@ -4,7 +4,7 @@ import {ApplicationSettingDto,ApplicationSettingHistoryDto} from '@kashyap/contr
 import {DatabaseService} from '../../database/database.service';
 import {AuditOutboxRepository} from '../../database/repositories/audit-outbox.repository';
 import { allowedFields, textField } from '../../common/validation/request-fields';
-import {settingCatalog,settingDefinition,settingValue,integerSettingValue,booleanSettingValue,RELATIVES_MAX_DISTANCE_KEY,BS_CONVERSION_APPROVED_KEY} from './application-settings.catalog';
+import {settingCatalog,settingDefinition,settingValue,integerSettingValue,numberSettingValue,booleanSettingValue,stringArraySettingValue,RELATIVES_MAX_DISTANCE_KEY,BS_CONVERSION_APPROVED_KEY,MUTUAL_CONSENT_BRANCHES_KEY,AUTO_PROPOSE_THRESHOLD_KEY} from './application-settings.catalog';
 
  const CALENDAR_POLICY_KEYS = ['calendar.max_invitees','calendar.max_audience_persons','calendar.max_audience_edges','calendar.preview_ttl_minutes'] as const;
 
@@ -33,7 +33,7 @@ export class ApplicationSettingsService {
   if(!Number.isInteger(body.version)||body.version<1||body.version>2147483647)throw new BadRequestException('Current setting version required');
   const row=(await tx.query('SELECT * FROM application_settings WHERE setting_key=$1 FOR UPDATE',[key])).rows[0];
   if(!row)throw new Error('Missing application setting');if(row.version!==body.version)throw new ConflictException('Setting changed; reload before editing');
-  if(row.value===value)throw new BadRequestException('Choose a different value');
+  if(JSON.stringify(row.value)===JSON.stringify(value))throw new BadRequestException('Choose a different value');
   const updated=(await tx.query(`UPDATE application_settings SET value=$2,version=version+1,updated_by=$3,reason=$4,updated_at=clock_timestamp()
    WHERE setting_key=$1 RETURNING *`,[key,JSON.stringify(value),userId,reason])).rows[0];
   await this.audit.recordAuditIntent({action:'APPLICATION_SETTING_CHANGED',entityType:'APPLICATION_SETTING',entityId:row.id,actorId:userId,
@@ -69,5 +69,19 @@ export class ApplicationSettingsService {
   const row=(await this.db.query('SELECT value FROM application_settings WHERE setting_key=$1',[BS_CONVERSION_APPROVED_KEY],tx)).rows[0];
   if(!row)throw new Error('Missing BS conversion gate setting');
   return booleanSettingValue(BS_CONVERSION_APPROVED_KEY,row.value);
+ }
+ /** E3-3/4: branch scope for mutual-consent linking (default ["*"], meaning all branches). */
+ async mutualConsentBranches(tx?:PoolClient):Promise<'ALL'|ReadonlySet<string>>{
+  const row=(await this.db.query('SELECT value FROM application_settings WHERE setting_key=$1',[MUTUAL_CONSENT_BRANCHES_KEY],tx)).rows[0];
+  if(!row)throw new Error('Missing mutual-consent branches setting');
+  const parsed=stringArraySettingValue(MUTUAL_CONSENT_BRANCHES_KEY,row.value);
+  if(parsed.length===1&&parsed[0]==='*')return 'ALL';
+  return new Set(parsed);
+ }
+ /** E3-3/4: matching auto-propose threshold (doc 15 section 6, default 0.80). */
+ async matchingAutoProposeThreshold(tx?:PoolClient):Promise<number>{
+  const row=(await this.db.query('SELECT value FROM application_settings WHERE setting_key=$1',[AUTO_PROPOSE_THRESHOLD_KEY],tx)).rows[0];
+  if(!row)throw new Error('Missing matching auto-propose threshold setting');
+  return numberSettingValue(AUTO_PROPOSE_THRESHOLD_KEY,row.value);
  }
 }

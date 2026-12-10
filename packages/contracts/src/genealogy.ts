@@ -366,3 +366,57 @@ export interface FamilySuggestionsResponseDto {
   items: FamilySuggestionItemDto[];
   message?: string;
 }
+
+export type LinkRequestStatus =
+  | 'proposed'
+  | 'half_accepted'
+  | 'committing'
+  | 'committed'
+  | 'needs_review'
+  | 'declined'
+  | 'withdrawn'
+  | 'expired'
+  | 'reverted';
+
+export type LinkRequestRelation = 'PARENT_OF_ME' | 'CHILD_OF_ME';
+
+export interface CreateLinkRequestDto {
+  targetPersonId: string;
+  relation: LinkRequestRelation;
+  parentRole?: ParentType;
+}
+
+export interface LinkRequestDto {
+  id: string;
+  kind: 'parent_child';
+  parentPersonId: string;
+  childPersonId: string | null;
+  childAccountId: string | null;
+  proposerAccountId: string;
+  proposerRelation: LinkRequestRelation;
+  parentRole: ParentType;
+  viewerSide: 'parent' | 'child';
+  status: LinkRequestStatus;
+  parentAcceptedAt: string | null;
+  childAcceptedAt: string | null;
+  expiresAt: string;
+  committedEdgeId: string | null;
+  createdPersonId: string | null;
+  reviewReason: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface LinkRequestListResponseDto {
+  incoming: LinkRequestDto[];
+  outgoing: LinkRequestDto[];
+}
+
+export interface LinkReviewCandidateDto {
+  personId: string;
+  displayName: string;
+  birthYearBs?: number;
+  birthYearAd?: number;
+  score: number;
+  signals: Record<string, unknown>;
+}

@@ -14,6 +14,27 @@ type Category = 'WORKFLOW' | 'CHAT' | 'EVENT' | 'BROADCAST';
 type Preference = 'inAppEnabled' | 'workflowEnabled' | 'chatEnabled' | 'familyEventsEnabled';
 const destinations: Record<Category, string> = { WORKFLOW: '/claims', CHAT: '/chat', EVENT: '/calendar', BROADCAST: '/broadcasts' };
 
+function linkRequestInboxMessage(action: string): string {
+  switch (action) {
+    case 'LINK_REQUEST_PROPOSED':
+      return 'एक नातेदारले तपाईंसँग वंशवृक्षमा जोडिन अनुरोध पठाएका छन्। (A relative asked to link with you)';
+    case 'LINK_REQUEST_ACCEPTED':
+      return 'तपाईंको पारिवारिक सम्बन्ध अनुरोधमा स्वीकृति प्राप्त भएको छ। (A family link request was accepted by the other party)';
+    case 'LINK_REQUEST_COMMITTED':
+      return 'पारिवारिक सम्बन्ध अनुरोध पूरा भएको छ। (A family link request was completed)';
+    case 'LINK_REQUEST_NEEDS_REVIEW':
+      return 'पारिवारिक सम्बन्ध अनुरोध प्रमाणिकरण समीक्षाको लागि पठाइएको छ। (A family link request was sent for verifier review)';
+    case 'LINK_REQUEST_DECLINED':
+      return 'पारिवारिक सम्बन्ध अनुरोध अस्वीकार गरिएको छ। (A family link request was declined)';
+    case 'LINK_REQUEST_WITHDRAWN':
+      return 'पारिवारिक सम्बन्ध अनुरोध फिर्ता लिइएको छ। (A family link request was withdrawn)';
+    case 'LINK_REQUEST_EXPIRED':
+      return '१४ दिन पूरा भएकाले पारिवारिक सम्बन्ध अनुरोधको म्याद सकिएको छ। (A family link request expired after 14 days)';
+    default:
+      return 'पारिवारिक सम्बन्ध अनुरोधमा अपडेट छ। (A family link request has an update)';
+  }
+}
+
 @Injectable()
 export class NotificationInboxService {
   constructor(
@@ -47,6 +68,10 @@ export class NotificationInboxService {
     if (action.startsWith('CHANGE_REQUEST_')) return {
       category: 'WORKFLOW', destination: '/change-requests',
       message: 'संशोधन अनुरोध अपडेट छ। (A change request has an update)',
+    };
+    if (action.startsWith('LINK_REQUEST_')) return {
+      category: 'WORKFLOW', destination: '/link-requests',
+      message: linkRequestInboxMessage(action),
     };
     return null; // Audit-only events must never create member notifications.
   }

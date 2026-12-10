@@ -4,13 +4,15 @@ export type ApplicationSettingKey =
   | 'calendar.max_audience_edges'
   | 'calendar.preview_ttl_minutes'
   | 'visibility.relatives_max_distance'
-  | 'calendar.bsConversionApproved';
+  | 'calendar.bsConversionApproved'
+  | 'linking.mutualConsentBranches'
+  | 'matching.autoProposeThreshold';
 
-export type ApplicationSettingValue = number | boolean;
+export type ApplicationSettingValue = number | boolean | string[];
 
 export interface ApplicationSettingDto {
   key: ApplicationSettingKey;
-  type: 'INTEGER' | 'BOOLEAN';
+  type: 'INTEGER' | 'NUMBER' | 'BOOLEAN' | 'STRING_ARRAY';
   labelEnglish: string;
   labelNepali: string;
   descriptionEnglish: string;

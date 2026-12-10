@@ -249,6 +249,30 @@ export class NotificationDispatcherService implements OnModuleInit, OnModuleDest
       if (record.actor_id && !recipientUserIds.includes(record.actor_id)) {
         recipientUserIds.push(record.actor_id);
       }
+    } else if (action.startsWith('LINK_REQUEST_') && record.entity_type === 'LINK_REQUEST' && isUuid(record.entity_id)) {
+      const linkRes = await this.db.query<{
+        parent_account_id: string | null;
+        child_account_id: string | null;
+        linked_child_account_id: string | null;
+      }>(
+        `SELECT lr.parent_account_id, lr.child_account_id, cp.claimed_user_id AS linked_child_account_id
+         FROM link_requests lr
+         LEFT JOIN persons cp ON cp.id = lr.child_person_id
+         WHERE lr.id = $1`,
+        [record.entity_id],
+      );
+      const row = linkRes.rows[0];
+      if (row) {
+        const parties = [row.parent_account_id, row.child_account_id ?? row.linked_child_account_id].filter(
+          (id): id is string => typeof id === 'string' && id.length > 0,
+        );
+        const notifyBoth = ['LINK_REQUEST_COMMITTED', 'LINK_REQUEST_NEEDS_REVIEW', 'LINK_REQUEST_EXPIRED'].includes(action);
+        for (const partyId of parties) {
+          if (notifyBoth || partyId !== record.actor_id) {
+            recipientUserIds.push(partyId);
+          }
+        }
+      }
     } else if (action.startsWith('CHANGE_REQUEST_')) {
       if (['GENEALOGY_CHANGE_REQUEST', 'CHANGE_REQUEST'].includes(record.entity_type) && isUuid(record.entity_id)) {
         const reqRes = await this.db.query('SELECT requester_user_id FROM genealogy_change_requests WHERE id = $1', [record.entity_id]);
@@ -800,6 +824,20 @@ export class NotificationDispatcherService implements OnModuleInit, OnModuleDest
         return 'कार्यक्रमको उपस्थितिसम्बन्धी जवाफ अपडेट भएको छ। (An event attendance response was updated)';
       case 'CALENDAR_EVENT_CREATED':
         return 'नयाँ सांस्कृतिक/पारिवारिक कार्यक्रम थपिएको छ। (New calendar event added)';
+      case 'LINK_REQUEST_PROPOSED':
+        return 'एक नातेदारले तपाईंसँग वंशवृक्षमा जोडिन अनुरोध पठाएका छन्। (A relative asked to link with you)';
+      case 'LINK_REQUEST_ACCEPTED':
+        return 'तपाईंको पारिवारिक सम्बन्ध अनुरोधमा स्वीकृति प्राप्त भएको छ। (A family link request was accepted by the other party)';
+      case 'LINK_REQUEST_COMMITTED':
+        return 'पारिवारिक सम्बन्ध अनुरोध पूरा भएको छ। (A family link request was completed)';
+      case 'LINK_REQUEST_NEEDS_REVIEW':
+        return 'पारिवारिक सम्बन्ध अनुरोध प्रमाणिकरण समीक्षाको लागि पठाइएको छ। (A family link request was sent for verifier review)';
+      case 'LINK_REQUEST_DECLINED':
+        return 'पारिवारिक सम्बन्ध अनुरोध अस्वीकार गरिएको छ। (A family link request was declined)';
+      case 'LINK_REQUEST_WITHDRAWN':
+        return 'पारिवारिक सम्बन्ध अनुरोध फिर्ता लिइएको छ। (A family link request was withdrawn)';
+      case 'LINK_REQUEST_EXPIRED':
+        return '१४ दिन पूरा भएकाले पारिवारिक सम्बन्ध अनुरोधको म्याद सकिएको छ। (A family link request expired after 14 days)';
       default:
         return `सूचना: ${action}`;
     }
