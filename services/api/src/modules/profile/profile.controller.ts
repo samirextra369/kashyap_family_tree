@@ -27,13 +27,14 @@ import {
   Role,
 } from '@kashyap/contracts';
 import { ProfileService } from './profile.service';
+import { ProfileExportService, AccountDataExport } from './profile-export.service';
 import { CurrentUser, AuthenticatedUser } from '../auth/decorators/current-user.decorator';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { OptionalJwtAuthGuard } from '../auth/guards/optional-jwt-auth.guard';
 
 @Controller(['me', 'profile'])
 export class ProfileController {
-  constructor(private readonly profileService: ProfileService, private readonly policies:PolicyAcknowledgementService) {}
+  constructor(private readonly profileService: ProfileService, private readonly policies:PolicyAcknowledgementService, private readonly exports:ProfileExportService) {}
 
   @Get('policies')
   @Header('Cache-Control','private, no-store')
@@ -50,6 +51,15 @@ export class ProfileController {
   @UseGuards(JwtAuthGuard)
   async getMe(@CurrentUser() user: AuthenticatedUser): Promise<UserProfileDetailDto> {
     return this.profileService.getMe(user.id);
+  }
+
+  /** R1-1 self-service export of the member's own data (doc 19 §3). */
+  @Get('export')
+  @Header('Cache-Control', 'private, no-store')
+  @Header('Content-Disposition', 'attachment; filename="kashyap-account-export.json"')
+  @UseGuards(JwtAuthGuard)
+  exportMyData(@CurrentUser() user: AuthenticatedUser): Promise<AccountDataExport> {
+    return this.exports.exportAccount(user.id);
   }
 
   @Post('onboarding')
