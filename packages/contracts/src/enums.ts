@@ -51,6 +51,7 @@ export enum ClaimStatus {
   DISPUTED = 'DISPUTED',
   SUPERSEDED = 'SUPERSEDED',
   WITHDRAWN = 'WITHDRAWN',
+  REVOKED = 'REVOKED',
   // Backward compatibility aliases
   SUBMITTED = 'PENDING_TIER1',
   IN_REVIEW = 'PENDING_TIER1',

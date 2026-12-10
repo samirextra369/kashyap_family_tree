@@ -4,7 +4,7 @@ import {ApplicationSettingDto,ApplicationSettingHistoryDto} from '@kashyap/contr
 import {DatabaseService} from '../../database/database.service';
 import {AuditOutboxRepository} from '../../database/repositories/audit-outbox.repository';
 import { allowedFields, textField } from '../../common/validation/request-fields';
-import {settingCatalog,settingDefinition,settingValue,integerSettingValue,numberSettingValue,booleanSettingValue,stringArraySettingValue,RELATIVES_MAX_DISTANCE_KEY,BS_CONVERSION_APPROVED_KEY,MUTUAL_CONSENT_BRANCHES_KEY,AUTO_PROPOSE_THRESHOLD_KEY} from './application-settings.catalog';
+import {settingCatalog,settingDefinition,settingValue,integerSettingValue,numberSettingValue,booleanSettingValue,stringArraySettingValue,RELATIVES_MAX_DISTANCE_KEY,BS_CONVERSION_APPROVED_KEY,MUTUAL_CONSENT_BRANCHES_KEY,AUTO_PROPOSE_THRESHOLD_KEY,SAMPLE_REVIEW_DEADLINE_DAYS_KEY,GA_SAMPLING_ENABLED_KEY} from './application-settings.catalog';
 
  const CALENDAR_POLICY_KEYS = ['calendar.max_invitees','calendar.max_audience_persons','calendar.max_audience_edges','calendar.preview_ttl_minutes'] as const;
 
@@ -83,5 +83,17 @@ export class ApplicationSettingsService {
   const row=(await this.db.query('SELECT value FROM application_settings WHERE setting_key=$1',[AUTO_PROPOSE_THRESHOLD_KEY],tx)).rows[0];
   if(!row)throw new Error('Missing matching auto-propose threshold setting');
   return numberSettingValue(AUTO_PROPOSE_THRESHOLD_KEY,row.value);
+ }
+ /** E3-5: post-hoc link sample review deadline in days (7 pilot, 14 GA). */
+ async linkSampleReviewDeadlineDays(tx?:PoolClient):Promise<number>{
+  const row=(await this.db.query('SELECT value FROM application_settings WHERE setting_key=$1',[SAMPLE_REVIEW_DEADLINE_DAYS_KEY],tx)).rows[0];
+  if(!row)throw new Error('Missing link sample review deadline setting');
+  return integerSettingValue(SAMPLE_REVIEW_DEADLINE_DAYS_KEY,row.value);
+ }
+ /** E3-5 / AC-GEN-06-8: whether GA link sampling selector is enabled (default false = 100% pilot). */
+ async gaSamplingEnabled(tx?:PoolClient):Promise<boolean>{
+  const row=(await this.db.query('SELECT value FROM application_settings WHERE setting_key=$1',[GA_SAMPLING_ENABLED_KEY],tx)).rows[0];
+  if(!row)throw new Error('Missing GA link sampling setting');
+  return booleanSettingValue(GA_SAMPLING_ENABLED_KEY,row.value);
  }
 }

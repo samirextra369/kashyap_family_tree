@@ -1,3 +1,4 @@
+import { randomInt } from 'crypto';
 import { Module } from '@nestjs/common';
 import { ProfileModule } from '../profile/profile.module';
 import { GenealogyController } from './genealogy.controller';
@@ -7,14 +8,16 @@ import { DuplicateService } from './duplicate.service';
 import { FamilySuggestionsService } from './family-suggestions.service';
 import { FamilySuggestionsIpThrottleGuard } from './family-suggestions-throttle.guard';
 import { LinkRequestsController } from './link-requests.controller';
-import { LinkExpiryPollerService, LinkService } from './link.service';
+import { LINK_SAMPLE_RNG, LinkExpiryPollerService, LinkService } from './link.service';
+import { LinkSamplesController } from './link-samples.controller';
+import { LinkSampleEscalationPollerService, LinkSampleReviewService } from './link-sample-review.service';
 import { PrivacyEngineService } from './privacy/privacy-engine.service';
 import { KinshipReadPort, LiveKinshipReadService } from './privacy/kinship-read';
 import { RelativesContextService } from './privacy/relatives-context.service';
 
 @Module({
   imports: [ProfileModule],
-  controllers: [GenealogyController, LinkRequestsController],
+  controllers: [GenealogyController, LinkRequestsController, LinkSamplesController],
   providers: [
     GenealogyService,
     SearchService,
@@ -23,6 +26,8 @@ import { RelativesContextService } from './privacy/relatives-context.service';
     FamilySuggestionsIpThrottleGuard,
     LinkService,
     LinkExpiryPollerService,
+    LinkSampleReviewService,
+    LinkSampleEscalationPollerService,
     PrivacyEngineService,
     LiveKinshipReadService,
     { provide: KinshipReadPort, useExisting: LiveKinshipReadService },
@@ -30,6 +35,10 @@ import { RelativesContextService } from './privacy/relatives-context.service';
     {
       provide: GENEALOGY_TEST_FIXTURE_MODE,
       useValue: false,
+    },
+    {
+      provide: LINK_SAMPLE_RNG,
+      useValue: () => randomInt(0, 1_000_000) / 1_000_000,
     },
   ],
   exports: [
@@ -39,6 +48,8 @@ import { RelativesContextService } from './privacy/relatives-context.service';
     FamilySuggestionsService,
     LinkService,
     LinkExpiryPollerService,
+    LinkSampleReviewService,
+    LinkSampleEscalationPollerService,
     PrivacyEngineService,
     KinshipReadPort,
   ],

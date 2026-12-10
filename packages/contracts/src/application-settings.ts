@@ -6,7 +6,9 @@ export type ApplicationSettingKey =
   | 'visibility.relatives_max_distance'
   | 'calendar.bsConversionApproved'
   | 'linking.mutualConsentBranches'
-  | 'matching.autoProposeThreshold';
+  | 'matching.autoProposeThreshold'
+  | 'linking.sampleReviewDeadlineDays'
+  | 'linking.gaSamplingEnabled';
 
 export type ApplicationSettingValue = number | boolean | string[];
 

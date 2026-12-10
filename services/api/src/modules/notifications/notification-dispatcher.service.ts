@@ -266,7 +266,12 @@ export class NotificationDispatcherService implements OnModuleInit, OnModuleDest
         const parties = [row.parent_account_id, row.child_account_id ?? row.linked_child_account_id].filter(
           (id): id is string => typeof id === 'string' && id.length > 0,
         );
-        const notifyBoth = ['LINK_REQUEST_COMMITTED', 'LINK_REQUEST_NEEDS_REVIEW', 'LINK_REQUEST_EXPIRED'].includes(action);
+        const notifyBoth = [
+          'LINK_REQUEST_COMMITTED',
+          'LINK_REQUEST_NEEDS_REVIEW',
+          'LINK_REQUEST_EXPIRED',
+          'LINK_REQUEST_REVERTED',
+        ].includes(action);
         for (const partyId of parties) {
           if (notifyBoth || partyId !== record.actor_id) {
             recipientUserIds.push(partyId);
@@ -838,6 +843,8 @@ export class NotificationDispatcherService implements OnModuleInit, OnModuleDest
         return 'पारिवारिक सम्बन्ध अनुरोध फिर्ता लिइएको छ। (A family link request was withdrawn)';
       case 'LINK_REQUEST_EXPIRED':
         return '१४ दिन पूरा भएकाले पारिवारिक सम्बन्ध अनुरोधको म्याद सकिएको छ। (A family link request expired after 14 days)';
+      case 'LINK_REQUEST_REVERTED':
+        return 'पारिवारिक सम्बन्ध समीक्षामा फिर्ता गरिएको छ। (A family link was reverted after review)';
       default:
         return `सूचना: ${action}`;
     }
