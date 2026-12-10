@@ -321,7 +321,10 @@ describe('R0 core journey (14 section 8) over HTTP against PostgreSQL', () => {
     expect(previewIds).toContain(anil.accountId);
     expect(previewIds).not.toContain(bikash.accountId);
 
-    eventStartsAt = new Date(Date.now() + 3 * 86_400_000).toISOString();
+    // Fixed 10:00 Nepal time, 3 days ahead: independent of the hour the suite runs (D-12 moves
+    // reminders for events before 09:00 NPT to the evening before).
+    const nptDay = new Date(Date.now() + (5 * 60 + 45) * 60_000 + 3 * 86_400_000).toISOString().slice(0, 10);
+    eventStartsAt = new Date(`${nptDay}T10:00:00+05:45`).toISOString();
     const created = await request(server())
       .post('/calendar/events').set(bearer(hari.token))
       .send({

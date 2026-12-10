@@ -38,8 +38,11 @@ Anything outside your lane (`app.module.ts`, `package.json`, `pnpm-lock.yaml`, a
 | E5-6 OEM background checklist | agy #2 | Merged (`f9f00edf`) | E5-6 commit only. Flutter is CI-only |
 | M-2 send ?tz= from the app | agy #2 | **Dropped** | Its commit added flutter_timezone without a lockfile update (would break --enforce-lockfile CI); not merged. User: backend only from 9 Dec 2026 |
 | E3-3 + E3-4 mutual-consent linking (D-02 decided) | agy #1 | Merged (`7641ae63`) | Critical; reviewed against the spec, no fixes. Migration 093 |
-| E3-5 + AC-REV-1 link review queue, escalation, revert | agy #1 | **In progress** | Critical. Migration 095 |
-| C-1 ESLint warnings + any-budget cleanup (no behaviour change) | Sonnet | **In progress** | No migration |
+| E3-5 + AC-REV-1 link review queue, escalation, revert | agy #1 | Merged (`eb8956e4`) | Critical; reviewed, no fixes. Migration 095 |
+| B-1 age check uses exact AD DOB (R0 blocker) | Supervisor | Merged (`ad8a1d0d`) | Newly linked members were treated as minors and blocked from chat |
+| B-2 RSVP notices coalesced per 2 min (R0 blocker, AC-EVT-07-2) | Sonnet | Merged (`2edcba6b`) | Migration 096 |
+| R0 core-journey API smoke test | Sonnet | Merged (`d50f3852`) | Release regression, doc 14 §8 |
+| C-1 ESLint warnings + any-budget cleanup | Sonnet | **Not started** | Deprioritised for the R0 release |
 | E4-5 default audience + both-families preset (D-03 decided) | agy #2 | Merged (`2dcc3565`) | Supervisor fix: default is a confirmed preview, never a silent invite. 094 unused |
 | F-2 analytics opt-out | agy #3 | Merged (`df79eb6b`) | Backend only; the branch's mobile toggle was not merged. Opt-out deletes rows immediately (doc 19) |
 | E4-7 reminder edge cases | agy #1 | Merged (`59dbb803`) | D-12 parts behind CALENDAR_REMINDER_EDGES_ENABLED=false. AC-REV-3 race timed out once under load (853 s), passed alone (115/115 held) |
@@ -67,7 +70,7 @@ At most **two builder agents run at once** (5.6 GB laptop), and one agy run at a
 - **Mobile:** add the RELATIVES option to the privacy screen (unknown values are not preselected today). Show `deviceLocal.label`, the BS-only labels and event-group and event-card UI. Needs a time-zone plugin.
 
 ## Migration numbers
-The supervisor reserves a number for each story in its prompt (parallel agents clashed on 080). Next free: 096 (083, 089, 094 unused). 095 E3-5.
+The supervisor reserves a number for each story in its prompt (parallel agents clashed on 080). Next free: 097 (083, 089, 094 unused).
 
 ## Test notes
 - Run `calendar-audience.integration.spec.ts` on its own: inside a large hosted batch it timed out (7 of 10 failed after 19 min), alone it passes 10/10.
