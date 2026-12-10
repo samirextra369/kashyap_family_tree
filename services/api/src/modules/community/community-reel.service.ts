@@ -1,6 +1,6 @@
 import type { PoolClient } from 'pg';
-import { communityReelsEnabled } from '../capabilities/capabilities';
-import { BadRequestException, ConflictException, Injectable, NotFoundException, ServiceUnavailableException } from '@nestjs/common';
+import { CapabilityCohortService, communityReelsEnabled } from '../capabilities';
+import { BadRequestException, ConflictException, Injectable, NotFoundException, Optional, ServiceUnavailableException } from '@nestjs/common';
 import { createHash, randomUUID } from 'node:crypto';
 import { DatabaseService } from '../../database/database.service';
 import { AuditOutboxRepository } from '../../database/repositories/audit-outbox.repository';
@@ -22,14 +22,16 @@ export class CommunityReelService {
     private readonly storage: MediaStorageService,
     private readonly scanner: MalwareScannerService,
     private readonly audit: AuditOutboxRepository,
+    @Optional() private readonly cohorts?: CapabilityCohortService,
   ) {}
 
-  private enabled() {
-    if (!communityReelsEnabled()) throw new NotFoundException('Reels unavailable');
+  private async enabled(user: AuthenticatedUser) {
+    const on = this.cohorts ? await this.cohorts.communityReelsFor(user.id) : communityReelsEnabled();
+    if (!on) throw new NotFoundException('Reels unavailable');
   }
 
   async upload(user: AuthenticatedUser, body: any, file?: { buffer: Buffer }) {
-    this.enabled();
+    await this.enabled(user);
     allowedFields(body, ['uploadId', 'branchId', 'caption', 'commentsEnabled']);
     const id = uuid(body.uploadId, 'upload ID');
     const branch = body.branchId ? uuid(body.branchId, 'branch') : null;
@@ -106,7 +108,7 @@ export class CommunityReelService {
   }
 
   async playback(id: string, user: AuthenticatedUser) {
-    this.enabled();
+    await this.enabled(user);
     return this.db.transaction(async client => {
       await this.community.visiblePost(id,user,client);
       const row = (await client.query(`SELECT a.*

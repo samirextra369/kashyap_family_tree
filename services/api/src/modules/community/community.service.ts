@@ -1,8 +1,8 @@
 import type { PoolClient } from 'pg';
-import { communityReelsEnabled } from '../capabilities/capabilities';
+import { CapabilityCohortService, communityReelsEnabled } from '../capabilities';
 import { communitySharing } from './community-privacy';
 import { PrivacyEngineService } from '../genealogy/privacy/privacy-engine.service';
-import { Injectable, NotFoundException, BadRequestException, ForbiddenException, ConflictException } from '@nestjs/common';
+import { Injectable, NotFoundException, BadRequestException, ForbiddenException, ConflictException, Optional } from '@nestjs/common';
 import { DatabaseService } from '../../database/database.service';
 import { AuditOutboxRepository } from '../../database/repositories/audit-outbox.repository';
 import { AuthenticatedUser } from '../auth/decorators/current-user.decorator';
@@ -12,7 +12,7 @@ import { branchAccess, canModerate, globalAdmin, member } from '../auth/membersh
 @Injectable()
 export class CommunityService {
   private readonly privacy=new PrivacyEngineService();
-  constructor(private readonly db: DatabaseService, private readonly audit: AuditOutboxRepository) {}
+  constructor(private readonly db: DatabaseService, private readonly audit: AuditOutboxRepository, @Optional() private readonly cohorts?: CapabilityCohortService) {}
 
   async visiblePost(id: string, user: AuthenticatedUser, client?: PoolClient) {
     member(user);
@@ -28,7 +28,7 @@ export class CommunityService {
 
   async listPosts(user: AuthenticatedUser, options: { branchId?: string; queue?: boolean; page?: number; reels?: boolean } = {}) {
     member(user);
-    const reelsEnabled = communityReelsEnabled();
+    const reelsEnabled = this.cohorts ? await this.cohorts.communityReelsFor(user.id) : communityReelsEnabled();
     if (options.reels && !reelsEnabled) throw new NotFoundException('Reels unavailable');
     if (options.branchId) branchAccess(user, uuid(options.branchId, 'branch'));
     const page = options.page ?? 1;

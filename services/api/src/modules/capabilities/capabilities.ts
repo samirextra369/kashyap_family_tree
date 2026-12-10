@@ -16,13 +16,25 @@ export interface Capabilities {
 export const communityReelsEnabled = (env: NodeJS.ProcessEnv = process.env) => env.COMMUNITY_REELS_ENABLED === 'true';
 export const chatCallsEnabled = (env: NodeJS.ProcessEnv = process.env) => env.CHAT_CALLS_ENABLED === 'true';
 
+/** Stored rollout for a cohort-eligible capability, already joined with this user's membership. */
+export interface RolloutForUser { mode: 'GLOBAL' | 'COHORTS'; member: boolean }
+
+/**
+ * R1-4: the server flag is the master switch and always wins. A COHORTS rollout can only narrow a flag that is
+ * on to the named cohorts; it can never turn on a capability whose flag is off. No rollout row means GLOBAL.
+ */
+export function cohortAllows(rollout: RolloutForUser | undefined): boolean {
+  return !rollout || rollout.mode === 'GLOBAL' || rollout.member;
+}
+
 export function capabilities(
   env: NodeJS.ProcessEnv = process.env,
   minAppVersion = '0.0.0',
   bsConversionApproved = false,
+  reelsCohortAllows = true,
 ): Capabilities {
   return {
-    communityReels: communityReelsEnabled(env),
+    communityReels: communityReelsEnabled(env) && reelsCohortAllows,
     chatCalls: chatCallsEnabled(env),
     bsConversionApproved,
     minAppVersion,
