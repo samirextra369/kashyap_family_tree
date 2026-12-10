@@ -15,7 +15,7 @@ export function normalizeNepaliPhone(rawPhone: string): string {
   }
 
   // Remove whitespace, dashes, parentheses, dots
-  const cleaned = rawPhone.trim().replace(/[\s\-\(\)\.]+/g, '');
+  const cleaned = rawPhone.trim().replace(/[\s\-().]+/g, '');
 
   // Match optional +977, 00977, 977 prefix, followed by standard Nepal mobile: 98 or 97 and 8 digits
   const match = cleaned.match(/^(?:\+977|00977|977)?(9[78]\d{8})$/);

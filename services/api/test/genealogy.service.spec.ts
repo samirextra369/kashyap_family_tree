@@ -1,5 +1,5 @@
 import { GenealogyService } from '../src/modules/genealogy/genealogy.service';
-import { Gender, LivingStatus, ErrorCode, SpouseStatus } from '@kashyap/contracts';
+import { Gender, LivingStatus, ErrorCode } from '@kashyap/contracts';
 
 describe('GenealogyService (Comprehensive Unit, Graph & Edge Case Tests)', () => {
   let genealogyService: GenealogyService;

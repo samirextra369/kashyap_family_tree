@@ -1,8 +1,6 @@
 import { CommunityReelWorkerService } from '../src/modules/community/community-reel-worker.service';
 import { ReelTranscoderService } from '../src/modules/community/reel-transcoder.service';
-import { CommunityMediaService } from '../src/modules/community/community-media.service';
 import { ImageDerivativesService } from '../src/media/image-derivatives.service';
-import { MediaStorageService } from '../src/media/media-storage.service';
 import { MalwareScannerService, ScanResultStatus } from '../src/modules/profile/malware-scanner.service';
 import { Test } from '@nestjs/testing';
 import { INestApplication } from '@nestjs/common';

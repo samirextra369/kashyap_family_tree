@@ -16,7 +16,6 @@ import { PrivacyEngineService, ViewerContext } from './privacy/privacy-engine.se
 import {
   ErrorCode,
   Role,
-  DuplicateCandidateStatus,
   DuplicateCandidateDto,
   DuplicateCandidateQueryDto,
   DuplicateCompareDto,

@@ -71,7 +71,7 @@ export class ChatAttachmentsService {
   }catch(error){
    // A lost COMMIT acknowledgement is uncertain. Remove bytes only after a
    // separate read proves no asset was committed; otherwise retain for recovery.
-   try{const stored=await this.db.query('SELECT id FROM media_assets WHERE id=$1',[assetId]);if(!stored.rows.length)await this.storage.remove(candidate).catch(()=>{});}catch{}
+   try{const stored=await this.db.query('SELECT id FROM media_assets WHERE id=$1',[assetId]);if(!stored.rows.length)await this.storage.remove(candidate).catch(()=>{});}catch{/* best effort */}
    throw error;
   }
  }

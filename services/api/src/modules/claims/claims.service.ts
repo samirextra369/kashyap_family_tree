@@ -1233,7 +1233,7 @@ export class ClaimsService {
         // Date is validation only. Never round the cursor's six fractional digits.
         if (new Date(value.createdAt).toISOString().slice(0, 19) !== value.createdAt.slice(0, 19)) throw new Error();
         after = { createdAt: value.createdAt, id: uuid(value.id, 'claim cursor ID') };
-      } catch (_) { throw new BadRequestException('Invalid claim history cursor'); }
+      } catch { throw new BadRequestException('Invalid claim history cursor'); }
     }
     const result = await this.db.query(
       `SELECT id, target_person_id, status, version, created_at, updated_at,
@@ -1392,7 +1392,7 @@ export class ClaimsService {
         actor.roles?.includes(assignment.role) && assignment.branchId === branchId);
   }
 
-  private async validateBranchAuthority(client: any, actor: AuthenticatedUser, targetPersonId: string) {
+  private async validateBranchAuthority(client: PoolClient, actor: AuthenticatedUser, targetPersonId: string) {
     if (actor.roles.includes(Role.SUPER_ADMIN)) return;
 
     const personRes = await client.query('SELECT branch_id FROM persons WHERE id = $1', [targetPersonId]);
@@ -1409,7 +1409,7 @@ export class ClaimsService {
     }
   }
 
-  private async validateFamilyRecusal(client: any, actor: AuthenticatedUser, claim: ClaimRecord) {
+  private async validateFamilyRecusal(client: PoolClient, actor: AuthenticatedUser, claim: ClaimRecord) {
     const actorUserRes = await client.query('SELECT person_id FROM user_accounts WHERE id = $1', [actor.id]);
     const actorPersonId = actorUserRes.rows[0]?.person_id;
     if (!actorPersonId) return;

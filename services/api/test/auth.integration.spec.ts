@@ -12,7 +12,7 @@ import { TestSmsProviderAdapter } from '../src/modules/auth/sms/test-sms-provide
 import { JWT_SECRET } from '../src/modules/auth/auth.constants';
 import { JwtService } from '@nestjs/jwt';
 import { Role, ErrorCode } from '@kashyap/contracts';
-import { BadRequestException, ForbiddenException, UnauthorizedException } from '@nestjs/common';
+import { ForbiddenException } from '@nestjs/common';
 import { createDisposableDatabase, DisposableDatabase, assertDatabaseIsolation } from './helpers/disposable-db';
 
 describe('Auth & Sessions Integration (Real PostgreSQL & Redis / D: Storage)', () => {

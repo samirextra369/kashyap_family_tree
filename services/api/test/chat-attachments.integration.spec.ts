@@ -7,8 +7,6 @@ import { INestApplication } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import * as request from 'supertest';
 import { randomUUID } from 'crypto';
-import { readFileSync } from 'fs';
-import { resolve } from 'path';
 import { AppModule } from '../src/app.module';
 import { DatabaseService } from '../src/database/database.service';
 import { UserRepository } from '../src/database/repositories/user.repository';

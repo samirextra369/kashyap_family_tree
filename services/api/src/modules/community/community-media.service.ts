@@ -65,7 +65,7 @@ export class CommunityMediaService {
    if(!linked)await this.storage.remove(candidate).catch(()=>{});return result;
   }catch(error){
    // An uncertain COMMIT must not delete possibly linked bytes.
-   try{if(!(await this.db.query('SELECT id FROM media_assets WHERE id=$1',[assetId])).rows.length)await this.storage.remove(candidate).catch(()=>{});}catch{}
+   try{if(!(await this.db.query('SELECT id FROM media_assets WHERE id=$1',[assetId])).rows.length)await this.storage.remove(candidate).catch(()=>{});}catch{/* best effort */}
    throw error;
   }
  }

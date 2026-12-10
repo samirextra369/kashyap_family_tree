@@ -1,7 +1,7 @@
 import { AuthService } from '../src/modules/auth/auth.service';
 import { JwtService } from '@nestjs/jwt';
 import { Role, ErrorCode, AuditAction } from '@kashyap/contracts';
-import { BadRequestException, UnauthorizedException, ForbiddenException } from '@nestjs/common';
+import { ForbiddenException } from '@nestjs/common';
 import { TestSmsProviderAdapter } from '../src/modules/auth/sms/test-sms-provider.adapter';
 import { JWT_SECRET } from '../src/modules/auth/auth.constants';
 

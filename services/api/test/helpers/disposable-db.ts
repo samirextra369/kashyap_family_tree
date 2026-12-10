@@ -24,7 +24,7 @@ export function getDatabaseHost(): string {
       if (wslIp && /^\d+\.\d+\.\d+\.\d+$/.test(wslIp)) {
         return wslIp;
       }
-    } catch (e) {}
+    } catch { /* best effort */ }
   }
   return process.env.DB_HOST || '127.0.0.1';
 }
@@ -112,7 +112,7 @@ export async function createDisposableDatabase(
   const drop = async () => {
     try {
       await isoClient.end();
-    } catch (e) {}
+    } catch { /* best effort */ }
 
     // Strict safety verification before drop: must match exact isoDbName
     if (!isoDbName.startsWith('kashyap_iso_') || isoDbName === 'kashyap_db') {
@@ -123,11 +123,12 @@ export async function createDisposableDatabase(
     try {
       await cleanupClient.connect();
       await cleanupClient.query(`DROP DATABASE IF EXISTS "${isoDbName}" WITH (FORCE);`);
-    } catch (e) {
+    } catch {
+      /* best effort */
     } finally {
       try {
         await cleanupClient.end();
-      } catch (e) {}
+      } catch { /* best effort */ }
       process.env.DB_NAME = 'kashyap_db';
       delete process.env.DATABASE_URL;
     }

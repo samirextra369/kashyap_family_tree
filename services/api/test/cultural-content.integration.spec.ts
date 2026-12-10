@@ -53,7 +53,7 @@ describe('Governed cultural revision CMS (fictional content only)',()=>{
  });
  it('retains old published content during drafts, supersedes it without overwriting and archives current visibility',async()=>{
   const d=await create();await prepare(d);await step(d,author,'PUBLISH');
-  const {slug,...b}=draft();const res=await call(author,`/documents/${d.id}/revisions`,{...b,contentNepali:'नयाँ परीक्षण सामग्री।',version:d.version,reason:'New fictional revision'});expect(res.status).toBe(201);Object.assign(d,await res.json());
+  const {slug:_slug,...b}=draft();const res=await call(author,`/documents/${d.id}/revisions`,{...b,contentNepali:'नयाँ परीक्षण सामग्री।',version:d.version,reason:'New fictional revision'});expect(res.status).toBe(201);Object.assign(d,await res.json());
   const current=await (await call(member,'/published?q=fictionalkeyword')).json() as any[];expect(current.find(x=>x.id===d.id).version).toBe(1);
   await prepare(d,2);await step(d,author,'PUBLISH',2);
   const h=await (await call(author,`/documents/${d.id}/history`)).json() as any;expect(h.items[0].state).toBe('PUBLISHED');expect(h.items[1]).toMatchObject({state:'SUPERSEDED',content_nepali:'यो परीक्षण सामग्री मात्र हो।'});
@@ -74,7 +74,7 @@ describe('Governed cultural revision CMS (fictional content only)',()=>{
   try{expect((await call(author,`/documents/${d.id}/transition`,{version:d.version,revision:1,action:'PUBLISH',reason:'Revoked reviewer'})).status).toBe(403);}finally{await app.get(UserRepository).assignRole(reviewer.id,Role.CULTURAL_HISTORIAN);}
  });
  it('preserves replaced drafts and decisions, rejects invalid pagination and protects concurrent revision edits',async()=>{
-  const d=await create();const {slug,...b}=draft();const body={...b,version:d.version,reason:'Correct fictional source text'};
+  const d=await create();const {slug:_slug,...b}=draft();const body={...b,version:d.version,reason:'Correct fictional source text'};
   const results=await Promise.all([call(author,`/documents/${d.id}/revisions`,body),call(author,`/documents/${d.id}/revisions`,body)]);expect(results.map(x=>x.status).sort()).toEqual([201,409]);
   const h=await (await call(author,`/documents/${d.id}/history`)).json() as any;expect(h.items.map((x:any)=>x.state)).toEqual(['DRAFT','ARCHIVED']);
   const events=await (await call(author,`/documents/${d.id}/events`)).json() as any;expect(events.items.map((x:any)=>x.action)).toEqual(['REVISED','DRAFT_REPLACED','CREATED']);

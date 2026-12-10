@@ -1,5 +1,5 @@
 import { CulturalRulesService } from '../src/modules/cultural-rules/cultural-rules.service';
-import { RuleSetStatus, RuleType } from '@kashyap/contracts';
+import { RuleType } from '@kashyap/contracts';
 
 describe('CulturalRulesService (Kinship Engine & Open Gate HG-002 Governance)', () => {
   let culturalRulesService: CulturalRulesService;

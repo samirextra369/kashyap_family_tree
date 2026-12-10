@@ -135,7 +135,7 @@ export class CalendarAudienceService {
   )).rows.map((r:{id:string})=>r.id);
   const basis={policyVersion:1,settings:policy,actorAuthority:{userId,roles:actor.role_assignments},selection,audienceScope,branchId,nodes,edges,recipients:recipients.map(({userId,personId,roles})=>({userId,personId,roles}))};
   const fingerprint=createHash('sha256').update(JSON.stringify(basis)).digest('hex');
-  return {basis,fingerprint,policy,recipients:recipients.map(({roles,...rest})=>rest),unclaimedPersonIds};
+  return {basis,fingerprint,policy,recipients:recipients.map(({roles:_roles,...rest})=>rest),unclaimedPersonIds};
  }
  private async resolvePreset(
   userId:string,

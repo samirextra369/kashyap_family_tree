@@ -25,7 +25,7 @@ describe('Notification delivery boundary', () => {
   ])('skips a failed job after %s without contacting its provider', async (_label, rows, action) => {
     const job = { id: 'job', channel: 'PUSH', recipient_user_id: 'recipient', payload: { action, entityId: 'entity' } };
     let claimed = false;
-    const query = jest.fn(async (sql: string, args?: any[]) => {
+    const query = jest.fn(async (sql: string, _args?: any[]) => {
       if (sql.includes('RETURNING *')) {
         if (claimed) return { rows: [] };
         claimed = true; return { rows: [job] };

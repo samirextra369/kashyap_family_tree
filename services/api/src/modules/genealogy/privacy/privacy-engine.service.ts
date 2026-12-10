@@ -528,7 +528,7 @@ export class PrivacyEngineService {
   /**
    * Sanitizes duplicate detection signals to protect privacy of sensitive candidate details
    */
-  public filterDuplicateSignals(signals: DuplicateDetectionSignals, viewer?: ViewerContext): DuplicateDetectionSignals {
+  public filterDuplicateSignals(signals: DuplicateDetectionSignals, _viewer?: ViewerContext): DuplicateDetectionSignals {
     return {
       nameSimilarity: signals.nameSimilarity,
       matchingNames: signals.matchingNames || [],

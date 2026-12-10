@@ -4,7 +4,6 @@ import { createHash, randomBytes, randomUUID } from 'crypto';
 import { AppModule } from '../src/app.module';
 import { DatabaseService } from '../src/database/database.service';
 import { UserRepository } from '../src/database/repositories/user.repository';
-import { loadAppConfig } from '../src/platform/config/app-config';
 import { PushBatchPolicy, PushBatchService } from '../src/modules/notifications/push-batch.service';
 import { NotificationDispatcherService } from '../src/modules/notifications/notification-dispatcher.service';
 import { PUSH_NOTIFICATION_PROVIDER } from '../src/modules/notifications/push-provider.interface';

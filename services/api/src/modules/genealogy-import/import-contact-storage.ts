@@ -32,7 +32,7 @@ export function sealImportContacts(payload:GenealogyImportPayload,hash:string):a
  const {key,keyId}=contactKey(),iv=randomBytes(12),cipher=createCipheriv('aes-256-gcm',key,iv);
  cipher.setAAD(binding(payload,hash,keyId));
  const ciphertext=Buffer.concat([cipher.update(JSON.stringify(payload.privateContacts),'utf8'),cipher.final()]);
- const {privateContacts,...rest}=payload;
+ const {privateContacts:_privateContacts,...rest}=payload;
  return {...rest,privateContactsSealed:{version:1,keyId,ciphertext:Buffer.concat([iv,cipher.getAuthTag(),ciphertext]).toString('base64')}};
 }
 /** Called only behind current staging authority; unavailable/tampered keys fail closed. */
@@ -49,6 +49,6 @@ export function openImportContacts(stored:any,hash:string):GenealogyImportPayloa
   const decipher=createDecipheriv('aes-256-gcm',key,bytes.subarray(0,12));decipher.setAAD(binding(stored,hash,sealed.keyId));decipher.setAuthTag(bytes.subarray(12,28));
   const contacts=JSON.parse(Buffer.concat([decipher.update(bytes.subarray(28)),decipher.final()]).toString('utf8'));
   if(!Array.isArray(contacts))throw new Error('Shape');
-  const {privateContactsSealed,...rest}=stored;return {...rest,privateContacts:contacts};
+  const {privateContactsSealed:_privateContactsSealed,...rest}=stored;return {...rest,privateContacts:contacts};
  }catch {throw new ConflictException('Private contact source integrity check failed');}
 }

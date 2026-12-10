@@ -1,10 +1,9 @@
 import { NestFactory } from '@nestjs/core';
 import { AppModule } from '../app.module';
 import { DatabaseService } from './database.service';
-import { PersonRepository } from './repositories/person.repository';
 import { GenealogyLinkRepository } from './repositories/genealogy-link.repository';
 import { Logger } from '@nestjs/common';
-import { Gender, LivingStatus, ParentType, SpouseStatus, Role } from '@kashyap/contracts';
+import { Gender, LivingStatus, ParentType, SpouseStatus } from '@kashyap/contracts';
 
 /**
  * REPRODUCIBLE DEVELOPMENT SEED COMMAND
@@ -27,7 +26,6 @@ async function seedDevelopmentDatabase() {
   const app = await NestFactory.createApplicationContext(AppModule);
 
   const db = app.get(DatabaseService);
-  const personRepo = app.get(PersonRepository);
   const linkRepo = app.get(GenealogyLinkRepository);
 
   try {

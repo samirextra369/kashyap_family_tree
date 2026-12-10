@@ -66,7 +66,7 @@ export class PersonInvitationsService {
   private async transaction<T>(run: (tx: any) => Promise<T>): Promise<T> {
     for (let attempt = 0; ; attempt++) {
       try { return await this.db.transaction(async tx => { await tx.query("SET LOCAL lock_timeout='5s'"); return run(tx); }); }
-      catch (error: any) {
+      catch (error) {
         if (['40P01', '40001'].includes(error?.code) && attempt < 1) continue;
         if (['40P01', '40001', '55P03'].includes(error?.code)) throw new ServiceUnavailableException('Identity operation is busy; retry the same request');
         throw error;

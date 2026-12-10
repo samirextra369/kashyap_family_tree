@@ -28,7 +28,7 @@ describe('Localization & Error Code Completeness (I18N-FR-001..005)', () => {
   });
 
   describe('Bikram Sambat (BS) Validated Calendar Conversion & Privacy Age Boundaries', () => {
-    const { adToBs, bsToAd, getCurrentBsDate, isValidBsDate, isSupportedBsYear } = require('@kashyap/localization');
+    const { adToBs, bsToAd, isValidBsDate } = require('@kashyap/localization');
     const { PrivacyEngineService } = require('../src/modules/genealogy/privacy/privacy-engine.service');
     const privacyEngine = new PrivacyEngineService();
 

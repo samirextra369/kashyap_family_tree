@@ -25,7 +25,7 @@ describe('Chat push across two API instances (real PostgreSQL + Redis pub/sub)',
   const ws=new WebSocket(urlOf(app),{origin:'http://127.0.0.1:3002'}),queue:any[]=[];let closeCode:number|undefined;
   ws.on('message',data=>queue.push(JSON.parse(data.toString())));ws.on('close',code=>{closeCode=code;});
   const opened=new Promise<void>((resolve,reject)=>{ws.once('open',()=>{ws.send(JSON.stringify({type:'auth',token}));resolve();});ws.once('error',reject);});
-  async function frame(type:string,predicate=(f:any)=>true,timeout=8000){
+  async function frame(type:string,predicate=(_f:any)=>true,timeout=8000){
    const deadline=Date.now()+timeout;
    while(Date.now()<deadline){const index=queue.findIndex(f=>f.type===type&&predicate(f));if(index>=0)return queue.splice(index,1)[0];await new Promise(r=>setTimeout(r,10));}
    throw new Error(`Expected socket ${type}`);

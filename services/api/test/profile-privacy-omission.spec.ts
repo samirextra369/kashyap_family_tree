@@ -11,7 +11,7 @@ describe('Profile privacy updates preserve omitted scopes', () => {
       },
     };
     const person = { profile_visibility: 'PRIVATE', phone_visibility: 'PRIVATE', address_visibility: 'PRIVATE', dob_visibility: 'PRIVATE' };
-    const query = jest.fn(async (sql: string, values?: any[]) => {
+    const query = jest.fn(async (sql: string, _values?: any[]) => {
       if (sql.startsWith('SELECT person_id, privacy_settings')) return { rows: [user] };
       if (sql.startsWith('SELECT profile_visibility')) return { rows: [person] };
       if (sql.includes('UPDATE user_accounts')) return { rows: [{ person_id: user.person_id }] };

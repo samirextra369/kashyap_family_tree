@@ -30,7 +30,7 @@ describe('Encrypted private contact staging',()=>{
   try{expect(()=>sealImportContacts(payload,'hash')).toThrow();}finally{if(previous===undefined)delete process.env.MFA_ENCRYPTION_KEY;else process.env.MFA_ENCRYPTION_KEY=previous;}
  });
  it('fails closed without a valid independent key while preserving contact-free legacy payloads',()=>{
-  const sealed=sealImportContacts(payload,'hash');const {privateContacts,...legacy}=payload;
+  const sealed=sealImportContacts(payload,'hash');const {privateContacts:_privateContacts,...legacy}=payload;
   for(const configured of [undefined,'invalid',process.env.MFA_ENCRYPTION_KEY||'invalid']){
    if(configured===undefined)delete process.env.IMPORT_CONTACTS_ENCRYPTION_KEY;else process.env.IMPORT_CONTACTS_ENCRYPTION_KEY=configured;
    expect(()=>sealImportContacts(payload,'hash')).toThrow();expect(()=>openImportContacts(sealed,'hash')).toThrow();expect(sealImportContacts(legacy,'hash')).toEqual(legacy);expect(openImportContacts(legacy,'hash')).toEqual(legacy);

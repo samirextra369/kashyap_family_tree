@@ -16,8 +16,6 @@ import {
   AdminCreatePersonDto,
   AdminUpdatePersonDto,
   AdminArchivePersonDto,
-  Gender,
-  LivingStatus,
   ErrorCode,
   PrivacyVisibility,
   ParentType,
@@ -25,7 +23,6 @@ import {
   Role,
   GenealogyExportQueryDto,
   GenealogyExportDto,
-  EvaluatePersonDto,
 } from '@kashyap/contracts';
 import { mockPersons, mockBranches } from '@kashyap/test-fixtures';
 import { PersonRepository } from '../../database/repositories/person.repository';

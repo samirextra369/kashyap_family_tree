@@ -88,7 +88,7 @@ export class SparrowSmsProviderAdapter implements ISmsProvider, OnModuleInit {
           error: 'SMS_PROVIDER_REJECTED',
         };
       }
-    } catch (err: any) {
+    } catch {
       this.logger.error('SMS_PROVIDER_UNAVAILABLE');
       return {
         success: false,

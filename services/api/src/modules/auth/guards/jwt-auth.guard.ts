@@ -4,7 +4,7 @@ import { ErrorCode } from '@kashyap/contracts';
 
 @Injectable()
 export class JwtAuthGuard extends AuthGuard('jwt') {
-  handleRequest(err: any, user: any, info: any, context: ExecutionContext) {
+  handleRequest(err: any, user: any, info: any, _context: ExecutionContext) {
     if (err || !user) {
       throw err || new UnauthorizedException({
         errorCode: ErrorCode.UNAUTHORIZED,
