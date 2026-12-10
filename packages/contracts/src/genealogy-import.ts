@@ -40,8 +40,26 @@ export interface GenealogyImportIssue {entity:'BATCH'|'PERSON'|'PARENT_LINK'|'SO
 export interface GenealogyImportReport {
  peerBatches?:{id:string;sourceHash:string}[];
  validatorVersion:string;sourceHash:string;persons:number;parentLinks:number;mappedTargets:number;unmappedPersons:number;
- duplicateCandidatePersons:number;issues:GenealogyImportIssue[];validationPassed:boolean;promotionAllowed:false;gates:string[];
+ duplicateCandidatePersons:number;issues:GenealogyImportIssue[];validationPassed:boolean;promotionAllowed:boolean;gates:string[];
 }
 export interface GenealogyImportRun {id:string;sequence:number;createdAt:string;actorId:string;reason:string;report:GenealogyImportReport;}
 export interface GenealogyImportBatch {id:string;datasetKey:string;branchId:string;sourceHash:string;sourceDescription:string;createdAt:string;createdBy:string;persons:number;parentLinks:number;}
 export interface GenealogyImportDetail extends GenealogyImportBatch {payload:GenealogyImportPayload;runs:GenealogyImportRun[];}
+
+/** R1-3 promotion workflow. Steward = BRANCH_ADMIN of the batch branch (no Data Steward role exists yet). */
+export type GenealogyImportPromotionState='NOT_STARTED'|'STEWARD_REVIEWED'|'APPROVED'|'PROMOTED'|'ROLLED_BACK';
+export interface GenealogyImportPromotionStatus {
+ batchId:string;state:GenealogyImportPromotionState;
+ /** True only when the latest report passed, the steward and a different Super Admin approved it, and the switch is on. */
+ promotionAllowed:boolean;
+ reviewedRunId:string|null;stewardId:string|null;stewardAt:string|null;approverId:string|null;approvedAt:string|null;
+ promotedAt:string|null;rollbackDeadline:string|null;rolledBackAt:string|null;
+}
+export interface GenealogyImportReviewRequest {sourceHash:string;}
+export interface GenealogyImportApproveRequest {sourceHash:string;}
+export interface GenealogyImportPromoteRequest {sourceHash:string;}
+export interface GenealogyImportRollbackRequest {sourceHash:string;reason:string;}
+export interface GenealogyImportPromotionResult {batchId:string;state:'PROMOTED';createdPersons:number;mappedTargets:number;createdParentLinks:number;rollbackDeadline:string;}
+export interface GenealogyImportRollbackResult {batchId:string;state:'ROLLED_BACK';archivedPersons:number;removedParentLinks:number;removedSpouseLinks:number;}
+/** Counts only, never names or identifiers. */
+export interface GenealogyImportRollbackBlockers {claimedPersons:number;profileClaims:number;linkInvitations:number;linkRequests:number;laterEdges:number;eventReferences:number;follows:number;}

@@ -53,7 +53,7 @@ describe('Durable genealogy staging and dry runs (real PostgreSQL/HTTP)',()=>{
   const first=(await run().expect(201)).body;expect(first.report).toMatchObject({persons:1,parentLinks:0,mappedTargets:0,unmappedPersons:1,validationPassed:true,promotionAllowed:false});expect(first.report.gates).toContain('BRANCH_AUTHORITY_SAMPLING');
   expect((await new GenealogyImportService(db,audit).detail(admin.id,batch.id)).runs[0].id).toBe(first.id);
   expect((await db.query('SELECT id,updated_at FROM persons ORDER BY id')).rows).toEqual(before);
-  await request(app.getHttpServer()).post(`${base}/${batch.id}/promote`).set(auth()).send({sourceHash:batch.sourceHash}).expect(404);
+  await request(app.getHttpServer()).post(`${base}/${batch.id}/promote`).set(auth()).send({sourceHash:batch.sourceHash}).expect(403);
   await run(batch.id,'0'.repeat(64)).expect(409);
  });
  it('serializes concurrent dry-run retries and rejects changed request-key reuse',async()=>{
