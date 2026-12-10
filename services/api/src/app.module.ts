@@ -27,6 +27,7 @@ import { CalendarModule } from './modules/calendar/calendar.module';
 import { NotificationsModule } from './modules/notifications/notifications.module';
 import { CapabilitiesModule } from './modules/capabilities/capabilities.module';
 import { AnalyticsExceptionFilter, AnalyticsModule } from './modules/analytics';
+import { RetentionModule } from './modules/retention';
 
 @Module({
   imports: [
@@ -44,6 +45,7 @@ import { AnalyticsExceptionFilter, AnalyticsModule } from './modules/analytics';
     }),
     DatabaseModule,
     AnalyticsModule,
+    RetentionModule,
     MediaStorageModule,
     RedisModule,
     HealthModule,
