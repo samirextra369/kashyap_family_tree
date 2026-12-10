@@ -248,11 +248,15 @@ describe('Versioned events, private invitations and durable reminder scheduling 
     const reply=()=>request(app.getHttpServer()).post(`/calendar/events/${created.id}/rsvp`).set(auth(guest)).send({response:'GOING',note:'Fictional private attendance note'});
     const attempts=await Promise.all([reply(),reply(),reply()]);
     expect(attempts.map(r=>r.status)).toEqual([201,201,201]);
+    const afterWindow=()=>new Date(Date.now()+3*60*1000);
+    expect((await db.query("SELECT id FROM audit_outbox WHERE entity_id=$1 AND action='CALENDAR_EVENT_RSVP_CHANGED'",[created.id])).rows).toHaveLength(0);
+    await delivery.emitDueRsvpNotices();
+    expect((await db.query("SELECT id FROM audit_outbox WHERE entity_id=$1 AND action='CALENDAR_EVENT_RSVP_CHANGED'",[created.id])).rows).toHaveLength(0);
+    await Promise.all([delivery.emitDueRsvpNotices(afterWindow()),delivery.emitDueRsvpNotices(afterWindow())]);
     let notices=(await db.query("SELECT * FROM audit_outbox WHERE entity_id=$1 AND action='CALENDAR_EVENT_RSVP_CHANGED' ORDER BY created_at,id",[created.id])).rows;
     expect(notices).toHaveLength(1);
     expect(notices[0].actor_id).toBe(guest.id);
-    expect(notices[0].old_value).toEqual({response:'INVITED'});
-    expect(notices[0].new_value).toMatchObject({eventVersion:1,response:'GOING'});
+    expect(notices[0].new_value).toMatchObject({eventVersion:1,response:'GOING',changeCount:1});
     expect(JSON.stringify(notices)).not.toContain('Fictional private attendance note');
     expect((await db.query('SELECT user_id FROM calendar_notification_recipients WHERE outbox_id=$1',[notices[0].id])).rows).toEqual([{user_id:host.id}]);
     await dispatcher.processRecord(notices[0]);await dispatcher.processRecord(notices[0]);
@@ -266,10 +270,38 @@ describe('Versioned events, private invitations and durable reminder scheduling 
     for(const response of ['MAYBE','DECLINED','GOING']){
       await request(app.getHttpServer()).post(`/calendar/events/${created.id}/rsvp`).set(auth(guest)).send({response}).expect(201);
     }
-    notices=(await db.query("SELECT * FROM audit_outbox WHERE entity_id=$1 AND action='CALENDAR_EVENT_RSVP_CHANGED'",[created.id])).rows;
-    expect(notices).toHaveLength(4);
+    // AC-EVT-07-2: three changes inside one window coalesce into exactly one organizer notice with the latest state.
+    await delivery.emitDueRsvpNotices(new Date(Date.now()+10*60*1000));
+    notices=(await db.query("SELECT * FROM audit_outbox WHERE entity_id=$1 AND action='CALENDAR_EVENT_RSVP_CHANGED' ORDER BY created_at,id",[created.id])).rows;
+    expect(notices).toHaveLength(2);
+    expect(notices[1].new_value).toMatchObject({response:'GOING',changeCount:3});
+    expect((await db.query("SELECT id FROM audit_outbox WHERE entity_id=$1 AND action='CALENDAR_EVENT_RSVP_RECORDED'",[created.id])).rows).toHaveLength(4);
     expect((await calendar.getEvent(created.id,host)).rsvpCounts).toEqual({going:1,maybe:0,declined:0,awaiting:0});
     expect((await calendar.getEvent(created.id,guest)).rsvpCounts).toBeUndefined();
+  });
+  it('coalesces organizer RSVP notices per window: later changes update one notice, a change after emission opens a new one',async()=>{
+    const created=await calendar.createEvent(host.id,scheduled());
+    const rsvp=(response:'GOING'|'MAYBE'|'DECLINED')=>calendar.rsvpEvent(created.id,guest.id,{response});
+    await rsvp('GOING');await rsvp('MAYBE');
+    const pending=(await db.query("SELECT * FROM calendar_rsvp_notice_pending WHERE event_id=$1",[created.id])).rows;
+    expect(pending).toHaveLength(1);expect(pending[0]).toMatchObject({change_count:2,last_response:'MAYBE',status:'PENDING'});
+    await delivery.emitDueRsvpNotices(new Date(Date.now()+60*1000));
+    expect((await db.query("SELECT id FROM audit_outbox WHERE entity_id=$1 AND action='CALENDAR_EVENT_RSVP_CHANGED'",[created.id])).rows).toHaveLength(0);
+    await delivery.emitDueRsvpNotices(new Date(Date.now()+3*60*1000));
+    await delivery.emitDueRsvpNotices(new Date(Date.now()+4*60*1000));
+    let notices=(await db.query("SELECT * FROM audit_outbox WHERE entity_id=$1 AND action='CALENDAR_EVENT_RSVP_CHANGED'",[created.id])).rows;
+    expect(notices).toHaveLength(1);expect(notices[0].new_value).toMatchObject({response:'MAYBE',changeCount:2});
+    await rsvp('DECLINED');
+    expect((await db.query("SELECT id FROM calendar_rsvp_notice_pending WHERE event_id=$1 AND status='PENDING'",[created.id])).rows).toHaveLength(1);
+    await delivery.emitDueRsvpNotices(new Date(Date.now()+10*60*1000));
+    notices=(await db.query("SELECT * FROM audit_outbox WHERE entity_id=$1 AND action='CALENDAR_EVENT_RSVP_CHANGED' ORDER BY created_at,id",[created.id])).rows;
+    expect(notices).toHaveLength(2);expect(notices[1].new_value).toMatchObject({response:'DECLINED',changeCount:1});
+    await delivery.emitDueRsvpNotices(new Date(Date.now()+10*60*1000));
+    // A cancelled event drops pending notices instead of emitting them.
+    await rsvp('GOING');
+    await calendar.cancelEvent(created.id,host,{version:1,reason:'Fictional event cancelled'});
+    await delivery.emitDueRsvpNotices(new Date(Date.now()+20*60*1000));
+    expect((await db.query("SELECT id FROM audit_outbox WHERE entity_id=$1 AND action='CALENDAR_EVENT_RSVP_CHANGED'",[created.id])).rows).toHaveLength(2);
   });
   it('rolls back an RSVP and reminder changes when the durable organizer intent fails',async()=>{
     const created=await calendar.createEvent(host.id,scheduled());
@@ -278,18 +310,18 @@ describe('Versioned events, private invitations and durable reminder scheduling 
     finally{failure.mockRestore();}
     expect((await calendar.getEvent(created.id,guest)).myRsvp).toBe('INVITED');
     expect((await db.query('SELECT status FROM calendar_event_reminders WHERE event_id=$1 AND recipient_user_id=$2',[created.id,guest.id])).rows).toEqual([{status:'PENDING'}]);
-    expect((await db.query("SELECT id FROM audit_outbox WHERE entity_id=$1 AND action='CALENDAR_EVENT_RSVP_CHANGED'",[created.id])).rows).toHaveLength(0);
+    expect((await db.query("SELECT id FROM calendar_rsvp_notice_pending WHERE event_id=$1",[created.id])).rows).toHaveLength(0);
     await calendar.rsvpEvent(created.id,guest.id,{response:'DECLINED'});
     expect((await calendar.getEvent(created.id,guest)).myRsvp).toBe('DECLINED');
-    expect((await db.query("SELECT id FROM audit_outbox WHERE entity_id=$1 AND action='CALENDAR_EVENT_RSVP_CHANGED'",[created.id])).rows).toHaveLength(1);
+    expect((await db.query("SELECT id FROM calendar_rsvp_notice_pending WHERE event_id=$1 AND status='PENDING'",[created.id])).rows).toHaveLength(1);
   });
   it('rechecks organizer-only RSVP notices at dispatch and read, and does not notify a host about their own reply',async()=>{
     const created=await calendar.createEvent(host.id,scheduled());
     await calendar.rsvpEvent(created.id,host.id,{response:'GOING'});
-    let notice=await outbox(created.id,'CALENDAR_EVENT_RSVP_CHANGED');
-    expect((await db.query('SELECT user_id FROM calendar_notification_recipients WHERE outbox_id=$1',[notice.id])).rows).toHaveLength(0);
+    expect((await db.query("SELECT id FROM calendar_rsvp_notice_pending WHERE event_id=$1",[created.id])).rows).toHaveLength(0);
     await calendar.rsvpEvent(created.id,guest.id,{response:'MAYBE'});
-    notice=await outbox(created.id,'CALENDAR_EVENT_RSVP_CHANGED');
+    await delivery.emitDueRsvpNotices(new Date(Date.now()+3*60*1000));
+    const notice=await outbox(created.id,'CALENDAR_EVENT_RSVP_CHANGED');
     // A stray recipient snapshot must never let an invitee receive organizer notices.
     await db.query('INSERT INTO calendar_notification_recipients(outbox_id,user_id,event_id,event_version) VALUES($1,$2,$3,1)',[notice.id,guest.id,created.id]);
     await dispatcher.processRecord(notice);
