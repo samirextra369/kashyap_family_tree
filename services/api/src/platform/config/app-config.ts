@@ -21,7 +21,7 @@ const BOOLEAN_FLAGS = [
   'COMMUNITY_REELS_ENABLED', 'CHAT_CALLS_ENABLED', 'AUTH_EMAIL_PILOT_ENABLED', 'ALLOW_SIMULATED_NOTIFICATIONS',
   'ALLOW_IN_MEMORY_AUTH_FALLBACK', 'MEDIA_S3_FORCE_PATH_STYLE', 'MEDIA_REQUIRE_BUCKET_VERSIONING',
   'SIMULATE_SCANNER_FAILURE', 'USE_SPARROW_SMS', 'MIN_AGE_ENFORCEMENT_ENABLED',
-  'AUTH_ACCESS_INVITES_ENFORCED', 'ANALYTICS_ENABLED', 'CALENDAR_REMINDER_EDGES_ENABLED',
+  'AUTH_ACCESS_INVITES_ENFORCED', 'ANALYTICS_ENABLED', 'CALENDAR_REMINDER_EDGES_ENABLED', 'RETENTION_PURGE_ENABLED',
 ] as const;
 
 /** Flags that must never be on in a deployed environment. */
@@ -90,6 +90,8 @@ export interface AppConfig {
   analytics: { enabled: boolean; hashKey: string; retentionDays: number };
   /** E4-7 / D-12 (pending sign-off): early-event, late-publish coalescing, and opt-in device-tz quiet hours. Default off. */
   calendar: { reminderEdgesEnabled: boolean };
+  /** R1-2 / doc 19 section 2: worker retention purge. Default off = dry run (counts only, nothing deleted). */
+  retention: { purgeEnabled: boolean };
   devLoginEnabled: boolean;
   devHeuristicOnlyScan: boolean;
   /** api | worker | all (default). See platform/runtime/process-role.ts. */
@@ -170,6 +172,7 @@ export function loadAppConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
       idleIntervalMs: data.NOTIFICATION_IDLE_INTERVAL_MS ?? 5000, backlogIntervalMs: data.NOTIFICATION_BACKLOG_INTERVAL_MS ?? 250 },
     analytics: { enabled: analyticsEnabled, hashKey: analyticsHashKey, retentionDays: data.ANALYTICS_RETENTION_DAYS ?? 395 },
     calendar: { reminderEdgesEnabled: env.CALENDAR_REMINDER_EDGES_ENABLED === 'true' },
+    retention: { purgeEnabled: env.RETENTION_PURGE_ENABLED === 'true' },
     devLoginEnabled: devLogin,
     devHeuristicOnlyScan: devScan,
     role,
