@@ -1,5 +1,5 @@
 import { AuditOutboxRepository } from '../database/repositories/audit-outbox.repository';
-import { Injectable, OnModuleInit, OnModuleDestroy, BadRequestException, NotFoundException, ServiceUnavailableException } from '@nestjs/common';
+import { Injectable, OnModuleInit, OnModuleDestroy, BadRequestException, ServiceUnavailableException } from '@nestjs/common';
 import { createHash, randomUUID } from 'crypto';
 import { PoolClient } from 'pg';
 import { DatabaseService } from '../database/database.service';
@@ -56,7 +56,7 @@ export class ImageDerivativesService implements OnModuleInit,OnModuleDestroy {
     if(outcome)completed++;else if(!sourceId)break;
    }catch{
     // Reconcile uncertain COMMITs before removing candidate objects.
-    for(const candidate of candidates){try{const stored=await this.db.query('SELECT id FROM media_assets WHERE id=$1',[candidate.id]);if(!stored.rows.length)await this.storage.remove(candidate);}catch{}}
+    for(const candidate of candidates){try{const stored=await this.db.query('SELECT id FROM media_assets WHERE id=$1',[candidate.id]);if(!stored.rows.length)await this.storage.remove(candidate);}catch{/* best effort */}}
     if(sourceId)await this.db.query(`UPDATE media_image_jobs SET attempts=attempts+1,status=CASE WHEN attempts>=4 THEN 'FAILED' ELSE 'PENDING' END,
      error_code='IMAGE_PROCESSING_FAILED',next_attempt_at=NOW()+LEAST(3600,10*POWER(2,LEAST(attempts,8)))*INTERVAL '1 second'
      WHERE source_asset_id=$1 AND status='PENDING'`,[sourceId]);

@@ -153,7 +153,7 @@ export class MigrationService implements OnModuleInit {
           if (dedicatedClient) {
             try {
               await dedicatedClient.query('ROLLBACK');
-            } catch (rbErr) {}
+            } catch { /* rollback is best effort */ }
           }
           this.logger.error(`Migration ${file} failed: ${err.message}`, err.stack);
           throw new Error(`Migration ${file} failed: ${err.message}`);

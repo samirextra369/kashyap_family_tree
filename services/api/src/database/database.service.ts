@@ -28,7 +28,6 @@ export class DatabaseService implements OnModuleInit, OnModuleDestroy {
 
     // 2. Reject missing production database configuration rather than using dev defaults
     if (isProduction) {
-      const requiredEnvVars = ['DATABASE_URL', 'DB_PASSWORD'];
       const hasUrl = !!process.env.DATABASE_URL;
       const hasExplicitConfig = !!(process.env.DB_HOST && process.env.DB_USER && process.env.DB_PASSWORD && process.env.DB_NAME);
 
@@ -56,7 +55,7 @@ export class DatabaseService implements OnModuleInit, OnModuleDestroy {
                 const { execSync } = require('child_process');
                 const wslIp = execSync('wsl hostname -I', { stdio: ['pipe', 'pipe', 'ignore'] }).toString().trim().split(' ')[0];
                 if (wslIp && /^\d+\.\d+\.\d+\.\d+$/.test(wslIp)) return wslIp;
-              } catch (e) {}
+              } catch { /* fall through to default host */ }
               return process.env.DB_HOST || '127.0.0.1';
             })()
           : (process.env.DB_HOST || '127.0.0.1'));
@@ -207,7 +206,7 @@ export class DatabaseService implements OnModuleInit, OnModuleDestroy {
         latencyMs: Date.now() - start,
         isMemoryDb: this.isMemoryDb,
       };
-    } catch (err: any) {
+    } catch {
       this.isConnected = false;
       return {
         status: 'down',

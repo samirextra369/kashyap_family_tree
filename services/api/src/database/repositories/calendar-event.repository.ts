@@ -50,7 +50,7 @@ export class CalendarEventRepository {
     return res.rows[0];
   }
 
-  async listUpcomingEvents(userId?: string): Promise<CalendarEventRecord[]> {
+  async listUpcomingEvents(_userId?: string): Promise<CalendarEventRecord[]> {
     const res = await this.db.query<CalendarEventRecord>(
       'SELECT * FROM calendar_events WHERE is_public = TRUE ORDER BY date_bs ASC LIMIT 20',
     );
