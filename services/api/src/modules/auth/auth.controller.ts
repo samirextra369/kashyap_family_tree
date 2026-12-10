@@ -113,7 +113,7 @@ export class AuthController {
     }
 
     // Browser cookie login must always omit refresh credentials from JSON
-    const { refreshToken, ...browserSession } = session;
+    const { refreshToken: _refreshToken, ...browserSession } = session;
     return browserSession;
   }
 
@@ -146,7 +146,7 @@ export class AuthController {
     }
 
     // Browser cookie refresh must always omit refresh credentials from JSON
-    const { refreshToken, ...browserSession } = session;
+    const { refreshToken: _refreshToken, ...browserSession } = session;
     return browserSession;
   }
 

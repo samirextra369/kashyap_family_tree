@@ -30,7 +30,7 @@ export class EmailAuthController {
       secure: process.env.NODE_ENV === 'production',
       sameSite: process.env.NODE_ENV === 'production' ? 'strict' : 'lax',
       path: '/', maxAge: 30 * 24 * 60 * 60 * 1000 });
-    const { refreshToken, ...browserSession } = session;
+    const { refreshToken: _refreshToken, ...browserSession } = session;
     return browserSession;
   }
 
