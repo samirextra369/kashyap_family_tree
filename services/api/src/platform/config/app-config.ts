@@ -22,6 +22,7 @@ const BOOLEAN_FLAGS = [
   'ALLOW_IN_MEMORY_AUTH_FALLBACK', 'MEDIA_S3_FORCE_PATH_STYLE', 'MEDIA_REQUIRE_BUCKET_VERSIONING',
   'SIMULATE_SCANNER_FAILURE', 'USE_SPARROW_SMS', 'MIN_AGE_ENFORCEMENT_ENABLED',
   'AUTH_ACCESS_INVITES_ENFORCED', 'ANALYTICS_ENABLED', 'CALENDAR_REMINDER_EDGES_ENABLED', 'RETENTION_PURGE_ENABLED',
+  'IMPORT_PROMOTION_ENABLED',
 ] as const;
 
 /** Flags that must never be on in a deployed environment. */
@@ -92,6 +93,8 @@ export interface AppConfig {
   calendar: { reminderEdgesEnabled: boolean };
   /** R1-2 / doc 19 section 2: worker retention purge. Default off = dry run (counts only, nothing deleted). */
   retention: { purgeEnabled: boolean };
+  /** R1-3 / GEN-14: kill switch for the genealogy import promotion workflow. Default off. */
+  importPromotion: { enabled: boolean };
   devLoginEnabled: boolean;
   devHeuristicOnlyScan: boolean;
   /** api | worker | all (default). See platform/runtime/process-role.ts. */
@@ -173,6 +176,7 @@ export function loadAppConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     analytics: { enabled: analyticsEnabled, hashKey: analyticsHashKey, retentionDays: data.ANALYTICS_RETENTION_DAYS ?? 395 },
     calendar: { reminderEdgesEnabled: env.CALENDAR_REMINDER_EDGES_ENABLED === 'true' },
     retention: { purgeEnabled: env.RETENTION_PURGE_ENABLED === 'true' },
+    importPromotion: { enabled: env.IMPORT_PROMOTION_ENABLED === 'true' },
     devLoginEnabled: devLogin,
     devHeuristicOnlyScan: devScan,
     role,
