@@ -1,6 +1,6 @@
 # Agent board
 
-Supervisor: **Claude Code (Opus)**. It writes story specs, reviews every branch, runs the real tests, and merges into `feat/application-completion`. It implements only critical work (privacy or trust-model core) or work an agent failed at. Builders: **two agy instances** (trial from 9 Dec 2026; Claude Sonnet is the fallback). agy credits restored again: **up to three agy agents, one story each, as RAM allows**. **Backend only** (user, 9 Dec 2026): no mobile or admin stories. Sonnet is not used unless the user says so. **opencode is paused** (free models only, usage-capped).
+Supervisor: **Claude Code (Opus)**. It writes story specs, reviews every branch, runs the real tests, and merges into `feat/application-completion`. It implements only critical work (privacy or trust-model core) or work an agent failed at. Builders: **two agy instances** (trial from 9 Dec 2026; Claude Sonnet is the fallback). agy credits restored again: **up to three agy agents, one story each, as RAM allows**. **Backend only** (user, 9 Dec 2026): no mobile or admin stories. User (10 Dec 2026): one agy and one Sonnet. **opencode is paused** (free models only, usage-capped).
 Rules for everyone: `AGENTS.md`. Story specs: `docs/redesign/16-R0-Backlog.md`. Acceptance criteria: `docs/redesign/14-Acceptance-Criteria.md`.
 
 ## Lanes (one agent per module area at a time, so branches never conflict)
@@ -37,8 +37,10 @@ Anything outside your lane (`app.module.ts`, `package.json`, `pnpm-lock.yaml`, a
 | E3-2 Find my family (scoped, rate limits) | agy #2 | Merged (`f4d8a453`) | Migration 087. Also fixed the create-person candidate leak. Passed review with no fixes |
 | E5-6 OEM background checklist | agy #2 | Merged (`f9f00edf`) | E5-6 commit only. Flutter is CI-only |
 | M-2 send ?tz= from the app | agy #2 | **Dropped** | Its commit added flutter_timezone without a lockfile update (would break --enforce-lockfile CI); not merged. User: backend only from 9 Dec 2026 |
-| E3-3 + E3-4 mutual-consent linking (D-02 decided) | agy #1 | **In progress** | Critical. Spec: `docs/redesign/specs/E3-3-4-mutual-consent-linking.md`. Migration 093 |
-| E4-5 default audience + both-families preset (D-03 decided) | agy #2 | **In progress** | Migration 094 |
+| E3-3 + E3-4 mutual-consent linking (D-02 decided) | agy #1 | Merged (`7641ae63`) | Critical; reviewed against the spec, no fixes. Migration 093 |
+| E3-5 + AC-REV-1 link review queue, escalation, revert | agy #1 | **In progress** | Critical. Migration 095 |
+| C-1 ESLint warnings + any-budget cleanup (no behaviour change) | Sonnet | **In progress** | No migration |
+| E4-5 default audience + both-families preset (D-03 decided) | agy #2 | Merged (`2dcc3565`) | Supervisor fix: default is a confirmed preview, never a silent invite. 094 unused |
 | F-2 analytics opt-out | agy #3 | Merged (`df79eb6b`) | Backend only; the branch's mobile toggle was not merged. Opt-out deletes rows immediately (doc 19) |
 | E4-7 reminder edge cases | agy #1 | Merged (`59dbb803`) | D-12 parts behind CALENDAR_REMINDER_EDGES_ENABLED=false. AC-REV-3 race timed out once under load (853 s), passed alone (115/115 held) |
 | E5-5 pilot analytics (privacy-reviewed, off by default) | agy #3 | Merged (`602a6439`) | Supervisor fix: minors excluded even with the age gate off, fail closed. No analytics opt-out yet (needed before closed beta) |
@@ -65,7 +67,7 @@ At most **two builder agents run at once** (5.6 GB laptop), and one agy run at a
 - **Mobile:** add the RELATIVES option to the privacy screen (unknown values are not preselected today). Show `deviceLocal.label`, the BS-only labels and event-group and event-card UI. Needs a time-zone plugin.
 
 ## Migration numbers
-The supervisor reserves a number for each story in its prompt (parallel agents clashed on 080). Next free: 095 (083 and 089 unused). 093 E3-3/4, 094 E4-5.
+The supervisor reserves a number for each story in its prompt (parallel agents clashed on 080). Next free: 096 (083, 089, 094 unused). 095 E3-5.
 
 ## Test notes
 - Run `calendar-audience.integration.spec.ts` on its own: inside a large hosted batch it timed out (7 of 10 failed after 19 min), alone it passes 10/10.
