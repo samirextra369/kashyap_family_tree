@@ -28,6 +28,7 @@ import { NotificationsModule } from './modules/notifications/notifications.modul
 import { CapabilitiesModule } from './modules/capabilities/capabilities.module';
 import { AnalyticsExceptionFilter, AnalyticsModule } from './modules/analytics';
 import { RetentionModule } from './modules/retention';
+import { PrivacyRequestsModule } from './modules/privacy-requests';
 
 @Module({
   imports: [
@@ -46,6 +47,7 @@ import { RetentionModule } from './modules/retention';
     DatabaseModule,
     AnalyticsModule,
     RetentionModule,
+    PrivacyRequestsModule,
     MediaStorageModule,
     RedisModule,
     HealthModule,
