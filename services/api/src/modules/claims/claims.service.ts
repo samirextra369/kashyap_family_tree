@@ -1233,7 +1233,7 @@ export class ClaimsService {
         // Date is validation only. Never round the cursor's six fractional digits.
         if (new Date(value.createdAt).toISOString().slice(0, 19) !== value.createdAt.slice(0, 19)) throw new Error();
         after = { createdAt: value.createdAt, id: uuid(value.id, 'claim cursor ID') };
-      } catch (_) { throw new BadRequestException('Invalid claim history cursor'); }
+      } catch { throw new BadRequestException('Invalid claim history cursor'); }
     }
     const result = await this.db.query(
       `SELECT id, target_person_id, status, version, created_at, updated_at,

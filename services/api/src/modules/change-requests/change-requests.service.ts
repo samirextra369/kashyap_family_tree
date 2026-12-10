@@ -14,7 +14,6 @@ import {
   ChangeRequestDetailDto,
   ReviewChangeRequestDto,
   ResubmitChangeRequestDto,
-  ChangeRequestType,
   ChangeRequestStatus,
   MergePersonsDto,
   Gender,
