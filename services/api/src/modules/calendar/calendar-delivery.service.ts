@@ -30,7 +30,7 @@ export class CalendarDeliveryService implements OnModuleInit, OnModuleDestroy {
   onModuleInit(){
     if(process.env.NODE_ENV!=='test'&&runsBackgroundJobs())this.timer=setInterval(async()=>{
       if(this.busy)return;this.busy=true;
-      try{await this.emitDueReminders();await this.emitDueEventDayReminders();}catch{this.logger.error('Calendar reminder transaction failed; pending reminders will retry');}
+      try{await this.emitDueReminders();await this.emitDueEventDayReminders();await this.emitDueRsvpNotices();}catch{this.logger.error('Calendar reminder transaction failed; pending reminders will retry');}
       finally{this.busy=false;}
     },15000);
   }
@@ -56,16 +56,50 @@ export class CalendarDeliveryService implements OnModuleInit, OnModuleDestroy {
   }
 
   async recordRsvpChange(event:any,actorId:string,previousResponse:string|null,response:string,client:any){
-    // The response and its intent share the caller's event-locked transaction.
+    // The response and its audit record share the caller's event-locked transaction.
     // Keep private notes and invitee names out of audit and notification payloads.
-    const record=await this.audit.recordAuditIntent({action:'CALENDAR_EVENT_RSVP_CHANGED',entityType:'CALENDAR_EVENT',
+    const record=await this.audit.recordAuditIntent({action:'CALENDAR_EVENT_RSVP_RECORDED',entityType:'CALENDAR_EVENT',
       entityId:event.id,actorId,oldValue:{response:previousResponse},
       newValue:{eventVersion:event.version,lifecycleState:event.lifecycle_state,response}},client);
-    await client.query(`INSERT INTO calendar_notification_recipients(outbox_id,user_id,event_id,event_version)
-      SELECT $1,u.id,e.id,e.version FROM calendar_events e JOIN user_accounts u ON u.id=e.host_user_id
-      WHERE e.id=$2 AND u.id<>$3 AND ${eventVisibility()}
-      ON CONFLICT DO NOTHING`,[record.id,event.id,actorId]);
+    // AC-EVT-07-2: the organizer notice is coalesced; later changes inside the open window update the same row.
+    await client.query(`INSERT INTO calendar_rsvp_notice_pending(event_id,organizer_user_id,due_at,last_actor_id,last_response)
+      SELECT e.id,u.id,COALESCE($3::timestamptz,NOW())+INTERVAL '2 minutes',$2::uuid,$4 FROM calendar_events e
+      JOIN user_accounts u ON u.id=e.host_user_id
+      WHERE e.id=$1 AND u.id<>$2::uuid AND ${eventVisibility()}
+      ON CONFLICT(event_id,organizer_user_id) WHERE status='PENDING' DO UPDATE SET
+        change_count=calendar_rsvp_notice_pending.change_count+1,
+        last_actor_id=EXCLUDED.last_actor_id,last_response=EXCLUDED.last_response`,
+      [event.id,actorId,this.nowParam(),response]);
     return record.id;
+  }
+
+  /** Emits coalesced organizer RSVP notices whose window has closed; each row is emitted at most once. */
+  async emitDueRsvpNotices(now?:Date):Promise<number>{
+    const ref=this.nowParam(now);
+    return this.db.transaction(async client=>{
+      const events=(await client.query(`SELECT e.* FROM calendar_events e WHERE e.audience_stale_since IS NULL AND EXISTS(
+        SELECT 1 FROM calendar_rsvp_notice_pending p WHERE p.event_id=e.id AND p.status='PENDING' AND p.due_at<=COALESCE($1::timestamptz,NOW()))
+        ORDER BY e.id LIMIT 20 FOR UPDATE OF e SKIP LOCKED`,[ref])).rows;
+      let emitted=0;
+      for(const e of events){
+        const jobs=(await client.query(`SELECT * FROM calendar_rsvp_notice_pending WHERE event_id=$1 AND status='PENDING'
+          AND due_at<=COALESCE($2::timestamptz,NOW()) ORDER BY id FOR UPDATE SKIP LOCKED`,[e.id,ref])).rows;
+        for(const job of jobs){
+          const eligible=e.lifecycle_state==='ACTIVE'&&e.host_user_id===job.organizer_user_id&&
+            (await client.query(`SELECT 1 FROM calendar_events e JOIN user_accounts u ON u.id=e.host_user_id
+              WHERE e.id=$1 AND ${eventVisibility()}`,[e.id])).rows.length>0;
+          if(!eligible){await client.query("UPDATE calendar_rsvp_notice_pending SET status='SKIPPED' WHERE id=$1",[job.id]);continue;}
+          const record=await this.audit.recordAuditIntent({action:'CALENDAR_EVENT_RSVP_CHANGED',entityType:'CALENDAR_EVENT',
+            entityId:e.id,actorId:job.last_actor_id,
+            newValue:{eventVersion:e.version,lifecycleState:e.lifecycle_state,response:job.last_response,changeCount:job.change_count}},client);
+          await client.query(`INSERT INTO calendar_notification_recipients(outbox_id,user_id,event_id,event_version)
+            VALUES($1,$2,$3,$4) ON CONFLICT DO NOTHING`,[record.id,job.organizer_user_id,e.id,e.version]);
+          await client.query("UPDATE calendar_rsvp_notice_pending SET status='EMITTED',outbox_id=$2 WHERE id=$1",[job.id,record.id]);
+          emitted++;
+        }
+      }
+      return emitted;
+    });
   }
 
   async recordProxyRsvp(event:any,actorId:string,invitedPersonId:string,previousResponse:string|null,response:string,client:any){

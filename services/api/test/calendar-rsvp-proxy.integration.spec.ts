@@ -8,6 +8,7 @@ import { DatabaseService } from '../src/database/database.service';
 import { UserRepository } from '../src/database/repositories/user.repository';
 import { SessionRepository } from '../src/database/repositories/session.repository';
 import { CalendarService } from '../src/modules/calendar/calendar.service';
+import { CalendarDeliveryService } from '../src/modules/calendar/calendar-delivery.service';
 import { EventAudienceScope, Role } from '@kashyap/contracts';
 import { getJwtSecret, JWT_ALGORITHM, JWT_AUDIENCE, JWT_ISSUER } from '../src/modules/auth/auth.constants';
 import { createDisposableDatabase, DisposableDatabase, assertDatabaseIsolation } from './helpers/disposable-db';
@@ -66,6 +67,7 @@ describe('RSVP on behalf of an invited Person (PostgreSQL/HTTP)',()=>{
     const detail=(await request(app.getHttpServer()).get(`/calendar/events/${event.id}`).set(auth(host)).expect(200)).body;
     expect(detail.rsvpProxies).toEqual([{personId:kamala,userId:null,response:'GOING',proxyBy:hari.id,proxyByName:'Fictional Hari'}]);
     expect(detail.rsvpCounts.going).toBe(1);
+    await module.get(CalendarDeliveryService).emitDueRsvpNotices(new Date(Date.now()+3*60*1000));
     const notices=(await db.query("SELECT * FROM audit_outbox WHERE entity_id=$1 AND action='CALENDAR_EVENT_RSVP_CHANGED'",[event.id])).rows;
     expect(notices).toHaveLength(1);
     expect((await db.query('SELECT user_id FROM calendar_notification_recipients WHERE outbox_id=$1',[notices[0].id])).rows).toEqual([{user_id:host.id}]);
