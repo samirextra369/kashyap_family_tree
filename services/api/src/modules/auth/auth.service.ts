@@ -612,8 +612,15 @@ export class AuthService {
 
     let session: Awaited<ReturnType<SessionRepository['createSession']>>;
     let loginAuditId: string;
+    let deletion = 'none' as 'none' | 'cancelled' | 'due';
     try {
       session = await this.db.transaction(async tx => {
+        deletion = await this.cancelPendingDeletion(user.id, tx);
+        if (deletion === 'due') throw new ForbiddenException({
+          errorCode: ErrorCode.ACCOUNT_DELETED,
+          message: 'Your account has been deactivated or deleted.',
+          messageNepali: 'तपाईंको खाता निष्क्रिय वा हटाइएको छ।',
+        });
         const created = await this.sessionRepo.createSession({
           userId: user.id,
           refreshTokenHash,
@@ -632,7 +639,8 @@ export class AuthService {
         loginAuditId = intent.id;
         return created;
       });
-    } catch {
+    } catch (error) {
+      if (error instanceof ForbiddenException) throw error;
       // The challenge is already consumed. Never return credentials for a
       // session whose durable audit/commit could not be confirmed.
       throw new ServiceUnavailableException({
@@ -681,7 +689,26 @@ export class AuthService {
         isClaimed: user.person_id !== null,
         isProfileComplete: user.is_phone_verified,
       },
+      ...(deletion === 'cancelled' ? { accountDeletionCancelled: true } : {}),
     };
+  }
+
+  /**
+   * Doc 19 section 2 step 2: a verified sign-in during the grace period cancels the pending deletion.
+   * After the grace period the deletion can no longer be cancelled ('due'). Audited without personal data.
+   */
+  private async cancelPendingDeletion(userId: string, tx: PoolClient): Promise<'none' | 'cancelled' | 'due'> {
+    const row = (await tx.query<{ deletion_effective_at: Date | null }>(
+      'SELECT deletion_effective_at FROM user_accounts WHERE id=$1 AND deleted_at IS NULL FOR UPDATE', [userId])).rows[0];
+    if (!row?.deletion_effective_at) return 'none';
+    if (new Date(row.deletion_effective_at).getTime() <= Date.now()) return 'due';
+    await tx.query(
+      'UPDATE user_accounts SET deletion_requested_at=NULL, deletion_effective_at=NULL, updated_at=NOW() WHERE id=$1', [userId]);
+    await this.auditOutboxRepo!.recordAuditIntent({
+      action: 'ACCOUNT_DELETION_CANCELLED', entityType: 'user_accounts', entityId: userId, actorId: userId,
+      newValue: { cancelledBy: 'sign_in' },
+    }, tx);
+    return 'cancelled';
   }
 
   /**

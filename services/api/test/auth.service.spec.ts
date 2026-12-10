@@ -38,7 +38,7 @@ describe('AuthService (Milestone 2 Comprehensive Unit & Security Tests)', () => 
     mockAuditIntents = [];
     mockDatabase = { transaction: jest.fn(async (callback:any)=>{
       const before=structuredClone(mockSessions),count=mockAuditIntents.length;
-      try {return await callback({});} catch(error){mockSessions.clear();before.forEach((value,key)=>mockSessions.set(key,value));mockAuditIntents.splice(count);throw error;}
+      try {return await callback({query:async()=>({rows:[]})});} catch(error){mockSessions.clear();before.forEach((value,key)=>mockSessions.set(key,value));mockAuditIntents.splice(count);throw error;}
     })};
     mockAuditOutboxRepo={recordAuditIntent:jest.fn(async(data:any)=>{mockAuditIntents.push(data);return {id:'fictional-audit-intent'};}),processOutboxEntry:jest.fn().mockResolvedValue(true),markFailed:jest.fn().mockResolvedValue(undefined)};
 
@@ -534,7 +534,7 @@ describe('AuthService (Milestone 2 Comprehensive Unit & Security Tests)', () => 
       const challenge=await authService.requestOtp({phoneNumber:'9841234567'});
       const code=smsProvider.getLastOtp('+9779841234567')!;
       const signing=jest.spyOn(jwtService,'sign');
-      mockDatabase.transaction.mockImplementationOnce(async(callback:any)=>{await callback({});throw new Error('Fictional lost commit acknowledgement');});
+      mockDatabase.transaction.mockImplementationOnce(async(callback:any)=>{await callback({query:async()=>({rows:[]})});throw new Error('Fictional lost commit acknowledgement');});
       await expect(authService.verifyOtp({otpSessionId:challenge.otpSessionId,code})).rejects.toThrow('Login could not be completed');
       expect(signing).not.toHaveBeenCalled();
       // An uncertain commit may have persisted both records; it must not be

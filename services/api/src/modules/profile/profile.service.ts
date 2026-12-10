@@ -65,6 +65,9 @@ export interface UserSessionDto {
   isCurrent: boolean;
 }
 
+/** Doc 19 section 2: a deletion request waits this long before the worker completes it. */
+export const ACCOUNT_DELETION_GRACE_DAYS = 30;
+
 @Injectable()
 export class ProfileService implements OnModuleInit, OnModuleDestroy {
   private deletionTimer?: NodeJS.Timeout;
@@ -822,115 +825,36 @@ export class ProfileService implements OnModuleInit, OnModuleDestroy {
       // Mark challenge consumed atomically inside transaction
       await client.query('UPDATE auth_challenges SET consumed_at = NOW() WHERE id = $1', [challenge.id]);
 
-      const userRes = await client.query('SELECT * FROM user_accounts WHERE id = $1 FOR UPDATE', [userId]);
-      const user = userRes.rows[0];
-      if (!user) throw new NotFoundException('User not found');
+      const user = (await client.query(
+        'SELECT id, deleted_at, deletion_requested_at, deletion_effective_at FROM user_accounts WHERE id = $1 FOR UPDATE', [userId])).rows[0];
+      if (!user || user.deleted_at) throw new NotFoundException('User not found');
 
-      if (user.person_id) {
+      // Doc 19 section 2 steps 1-2: the OTP-confirmed request starts a 30-day grace period. Nothing is removed yet.
+      // Repeating the request while one is pending keeps the original dates.
+      const requestedAt = user.deletion_requested_at ? new Date(user.deletion_requested_at) : new Date();
+      const effectiveAt = user.deletion_effective_at
+        ? new Date(user.deletion_effective_at)
+        : new Date(requestedAt.getTime() + ACCOUNT_DELETION_GRACE_DAYS * 86400000);
+      if (!user.deletion_effective_at) {
         await client.query(
-          `UPDATE persons 
-           SET is_claimed = FALSE, claimed_user_id = NULL, version = version + 1, updated_at = NOW() 
-           WHERE id = $1`,
-          [user.person_id],
-        );
+          'UPDATE user_accounts SET deletion_requested_at=$2, deletion_effective_at=$3, updated_at=NOW() WHERE id=$1',
+          [userId, requestedAt.toISOString(), effectiveAt.toISOString()]);
+        await this.auditOutboxRepo.recordAuditIntent({
+          action: 'ACCOUNT_DELETION_REQUESTED', entityType: 'user_accounts', entityId: userId, actorId: userId,
+          actorRole: 'MEMBER', newValue: { graceDays: ACCOUNT_DELETION_GRACE_DAYS, effectiveAt: effectiveAt.toISOString() },
+        }, client);
       }
-
-      const heldAssetsRes = await client.query(
-        `SELECT a.media_asset_id, c.id as claim_id 
-         FROM claim_evidence_attachments a
-         JOIN profile_claims c ON a.claim_id = c.id
-         WHERE c.status = 'DISPUTED' AND a.media_asset_id IN (
-           SELECT id FROM media_assets WHERE uploader_user_id = $1
-         )`,
-        [userId],
-      );
-
-      const heldAssetIds = heldAssetsRes.rows.map((r: any) => r.media_asset_id);
-
-      for (const held of heldAssetsRes.rows) {
-        await client.query(
-          `UPDATE media_assets SET retention_status = 'LEGAL_HOLD' WHERE id = $1`,
-          [held.media_asset_id],
-        );
-
-        await client.query(
-          `INSERT INTO data_retention_records (
-            user_id, asset_id, holding_authority, legal_basis, retention_reason,
-            release_conditions, retention_period_days, expires_at, review_scheduled_at
-          ) VALUES ($1, $2, $3, $4, $5, $6, 1095, NOW() + INTERVAL '1095 days', NOW() + INTERVAL '180 days')`,
-          [
-            userId,
-            held.media_asset_id,
-            'GOVERNING_BOARD_CENTRAL_GENEALOGY_AUTHORITY',
-            'STATUTORY_DISPUTE_RESOLUTION_EVIDENCE',
-            `Contested claim dispute evidence for claim ${held.claim_id}`,
-            'Resolution of contested dispute or expiry of 3-year statutory claims period',
-          ],
-        );
-      }
-
-      const nonHeldRes = await client.query(
-        `SELECT id, storage_path FROM media_assets 
-         WHERE uploader_user_id = $1 AND bucket <> 'private-derivatives' AND id != ALL($2::uuid[])`,
-        [userId, heldAssetIds.length > 0 ? heldAssetIds : ['00000000-0000-0000-0000-000000000000']],
-      );
-
-      for (const asset of nonHeldRes.rows) {
-        await client.query(
-          `UPDATE media_assets SET retention_status = 'DELETED' WHERE id = $1`,
-          [asset.id],
-        );
-        if (asset.storage_path) {
-          await client.query(
-            `INSERT INTO media_deletion_queue (asset_id, storage_path, status) VALUES ($1, $2, 'PENDING')`,
-            [asset.id, asset.storage_path],
-          );
-        }
-      }
-
-      // Withdraw map consent and remove generalized coordinates on account deletion.
-      await client.query("UPDATE household_locations SET map_consent=false,approx_latitude=NULL,approx_longitude=NULL,status='WITHDRAWN',version=version+1,updated_at=now() WHERE owner_user_id=$1",[userId]);
-
-      // Revoke all active sessions for the user atomically
+      // Sign the member out everywhere and stop pushes during the grace period. Signing in again cancels.
       await client.query('DELETE FROM user_sessions WHERE user_id = $1', [userId]);
-
-      await client.query('DELETE FROM notification_preferences WHERE user_id = $1', [userId]);
-      await client.query('DELETE FROM account_email_identities WHERE user_id = $1', [userId]);
-      await client.query(
-        'UPDATE auth_challenges SET email_destination=NULL, consumed_at=COALESCE(consumed_at,NOW()) WHERE user_id=$1',
-        [userId],
-      );
-
-      const anonPhone = `+DEL_${crypto.randomBytes(6).toString('hex').slice(0, 14)}`;
-      await client.query(
-        `UPDATE user_accounts 
-         SET phone_number = $1, person_id = NULL, avatar_asset_id = NULL, unlinked_profile = NULL, is_active = FALSE,
-             analytics_opt_out = TRUE,
-             privacy_settings = '{"profileVisibility":"PRIVATE","contactVisibility":"PRIVATE","addressVisibility":"PRIVATE"}'::jsonb,
-             deleted_at = NOW(), updated_at = NOW()
-         WHERE id = $2`,
-        [anonPhone, userId],
-      );
-      await this.analytics?.deleteAccountEvents(userId, client);
-
-      await this.auditOutboxRepo.recordAuditIntent(
-        {
-          action: 'USER_ACCOUNT_DELETED_GENEALOGY_PRESERVED',
-          entityType: 'USER_ACCOUNT',
-          entityId: userId,
-          actorId: userId,
-          actorRole: 'MEMBER',
-          oldValue: { phoneNumber: user.phone_number, personId: user.person_id },
-          newValue: { isActive: false, genealogyPreserved: true },
-        },
-        client,
-      );
+      await client.query('DELETE FROM push_token_registrations WHERE user_id = $1', [userId]);
 
       return {
         success: true,
-        message: 'तपाईंको खाता सफलतापूर्वक हटाइयो। वंशवृक्ष तथ्याङ्क सुरक्षित राखिएको छ। (Account deleted, genealogy preserved)',
+        scheduled: true,
+        message: 'तपाईंको खाता हटाउने अनुरोध दर्ता भयो। ३० दिनभित्र फेरि साइन इन गरेमा रद्द हुन्छ। वंशवृक्ष तथ्याङ्क सुरक्षित रहन्छ। (Deletion scheduled; signing in within 30 days cancels it. Genealogy is preserved.)',
         genealogyPreserved: true,
-        deletedAt: new Date().toISOString(),
+        deletedAt: requestedAt.toISOString(),
+        deletionEffectiveAt: effectiveAt.toISOString(),
       };
     });
 
@@ -938,10 +862,19 @@ export class ProfileService implements OnModuleInit, OnModuleDestroy {
       throw new UnauthorizedException('Invalid reauthentication challenge OTP');
     }
 
-    // Durable post-commit physical media cleanup (strictly outside database transaction)
-    await this.processMediaDeletionQueue();
-
     return result!;
+  }
+
+  /** Step 5 of the deletion flow. Never throws and never logs the address; the caller has already committed. */
+  async sendAccountDeletedNotice(email: string, requestId: string): Promise<boolean> {
+    if (!this.emailProvider) return false;
+    try {
+      await this.emailProvider.sendAccountDeletedNotice(email, requestId);
+      return true;
+    } catch {
+      this.logger.warn('ACCOUNT_DELETION_NOTICE_FAILED');
+      return false;
+    }
   }
 
   async processMediaDeletionQueue(): Promise<number> {

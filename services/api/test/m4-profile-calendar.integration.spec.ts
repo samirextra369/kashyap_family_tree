@@ -2,6 +2,7 @@ import { Test, TestingModule } from '@nestjs/testing';
 import { AppModule } from '../src/app.module';
 import { DatabaseService } from '../src/database/database.service';
 import { ProfileService } from '../src/modules/profile/profile.service';
+import { AccountDeletionService } from '../src/modules/profile/account-deletion.service';
 import { CalendarService } from '../src/modules/calendar/calendar.service';
 import { EventAudienceScope, Role, ErrorCode } from '@kashyap/contracts';
 import { createDisposableDatabase, DisposableDatabase, assertDatabaseIsolation } from './helpers/disposable-db';
@@ -494,13 +495,14 @@ describe('Milestone 4: Profile Self-Service, Privacy, Deletion & Calendar Integr
       const delResult = await profileService.deleteAccount(testUserId, { otp: deletionChallenge.otp });
       expect(delResult.success).toBe(true);
       expect(delResult.genealogyPreserved).toBe(true);
+      expect(delResult.scheduled).toBe(true);
+      await moduleRef.get(AccountDeletionService).runDue(new Date(Date.now() + 31 * 86400000));
 
       // 1. User account phone number anonymized (length <= 20)
       const userRow = await db.query('SELECT phone_number, is_active, person_id, deleted_at FROM user_accounts WHERE id = $1', [testUserId]);
       expect(userRow.rows[0].is_active).toBe(false);
       expect(userRow.rows[0].person_id).toBeNull();
-      expect(userRow.rows[0].phone_number).toMatch(/^\+DEL_/);
-      expect(userRow.rows[0].phone_number.length).toBeLessThanOrEqual(20);
+      expect(userRow.rows[0].phone_number).toBeNull();
       expect(userRow.rows[0].deleted_at).toBeDefined();
 
       // 2. Person record PRESERVED intact in database
@@ -534,7 +536,7 @@ describe('Milestone 4: Profile Self-Service, Privacy, Deletion & Calendar Integr
 
       // 6. Audit outbox recorded deletion with genealogy preservation flag
       const auditRes = await db.query(
-        "SELECT * FROM audit_outbox WHERE entity_id = $1 AND action = 'USER_ACCOUNT_DELETED_GENEALOGY_PRESERVED'",
+        "SELECT * FROM audit_outbox WHERE entity_id = $1 AND action = 'ACCOUNT_DELETION_COMPLETED'",
         [testUserId],
       );
       expect(auditRes.rows.length).toBe(1);

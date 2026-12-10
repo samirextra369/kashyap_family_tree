@@ -17,6 +17,7 @@ import { getJwtSecret, JWT_ISSUER, JWT_AUDIENCE, JWT_ALGORITHM } from '../src/mo
 import { createDisposableDatabase, DisposableDatabase, assertDatabaseIsolation } from './helpers/disposable-db';
 
 import { ProfileService } from '../src/modules/profile/profile.service';
+import { AccountDeletionService } from '../src/modules/profile/account-deletion.service';
 import { ImageDerivativesService } from '../src/media/image-derivatives.service';
 import { ImageProcessorService } from '../src/media/image-processor.service';
 import { AuditOutboxRepository } from '../src/database/repositories/audit-outbox.repository';
@@ -130,7 +131,7 @@ describe('Private image jobs, source authorization and retention (real PostgreSQ
   await db.query("INSERT INTO claim_evidence_attachments(claim_id,media_asset_id,document_type,sha256_hash,description) VALUES($1,$2,'citizenship',$3,'Fictional proof')",[claim.id,held.assetId,held.sha256]);
   const heldChildren=(await db.query('SELECT a.* FROM media_derivatives d JOIN media_assets a ON a.id=d.asset_id WHERE d.source_asset_id=$1',[held.assetId])).rows;
   const freeChildren=(await db.query('SELECT a.* FROM media_derivatives d JOIN media_assets a ON a.id=d.asset_id WHERE d.source_asset_id=$1',[free.assetId])).rows;expect(heldChildren).toHaveLength(2);expect(freeChildren).toHaveLength(2);
-  const challenge=await profile().requestAccountDeletionChallenge(author.id);expect(challenge.otp).toBeDefined();await profile().deleteAccount(author.id,{challengeId:challenge.challengeId,otp:challenge.otp});
+  const challenge=await profile().requestAccountDeletionChallenge(author.id);expect(challenge.otp).toBeDefined();await profile().deleteAccount(author.id,{challengeId:challenge.challengeId,otp:challenge.otp});await app.get(AccountDeletionService).runDue(new Date(Date.now()+31*86400000));
   for(const child of heldChildren){expect((await db.query('SELECT retention_status FROM media_assets WHERE id=$1',[child.id])).rows[0].retention_status).toBe('LEGAL_HOLD');expect((await files.stat(child.storage_path)).isFile()).toBe(true);}
   for(const child of freeChildren)await expect(files.stat(child.storage_path)).rejects.toMatchObject({code:'ENOENT'});
   await request(app.getHttpServer()).get(`/profile/media/${held.assetId}?variant=display`).set('Authorization',auth(author)).expect(401);

@@ -38,6 +38,8 @@ export interface AuthSessionDto {
     isClaimed: boolean;
     isProfileComplete: boolean;
   };
+  /** True when this sign-in cancelled a pending account deletion (grace period, PRF-09). */
+  accountDeletionCancelled?: boolean;
 }
 
 export interface RefreshTokenDto {
