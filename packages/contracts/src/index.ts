@@ -13,3 +13,4 @@ export * from './branch-administration.js';
 export * from './genealogy-import.js';
 export * from './person-invitations.js';
 export * from './analytics.js';
+export * from './capability-cohorts.js';
