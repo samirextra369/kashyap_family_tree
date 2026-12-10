@@ -172,3 +172,78 @@ export function splitFullNameParts(fullName: string): {
     fullName: normalized,
   };
 }
+
+export interface LinkSampleSelectionInput {
+  gaSamplingEnabled: boolean;
+  matchScore: number | null | undefined;
+  autoProposeThreshold: number;
+  parentBranchId: string | null | undefined;
+  childBranchId: string | null | undefined;
+  parentAccountCreatedAt: Date | string | null | undefined;
+  childAccountCreatedAt: Date | string | null | undefined;
+  now: Date;
+  randomRoll: number;
+}
+
+export type LinkSampleReason =
+  | 'pilot_100_percent'
+  | 'ga_score_near_threshold'
+  | 'ga_cross_branch_parent'
+  | 'ga_new_account_parent'
+  | 'ga_new_account_child'
+  | 'ga_random_20_percent';
+
+export interface LinkSampleSelectionResult {
+  sampled: boolean;
+  sampleRate: number;
+  sampleReason: LinkSampleReason | null;
+}
+
+const ACCOUNT_NEW_WINDOW_MS = 30 * 86_400_000;
+const GA_RANDOM_SAMPLE_RATE = 0.2;
+
+function isAccountUnder30Days(createdAt: Date | string | null | undefined, now: Date): boolean {
+  if (!createdAt) return false;
+  const createdMs = new Date(createdAt).getTime();
+  if (!Number.isFinite(createdMs)) return false;
+  return now.getTime() - createdMs < ACCOUNT_NEW_WINDOW_MS;
+}
+
+/**
+ * Post-hoc sample selector (02 §4.3, AC-GEN-06-8):
+ * - Pilot (default): 100% sampled.
+ * - GA: 20% random, plus 100% when score is within 0.1 of autoProposeThreshold,
+ *   parent is in another branch, or either account is under 30 days old.
+ */
+export function selectLinkSample(input: LinkSampleSelectionInput): LinkSampleSelectionResult {
+  if (!input.gaSamplingEnabled) {
+    return { sampled: true, sampleRate: 1, sampleReason: 'pilot_100_percent' };
+  }
+
+  if (
+    input.matchScore !== null &&
+    input.matchScore !== undefined &&
+    Number.isFinite(input.matchScore) &&
+    Math.abs(input.matchScore - input.autoProposeThreshold) <= 0.1 + 1e-9
+  ) {
+    return { sampled: true, sampleRate: 1, sampleReason: 'ga_score_near_threshold' };
+  }
+
+  if (input.parentBranchId && input.childBranchId && input.parentBranchId !== input.childBranchId) {
+    return { sampled: true, sampleRate: 1, sampleReason: 'ga_cross_branch_parent' };
+  }
+
+  if (isAccountUnder30Days(input.parentAccountCreatedAt, input.now)) {
+    return { sampled: true, sampleRate: 1, sampleReason: 'ga_new_account_parent' };
+  }
+
+  if (isAccountUnder30Days(input.childAccountCreatedAt, input.now)) {
+    return { sampled: true, sampleRate: 1, sampleReason: 'ga_new_account_child' };
+  }
+
+  if (input.randomRoll >= 0 && input.randomRoll < GA_RANDOM_SAMPLE_RATE) {
+    return { sampled: true, sampleRate: GA_RANDOM_SAMPLE_RATE, sampleReason: 'ga_random_20_percent' };
+  }
+
+  return { sampled: false, sampleRate: GA_RANDOM_SAMPLE_RATE, sampleReason: null };
+}

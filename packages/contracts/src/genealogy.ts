@@ -420,3 +420,96 @@ export interface LinkReviewCandidateDto {
   score: number;
   signals: Record<string, unknown>;
 }
+
+export type LinkSampleStatus = 'pending' | 'kept' | 'reverted' | 'escalated';
+
+export type LinkSampleDecision = 'keep' | 'approve' | 'revert';
+
+export interface LinkSampleQueueItemDto {
+  id: string;
+  linkRequestId: string;
+  branchId: string | null;
+  sampleRate: number;
+  sampleReason: string;
+  status: LinkSampleStatus;
+  reviewDeadlineAt: string;
+  escalatedAt: string | null;
+  reviewedBy: string | null;
+  reviewedAt: string | null;
+  decisionReason: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface LinkSampleQueueListResponseDto {
+  items: LinkSampleQueueItemDto[];
+}
+
+export interface LinkSampleEscalatedCountDto {
+  count: number;
+  escalatedCount: number;
+  pendingCount: number;
+  generatedAt: string;
+}
+
+export interface LinkSamplePersonFactsDto {
+  personId: string;
+  displayName: string;
+  branchId: string | null;
+  generation: number;
+  gender: Gender | string;
+  livingStatus: LivingStatus | string;
+  birthYearBs: number | null;
+  birthYearAd: number | null;
+  birthSource: 'verified' | 'self_reported' | null;
+  createdVia: string | null;
+  nameSource: 'verified' | 'self_reported' | null;
+  isClaimed: boolean;
+  isArchived: boolean;
+}
+
+export interface LinkSampleSelfReportedMarkersDto {
+  isNewcomerCommit: boolean;
+  personCreatedVia: string | null;
+  birthSource: 'verified' | 'self_reported' | null;
+  nameSource: 'verified' | 'self_reported' | null;
+  claimVia: string | null;
+  edgeTrust: string | null;
+}
+
+export interface LinkSampleDetailDto extends LinkSampleQueueItemDto {
+  proposerRelation: LinkRequestRelation;
+  parentRole: ParentType;
+  parentAcceptedAt: string | null;
+  childAcceptedAt: string | null;
+  committedEdgeId: string | null;
+  createdPersonId: string | null;
+  reviewReason: string | null;
+  edge: {
+    id: string;
+    parentId: string;
+    childId: string;
+    parentType: ParentType;
+    confidence: string;
+    trust: string;
+    createdAt: string;
+  } | null;
+  parent: LinkSamplePersonFactsDto;
+  child: LinkSamplePersonFactsDto;
+  selfReportedMarkers: LinkSampleSelfReportedMarkersDto;
+  duplicateCandidates: LinkReviewCandidateDto[];
+}
+
+export interface DecideLinkSampleDto {
+  decision: LinkSampleDecision;
+  reason?: string;
+}
+
+export interface DecideLinkSampleResponseDto {
+  sample: LinkSampleQueueItemDto;
+  linkRequestStatus: LinkRequestStatus;
+  edgeArchived: boolean;
+  personArchived: boolean;
+  claimRevoked: boolean;
+  verifiedRoleRemoved: boolean;
+}

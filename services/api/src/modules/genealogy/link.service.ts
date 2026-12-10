@@ -14,7 +14,7 @@ import {
   ServiceUnavailableException,
   UnprocessableEntityException,
 } from '@nestjs/common';
-import { createHash } from 'crypto';
+import { createHash, randomInt } from 'crypto';
 import type { PoolClient } from 'pg';
 import {
   AnalyticsEventName,
@@ -45,12 +45,14 @@ import {
   evaluateMutualConsentInvariants,
   ExistingVerifiedParent,
   extractAccountAdDob,
+  selectLinkSample,
   splitFullNameParts,
 } from './link-eligibility';
 import { KinshipReadPort } from './privacy/kinship-read';
 import { PrivacyEngineService, ViewerContext } from './privacy/privacy-engine.service';
 
 export const LINK_CLOCK = 'LINK_CLOCK';
+export const LINK_SAMPLE_RNG = 'LINK_SAMPLE_RNG';
 export const LINK_REQUEST_OPEN_LIMIT = 10;
 export const LINK_REQUEST_DAILY_LIMIT = 20;
 export const LINK_REQUEST_EXPIRY_DAYS = 14;
@@ -174,6 +176,8 @@ export function neutralLinkInboxMessage(action: string): string {
       return 'पारिवारिक सम्बन्ध अनुरोध फिर्ता लिइएको छ। (A family link request was withdrawn)';
     case 'LINK_REQUEST_EXPIRED':
       return '१४ दिन पूरा भएकाले पारिवारिक सम्बन्ध अनुरोधको म्याद सकिएको छ। (A family link request expired after 14 days)';
+    case 'LINK_REQUEST_REVERTED':
+      return 'पारिवारिक सम्बन्ध समीक्षामा फिर्ता गरिएको छ। (A family link was reverted after review)';
     default:
       return 'पारिवारिक सम्बन्ध अनुरोधमा अपडेट छ। (A family link request has an update)';
   }
@@ -224,6 +228,7 @@ export class LinkService {
     private readonly settings: ApplicationSettingsService,
     @Optional() private readonly analytics?: AnalyticsService,
     @Optional() @Inject(LINK_CLOCK) private readonly clock?: () => Date,
+    @Optional() @Inject(LINK_SAMPLE_RNG) private readonly sampleRng?: () => number,
   ) {}
 
   private now(explicit?: Date): Date {
@@ -1397,6 +1402,7 @@ export class LinkService {
     // Parse newcomer profile and check for duplicate unclaimed child under this parent (02 §4.3 step 2, AC-GEN-06-3).
     let newcomerName = 'Unknown';
     let newcomerLang: 'ne' | 'en' = 'en';
+    const reportCandidates: Array<{ personId: string; score: number; signals: Record<string, unknown> }> = [];
     if (row.child_person_id === null) {
       let profileRaw = childAccount.unlinked_profile;
       if (typeof profileRaw === 'string') {
@@ -1470,6 +1476,12 @@ export class LinkService {
             score: result.score,
             signals: { ...result.signals },
           });
+        } else if (!result.excluded && result.score >= MATCHING_THRESHOLDS.reportThreshold) {
+          reportCandidates.push({
+            personId: candidate.person_id,
+            score: result.score,
+            signals: { ...result.signals },
+          });
         }
       }
 
@@ -1482,6 +1494,7 @@ export class LinkService {
         });
         return { row: updated, childAccountId: childAccount.id };
       }
+      reportCandidates.sort((a, b) => b.score - a.score || a.personId.localeCompare(b.personId));
     }
 
     // Atomic commit inside SAVEPOINT so any insert failure (or test fault injection) leaves zero partial rows.
@@ -1489,6 +1502,7 @@ export class LinkService {
     try {
       let createdPersonId: string | null = null;
       let createdClaimId: string | null = null;
+      let grantedVerifiedRoleId: string | null = null;
       let childPersonIdForEdge: string;
 
       if (row.child_person_id === null) {
@@ -1551,13 +1565,22 @@ export class LinkService {
           childAccount.id,
         ]);
 
-        await this.users.assignRole(
+        const existingVerifiedRoleRes = await tx.query<{ id: string }>(
+          `SELECT id FROM user_roles
+           WHERE user_id = $1 AND role = $2 AND branch_id IS NOT DISTINCT FROM $3
+           LIMIT 1`,
+          [childAccount.id, Role.VERIFIED_MEMBER, parentPerson.branch_id],
+        );
+        const assignedRole = await this.users.assignRole(
           childAccount.id,
           Role.VERIFIED_MEMBER,
           parentPerson.branch_id,
           parentAccount.id,
           tx,
         );
+        if (existingVerifiedRoleRes.rows.length === 0) {
+          grantedVerifiedRoleId = assignedRole?.id ?? null;
+        }
       } else {
         childPersonIdForEdge = row.child_person_id;
       }
@@ -1583,22 +1606,79 @@ export class LinkService {
          SET status = 'committed',
              created_person_id = $2,
              committed_edge_id = $3,
-             updated_at = $4
+             granted_verified_role_id = $4,
+             review_candidate_ids = COALESCE($5::uuid[], review_candidate_ids),
+             review_candidates = COALESCE($6::jsonb, review_candidates),
+             updated_at = $7
          WHERE id = $1
          RETURNING *`,
-        [row.id, createdPersonId, insertedEdge.id, now.toISOString()],
+        [
+          row.id,
+          createdPersonId,
+          insertedEdge.id,
+          grantedVerifiedRoleId,
+          reportCandidates.length > 0 ? reportCandidates.map((c) => c.personId) : null,
+          reportCandidates.length > 0 ? JSON.stringify(reportCandidates) : null,
+          now.toISOString(),
+        ],
       );
       const committedRow = { ...committedRes.rows[0], linked_child_account_id: childAccount.id };
 
-      const sampleRow = (
-        await tx.query<{ id: string }>(
-          `INSERT INTO link_samples (
-             link_request_id, branch_id, sample_rate, sample_reason, status, review_deadline_at
-           ) VALUES ($1, $2, 1.0000, 'pilot_100_percent', 'pending', $3::timestamptz + INTERVAL '7 days')
-           RETURNING id`,
-          [row.id, parentPerson.branch_id, now.toISOString()],
-        )
-      ).rows[0];
+      const deadlineDays =
+        typeof this.settings.linkSampleReviewDeadlineDays === 'function'
+          ? await this.settings.linkSampleReviewDeadlineDays(tx)
+          : 7;
+      const gaEnabled =
+        typeof this.settings.gaSamplingEnabled === 'function' ? await this.settings.gaSamplingEnabled(tx) : false;
+      const autoProposeThreshold = await this.settings.matchingAutoProposeThreshold(tx);
+
+      let childBranchForSampling: string | null = childPerson ? childPerson.branch_id : null;
+      if (!childBranchForSampling && childPerson === null) {
+        const inviteBranchRes = await tx.query<{ branch_id: string | null }>(
+          `SELECT ip.branch_id
+           FROM access_invites ai
+           JOIN persons ip ON ip.id = ai.issuer_person_id
+           WHERE ai.used_by = $1 AND ai.status = 'used'
+           ORDER BY ai.used_at DESC NULLS LAST, ai.created_at DESC
+           LIMIT 1`,
+          [childAccount.id],
+        );
+        childBranchForSampling = inviteBranchRes.rows[0]?.branch_id ?? null;
+      }
+
+      const randomRoll = this.sampleRng ? this.sampleRng() : randomInt(0, 1_000_000) / 1_000_000;
+      const sampleDecision = selectLinkSample({
+        gaSamplingEnabled: gaEnabled,
+        matchScore: row.match_score !== null && row.match_score !== undefined ? Number(row.match_score) : null,
+        autoProposeThreshold,
+        parentBranchId: parentPerson.branch_id,
+        childBranchId: childBranchForSampling,
+        parentAccountCreatedAt: parentAccount.created_at,
+        childAccountCreatedAt: childAccount.created_at,
+        now,
+        randomRoll,
+      });
+
+      let sampleId: string | null = null;
+      if (sampleDecision.sampled) {
+        const sampleRow = (
+          await tx.query<{ id: string }>(
+            `INSERT INTO link_samples (
+               link_request_id, branch_id, sample_rate, sample_reason, status, review_deadline_at
+             ) VALUES ($1, $2, $3, $4, 'pending', $5::timestamptz + ($6::int * INTERVAL '1 day'))
+             RETURNING id`,
+            [
+              row.id,
+              parentPerson.branch_id,
+              sampleDecision.sampleRate.toFixed(4),
+              sampleDecision.sampleReason ?? 'pilot_100_percent',
+              now.toISOString(),
+              deadlineDays,
+            ],
+          )
+        ).rows[0];
+        sampleId = sampleRow.id;
+      }
 
       const outbox = await this.audit.recordAuditIntent(
         {
@@ -1615,7 +1695,7 @@ export class LinkService {
             ...(createdPersonId ? { createdPersonId, createdVia: 'self_claim' } : {}),
             ...(createdClaimId ? { claimId: createdClaimId, via: 'mutual_consent' } : {}),
             edgeId: insertedEdge.id,
-            sampleId: sampleRow.id,
+            ...(sampleId ? { sampleId } : { sampled: false }),
             parentType: row.parent_role,
             trust: 'mutual_consent',
           },
