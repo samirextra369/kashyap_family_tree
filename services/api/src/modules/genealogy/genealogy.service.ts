@@ -1,3 +1,4 @@
+import { assertLifeDates } from './life-dates';
 import {
   Injectable,
   NotFoundException,
@@ -460,6 +461,7 @@ export class GenealogyService {
   async createPerson(dto: CreatePersonDto | AdminCreatePersonDto, actor?: ActorContext): Promise<PersonDetailDto> {
     isBsOnlyDate(dto.birthDateBs, dto.birthDateAd, 'birthDateBs');
     isBsOnlyDate(dto.deathDateBs, dto.deathDateAd, 'deathDateBs');
+    assertLifeDates(dto.birthDateAd, dto.deathDateAd);
     // 1. Mandatory Justification Validation (minimum 10 characters, non-boilerplate)
     const justification = (dto as AdminCreatePersonDto).justificationReason?.trim();
     if (!justification || justification.length < 10 || /^(test|none|n\/a|asdf|created|person created|admin create)$/i.test(justification)) {
@@ -765,6 +767,10 @@ export class GenealogyService {
         }
 
         this.checkBranchAuthority(actor, existing.branch_id);
+        assertLifeDates(
+          dto.birthDateAd !== undefined ? dto.birthDateAd : existing.birth_date_ad,
+          dto.deathDateAd !== undefined ? dto.deathDateAd : existing.death_date_ad,
+        );
 
         const updated = await this.personRepo!.updatePerson(
           id,
