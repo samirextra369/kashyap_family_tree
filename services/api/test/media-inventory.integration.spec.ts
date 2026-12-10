@@ -1,6 +1,5 @@
 import { MediaInventoryService } from '../src/media/media-inventory.service';
 import { MediaStorageService } from '../src/media/media-storage.service';
-import { ChatAttachmentsService } from '../src/modules/chat/chat-attachments.service';
 import { promises as files, mkdtempSync } from 'fs';
 import * as os from 'os';
 import * as path from 'path';
@@ -21,8 +20,6 @@ import { getJwtSecret, JWT_ISSUER, JWT_AUDIENCE, JWT_ALGORITHM } from '../src/mo
 import { createDisposableDatabase, DisposableDatabase, assertDatabaseIsolation } from './helpers/disposable-db';
 
 import { ProfileService } from '../src/modules/profile/profile.service';
-import { ImageDerivativesService } from '../src/media/image-derivatives.service';
-import { ImageProcessorService } from '../src/media/image-processor.service';
 import { AuditOutboxRepository } from '../src/database/repositories/audit-outbox.repository';
 const sharp=require('sharp');
 describe('Resumable private media inventory and guarded recovery (real PostgreSQL)',()=>{

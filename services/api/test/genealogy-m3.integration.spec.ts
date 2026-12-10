@@ -19,7 +19,6 @@ import {
   LivingStatus,
   PrivacyVisibility,
   ParentType,
-  SpouseStatus,
   Role,
   ErrorCode,
 } from '@kashyap/contracts';

@@ -1,5 +1,4 @@
-import { mkdtempSync, existsSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { existsSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { Role } from '@kashyap/contracts';
 import { CommunityReelService } from '../src/modules/community/community-reel.service';

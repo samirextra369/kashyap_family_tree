@@ -1,7 +1,6 @@
 import { OrphanCleanupService } from '../src/media/orphan-cleanup.service';
 import { MediaInventoryService } from '../src/media/media-inventory.service';
 import { MediaStorageService } from '../src/media/media-storage.service';
-import { ChatAttachmentsService } from '../src/modules/chat/chat-attachments.service';
 import { promises as files, mkdtempSync } from 'fs';
 import * as os from 'os';
 import * as path from 'path';
@@ -23,7 +22,6 @@ import { createDisposableDatabase, DisposableDatabase, assertDatabaseIsolation }
 
 import { ProfileService } from '../src/modules/profile/profile.service';
 import { ImageDerivativesService } from '../src/media/image-derivatives.service';
-import { ImageProcessorService } from '../src/media/image-processor.service';
 import { AuditOutboxRepository } from '../src/database/repositories/audit-outbox.repository';
 const sharp=require('sharp');
 describe('Durable write journal and reviewed orphan cleanup (real PostgreSQL)',()=>{

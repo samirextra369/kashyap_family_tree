@@ -81,7 +81,7 @@ describe('Chat persistent membership, messages and receipts (real PostgreSQL)',(
    const ws=new WebSocket(url,{origin:'http://127.0.0.1:3002'}),queue:any[]=[];
    ws.on('message',data=>queue.push(JSON.parse(data.toString())));
    const opened=new Promise<void>((resolve,reject)=>{ws.once('open',()=>{if(token)ws.send(JSON.stringify({type:'auth',token}));resolve();});ws.once('error',reject);});
-   async function frame(type:string,predicate=(f:any)=>true){
+   async function frame(type:string,predicate=(_f:any)=>true){
     const deadline=Date.now()+8000;
     while(Date.now()<deadline){const index=queue.findIndex(f=>f.type===type&&predicate(f));if(index>=0)return queue.splice(index,1)[0];await new Promise(r=>setTimeout(r,30));}
     throw new Error(`Expected socket ${type}`);

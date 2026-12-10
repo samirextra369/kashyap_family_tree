@@ -2,7 +2,7 @@ import { Test, TestingModule } from '@nestjs/testing';
 import { AppModule } from '../src/app.module';
 import { DatabaseService } from '../src/database/database.service';
 import { CulturalRulesService } from '../src/modules/cultural-rules/cultural-rules.service';
-import { RuleType, ErrorCode } from '@kashyap/contracts';
+import { ErrorCode } from '@kashyap/contracts';
 import { createDisposableDatabase, DisposableDatabase, assertDatabaseIsolation } from './helpers/disposable-db';
 
 describe('Milestone 4: Cultural Rules, Observances & Open Gates Integration', () => {
