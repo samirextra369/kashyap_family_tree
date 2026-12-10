@@ -673,7 +673,7 @@ export class NotificationDispatcherService implements OnModuleInit, OnModuleDest
             throw new Error(DELIVERY_FAILURE);
           }
           return { status: 'DELIVERED', provider: 'PUSH_GATEWAY', messageId: `push_${Date.now()}` };
-        } catch (err: any) {
+        } catch {
           clearTimeout(timeout);
           throw new Error(DELIVERY_FAILURE);
         }
@@ -703,7 +703,7 @@ export class NotificationDispatcherService implements OnModuleInit, OnModuleDest
             throw new Error(DELIVERY_FAILURE);
           }
           return { status: 'DELIVERED', provider: 'EMAIL_GATEWAY', messageId: `email_${Date.now()}` };
-        } catch (err: any) {
+        } catch {
           clearTimeout(timeout);
           throw new Error(DELIVERY_FAILURE);
         }
