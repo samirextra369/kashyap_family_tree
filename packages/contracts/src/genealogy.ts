@@ -513,3 +513,25 @@ export interface DecideLinkSampleResponseDto {
   claimRevoked: boolean;
   verifiedRoleRemoved: boolean;
 }
+
+/**
+ * KIN-04 (REL-FR-008/009): neutral relation steps only. Never a kinship term: clients may label a path later
+ * from an approved dataset. A step reads "from the previous person, the next person is their <kind>".
+ */
+export type KinshipPathStepKind = 'parent' | 'child' | 'spouse';
+
+/** A visible Person on the path (id only) or a neutral placeholder with no id and no name. */
+export type KinshipPathNodeDto = { personId: string } | { hidden: true };
+
+export interface KinshipPathDto {
+  nodes: KinshipPathNodeDto[];
+  /** steps.length === nodes.length - 1; steps[i] relates nodes[i] to nodes[i + 1]. */
+  steps: KinshipPathStepKind[];
+  hops: number;
+}
+
+export interface KinshipPathResponseDto {
+  path: KinshipPathDto;
+  /** Present only for an authorised admin who asked for `alternates=true`. */
+  alternates?: KinshipPathDto[];
+}
