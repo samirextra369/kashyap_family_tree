@@ -438,23 +438,47 @@ describe('E4-5 Default audience (D-03) and Both Families marriage preset (EVT-02
     );
   });
 
-  it('AC-EVT-02-1: direct publish without audienceSelection/invitedUserIds applies D-03 default, and falls back to highest ancestor up to 2 hops when grandparents are absent', async () => {
+  it('AC-EVT-02-1: the D-03 default is offered as a preview the organizer confirms; publishing without a selection never invites it', async () => {
+    // Regression: a publish with no selection must not silently invite the whole default audience.
     const direct = (
       await request(app.getHttpServer())
         .post('/calendar/events')
         .set(auth(anil))
         .send({
-          title: 'Fictional Direct Default Puja',
+          title: 'Fictional Direct Family Puja',
           eventType: EventType.KUL_PUJA,
           audienceScope: EventAudienceScope.FAMILY,
           startsAt: futureIso(6),
         })
         .expect(201)
     ).body;
+    expect(direct.invitedUserIds ?? []).not.toContain(hari.id);
+    expect(direct.invitedUserIds ?? []).not.toContain(mGrandpa.id);
 
-    expect(direct.invitedUserIds).toContain(hari.id);
-    expect(direct.invitedUserIds).toContain(mGrandpa.id);
-    expect(direct.invitedUserIds).toContain(mCousinEx.id);
+    const preview = (
+      await request(app.getHttpServer())
+        .post('/calendar/events/preview')
+        .set(auth(anil))
+        .send({ audienceScope: EventAudienceScope.FAMILY })
+        .expect(201)
+    ).body;
+    const confirmed = (
+      await request(app.getHttpServer())
+        .post('/calendar/events')
+        .set(auth(anil))
+        .send({
+          title: 'Fictional Confirmed Default Puja',
+          eventType: EventType.KUL_PUJA,
+          audienceScope: EventAudienceScope.FAMILY,
+          audienceSelection: preview.selection,
+          audiencePreviewId: preview.previewId,
+          startsAt: futureIso(6),
+        })
+        .expect(201)
+    ).body;
+    expect(confirmed.invitedUserIds).toContain(hari.id);
+    expect(confirmed.invitedUserIds).toContain(mGrandpa.id);
+    expect(confirmed.invitedUserIds).toContain(mCousinEx.id);
 
     // Hari has father Bhakta (no grandparents in DB) -> falls back to Bhakta's descendants + spouses
     const hariPreview = (

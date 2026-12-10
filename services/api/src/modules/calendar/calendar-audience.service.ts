@@ -311,16 +311,6 @@ export class CalendarAudienceService {
   if(!resolved.recipients.length&&!resolved.unclaimedPersonIds.length)throw new BadRequestException('No eligible invitees in this audience');
   return {id,selection,recipients:resolved.recipients,unclaimedPersonIds:resolved.unclaimedPersonIds,context:await this.context(tx)};
  }
- async createAndConfirmDefault(userId:string,audienceScope:string,branchId:string|null,tx:PresetQueryExecutor){
-  const selection:GenealogyAudienceSelection={type:'DEFAULT'};
-  const branch=branchId===undefined||branchId===null?null:uuid(branchId,'branch').toLowerCase();
-  const resolved=await this.resolve(userId,selection,audienceScope,branch,tx);
-  if(!resolved.recipients.length&&!resolved.unclaimedPersonIds.length)throw new BadRequestException('No eligible invitees in this audience');
-  const row=(await tx.query<{id:string}>(`INSERT INTO calendar_audience_previews(actor_id,selection,audience_scope,branch_id,basis,fingerprint,preview_context,expires_at)
-   VALUES($1,$2,$3,$4,$5,$6,$7,clock_timestamp()+($8::int*INTERVAL '1 minute')) RETURNING id`,[userId,JSON.stringify(selection),audienceScope,branch,JSON.stringify(resolved.basis),resolved.fingerprint,JSON.stringify(await this.context(tx)),resolved.policy.previewTtlMinutes])).rows[0];
-  await this.audit.recordAuditIntent({action:'CALENDAR_AUDIENCE_PREVIEWED',entityType:'CALENDAR_AUDIENCE',entityId:row.id,actorId:userId,newValue:{type:selection.type,recipientCount:resolved.recipients.length,unclaimedPersonCount:resolved.unclaimedPersonIds.length}},tx);
-  return {id:row.id,selection,recipients:resolved.recipients,unclaimedPersonIds:resolved.unclaimedPersonIds,context:await this.context(tx)};
- }
  async recordHistoryRead(userId:string,event:any,tx:any){
   await this.audit.recordAuditIntent({action:'CALENDAR_AUDIENCE_HISTORY_READ',entityType:'CALENDAR_EVENT',entityId:event.id,actorId:userId,newValue:{eventVersion:event.version}},tx);
  }
