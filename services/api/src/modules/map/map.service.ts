@@ -23,7 +23,7 @@ function admin(user:AuthenticatedUser,branch:string){return user.roleAssignments
 export class MapService {
  constructor(private readonly db:DatabaseService,private readonly audit:AuditOutboxRepository,private readonly privacy:PrivacyEngineService){}
  private async rows(){
-  return (await this.db.query(`SELECT h.*,p.birth_year_bs,p.birth_date_bs,p.living_status,p.is_minor_protected,p.profile_visibility,p.is_archived,
+  return (await this.db.query(`SELECT h.*,p.birth_year_bs,p.birth_date_bs,p.birth_date_ad::text AS birth_date_ad,p.living_status,p.is_minor_protected,p.profile_visibility,p.is_archived,
    EXISTS(SELECT 1 FROM profile_claims c WHERE c.target_person_id=h.person_id AND c.status='DISPUTED') AS disputed,
    ARRAY(SELECT child_id FROM parent_links l WHERE l.parent_id=h.person_id AND l.confidence='VERIFIED'
     UNION SELECT parent_id FROM parent_links l WHERE l.child_id=h.person_id AND l.confidence='VERIFIED'

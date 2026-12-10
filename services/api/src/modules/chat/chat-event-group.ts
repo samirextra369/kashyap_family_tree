@@ -17,6 +17,7 @@ export interface DerivedEventMemberRow {
   person_id: string | null;
   birth_year_bs: number | null;
   birth_date_bs: string | null;
+  birth_date_ad?: string | null;
   living_status: LivingStatus | null;
   is_minor_protected: boolean | null;
   is_archived: boolean | null;
@@ -27,6 +28,7 @@ export interface AgeEligibilityChecker {
     is_minor_protected?: boolean;
     birth_year_bs?: number;
     birth_date_bs?: string;
+    birth_date_ad?: string | Date | null;
     living_status?: LivingStatus;
   }): boolean;
 }
@@ -58,6 +60,7 @@ export function selectEligibleEventMemberIds(
           is_minor_protected: row.is_minor_protected ?? undefined,
           birth_year_bs: row.birth_year_bs ?? undefined,
           birth_date_bs: row.birth_date_bs ?? undefined,
+          birth_date_ad: row.birth_date_ad ?? undefined,
           living_status: row.living_status ?? undefined,
         })
       ) {

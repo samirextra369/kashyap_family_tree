@@ -39,7 +39,7 @@ export class CommunityService {
     const result = await this.db.query(
       `SELECT p.*, u.phone_number AS author_phone,u.privacy_settings AS author_privacy,
          u.is_active AS author_active,u.is_suspended AS author_suspended,u.deleted_at AS author_deleted,
-         person.id AS author_person_id,person.is_minor_protected,person.birth_year_bs,person.birth_date_bs,person.living_status,person.is_archived,person.phone_visibility,person.address_visibility,person.claimed_user_id,person.is_claimed,
+         person.id AS author_person_id,person.is_minor_protected,person.birth_year_bs,person.birth_date_bs,person.birth_date_ad::text AS birth_date_ad,person.living_status,person.is_archived,person.phone_visibility,person.address_visibility,person.claimed_user_id,person.is_claimed,
          (SELECT json_build_object('decision',d.decision,'notes',d.notes,'version',d.version,
            'appealed',EXISTS(SELECT 1 FROM community_post_appeals a WHERE a.decision_id=d.id))
            FROM community_moderation_decisions d WHERE d.post_id=p.id ORDER BY d.version DESC LIMIT 1) AS outcome,

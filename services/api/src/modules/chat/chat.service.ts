@@ -247,7 +247,7 @@ export class ChatService {
    if (accessRow.person_id) {
     const creatorPerson = (
      await client.query<Omit<DerivedEventMemberRow, 'user_id'> & { id: string }>(
-      'SELECT id,birth_year_bs,birth_date_bs,living_status,is_minor_protected,is_archived FROM persons WHERE id=$1',
+      'SELECT id,birth_year_bs,birth_date_bs,birth_date_ad::text AS birth_date_ad,living_status,is_minor_protected,is_archived FROM persons WHERE id=$1',
       [accessRow.person_id],
      )
     ).rows[0];
@@ -258,6 +258,7 @@ export class ChatService {
        is_minor_protected: creatorPerson.is_minor_protected ?? undefined,
        birth_year_bs: creatorPerson.birth_year_bs ?? undefined,
        birth_date_bs: creatorPerson.birth_date_bs ?? undefined,
+       birth_date_ad: creatorPerson.birth_date_ad ?? undefined,
        living_status: creatorPerson.living_status ?? undefined,
       }))
     ) {
@@ -275,6 +276,7 @@ export class ChatService {
         au.resolved_person_id AS person_id,
         au.birth_year_bs,
         au.birth_date_bs,
+        au.birth_date_ad,
         au.living_status,
         au.is_minor_protected,
         au.is_archived
@@ -287,6 +289,7 @@ export class ChatService {
           COALESCE(ip.id,ap.id) AS resolved_person_id,
           COALESCE(ip.birth_year_bs,ap.birth_year_bs) AS birth_year_bs,
           COALESCE(ip.birth_date_bs,ap.birth_date_bs) AS birth_date_bs,
+          COALESCE(ip.birth_date_ad,ap.birth_date_ad)::text AS birth_date_ad,
           COALESCE(ip.living_status,ap.living_status) AS living_status,
           (COALESCE(ip.is_minor_protected,FALSE) OR COALESCE(ap.is_minor_protected,FALSE)) AS is_minor_protected,
           (COALESCE(ip.is_archived,FALSE) OR COALESCE(ap.is_archived,FALSE)) AS is_archived
@@ -320,6 +323,7 @@ export class ChatService {
          hp.id AS person_id,
          hp.birth_year_bs,
          hp.birth_date_bs,
+         hp.birth_date_ad::text AS birth_date_ad,
          hp.living_status,
          hp.is_minor_protected,
          hp.is_archived

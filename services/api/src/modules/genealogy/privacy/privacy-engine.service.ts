@@ -11,6 +11,7 @@ import {
 } from '@kashyap/contracts';
 import {
   getCurrentBsDate as getCalBsDate,
+  NPT_OFFSET_MS,
   isValidBsDate,
   isSupportedBsYear,
   BsDate,
@@ -37,6 +38,27 @@ export interface ViewerContext {
    */
   kinshipDistances?: ReadonlyMap<string, number>;
   relativesMaxDistance?: number;
+}
+
+/** Exact age in whole years on today's date in Nepal, or null when the AD date is missing or invalid. */
+function exactAdAge(raw: string | Date | null | undefined, now: Date): number | null {
+  let y: number, m: number, d: number;
+  if (raw instanceof Date) {
+    if (isNaN(raw.getTime())) return null;
+    y = raw.getFullYear(); m = raw.getMonth() + 1; d = raw.getDate();
+  } else if (typeof raw === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(raw.trim())) {
+    [y, m, d] = raw.trim().split('-').map(Number);
+    const check = new Date(Date.UTC(y, m - 1, d));
+    if (check.getUTCFullYear() !== y || check.getUTCMonth() !== m - 1 || check.getUTCDate() !== d) return null;
+  } else {
+    return null;
+  }
+  const today = new Date(now.getTime() + NPT_OFFSET_MS);
+  const ty = today.getUTCFullYear(), tm = today.getUTCMonth() + 1, td = today.getUTCDate();
+  if (y > ty || (y === ty && (m > tm || (m === tm && d > td)))) return null; // future DOB: not trusted
+  let age = ty - y;
+  if (tm < m || (tm === m && td < d)) age--;
+  return age;
 }
 
 @Injectable()
@@ -118,6 +140,9 @@ export class PrivacyEngineService {
     birthYearBs?: number;
     birth_date_bs?: string;
     birthDateBs?: string;
+    /** Exact AD date of birth (DATE column: a 'YYYY-MM-DD' string or a node-pg local-midnight Date). */
+    birth_date_ad?: string | Date | null;
+    birthDateAd?: string | Date | null;
     living_status?: LivingStatus;
     livingStatus?: LivingStatus;
   }, now: Date = new Date()): boolean {
@@ -129,6 +154,14 @@ export class PrivacyEngineService {
 
     const birthDateStr = person.birth_date_bs || person.birthDateBs;
     const currentBs = this.getCurrentBsDate(now);
+
+    // An exact AD date of birth decides when no exact BS date exists. Members who join through
+    // mutual-consent linking have an AD DOB but no BS year while BS conversion is gated (D-04);
+    // without this they were all treated as minors and blocked from chat.
+    if (!(birthDateStr && typeof birthDateStr === 'string')) {
+      const adAge = exactAdAge(person.birth_date_ad ?? person.birthDateAd, now);
+      if (adAge !== null) return adAge < 18;
+    }
 
     if (!currentBs) {
       // If current BS date cannot be resolved (unsupported range or invalid date),

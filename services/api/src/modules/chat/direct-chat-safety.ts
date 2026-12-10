@@ -3,7 +3,7 @@ import { DatabaseService } from '../../database/database.service';
 import { PrivacyEngineService } from '../genealogy/privacy/privacy-engine.service';
 
 const privacy = new PrivacyEngineService();
-const personFields = 'person.id,person.birth_year_bs,person.birth_date_bs,person.living_status,person.is_minor_protected,person.is_archived,person.is_claimed,person.claimed_user_id';
+const personFields = 'person.id,person.birth_year_bs,person.birth_date_bs,person.birth_date_ad::text AS birth_date_ad,person.living_status,person.is_minor_protected,person.is_archived,person.is_claimed,person.claimed_user_id';
 function eligible(rows: any[]): boolean {
   return rows.length === 2 && rows.every(row => row.id && !row.is_archived && row.is_claimed && row.claimed_user_id===row.account_id && row.account_verified && !privacy.isMinorOrUncertainAge(row));
 }
