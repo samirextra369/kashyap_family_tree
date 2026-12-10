@@ -12,6 +12,7 @@ import {
   Res,
   Optional,
 } from '@nestjs/common';
+import { Throttle } from '@nestjs/throttler';
 import { ApiTags, ApiOperation, ApiResponse, ApiBearerAuth } from '@nestjs/swagger';
 import { IsOptional, IsString, MaxLength } from 'class-validator';
 import { randomUUID } from 'crypto';
@@ -23,6 +24,7 @@ import {
   FamilySuggestionsRateLimitException,
   FamilySuggestionsService,
 } from './family-suggestions.service';
+import { KinshipPathService } from './kinship-path.service';
 import { FamilySuggestionsIpThrottleGuard } from './family-suggestions-throttle.guard';
 import { ViewerContext } from './privacy/privacy-engine.service';
 import {
@@ -82,6 +84,7 @@ export class GenealogyController {
     private readonly searchService: SearchService,
     private readonly duplicateService: DuplicateService,
     @Optional() private readonly familySuggestionsService?: FamilySuggestionsService,
+    @Optional() private readonly kinshipPathService?: KinshipPathService,
   ) {}
 
   private extractViewer(user?: AuthenticatedUser): ViewerContext | undefined {
@@ -218,6 +221,22 @@ export class GenealogyController {
       },
       this.extractViewer(user),
     );
+  }
+
+  @Get('people/:id/path')
+  @UseGuards(JwtAuthGuard)
+  @Throttle({ default: { limit: 30, ttl: 60000 } })
+  @ApiBearerAuth()
+  @ApiOperation({ summary: 'Neutral kinship path from my Person to :id over verified links (KIN-04)' })
+  @ApiResponse({ status: 200, description: 'Neutral parent/child/spouse steps; hidden Persons are placeholders' })
+  @ApiResponse({ status: 403, description: 'alternates=true requires an authorised admin' })
+  @ApiResponse({ status: 404, description: 'No path, or not permitted (neutral)' })
+  async getKinshipPath(
+    @Param('id') id: string,
+    @Query('alternates') alternates?: string,
+    @CurrentUser() user?: AuthenticatedUser,
+  ) {
+    return this.kinshipPathService!.getPath(id, this.extractViewer(user), alternates === 'true');
   }
 
   @Get('branches')

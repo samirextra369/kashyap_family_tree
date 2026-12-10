@@ -25,6 +25,15 @@ const EDGE_PREDICATE_SQL = `
     UNION ALL SELECT spouse_id, person_id FROM spouse_links WHERE confidence = 'VERIFIED' AND (status IS NULL OR status <> 'CANCELLED')
   )`;
 
+/** The same verified edge definition with the step kind from a to b (KIN-04). Keep in step with EDGE_PREDICATE_SQL. */
+export const TYPED_EDGE_PREDICATE_SQL = `
+  edges(a, b, kind) AS (
+    SELECT parent_id, child_id, 'child' FROM parent_links WHERE confidence = 'VERIFIED' AND parent_type IN ('BIOLOGICAL','ADOPTIVE')
+    UNION ALL SELECT child_id, parent_id, 'parent' FROM parent_links WHERE confidence = 'VERIFIED' AND parent_type IN ('BIOLOGICAL','ADOPTIVE')
+    UNION ALL SELECT person_id, spouse_id, 'spouse' FROM spouse_links WHERE confidence = 'VERIFIED' AND (status IS NULL OR status <> 'CANCELLED')
+    UNION ALL SELECT spouse_id, person_id, 'spouse' FROM spouse_links WHERE confidence = 'VERIFIED' AND (status IS NULL OR status <> 'CANCELLED')
+  )`;
+
 /** Live implementation: one cycle-safe recursive CTE over non-archived Persons, bounded by depth and node cap. */
 @Injectable()
 export class LiveKinshipReadService extends KinshipReadPort {

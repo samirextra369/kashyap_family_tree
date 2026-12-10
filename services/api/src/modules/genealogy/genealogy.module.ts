@@ -13,6 +13,7 @@ import { LinkSamplesController } from './link-samples.controller';
 import { LinkSampleEscalationPollerService, LinkSampleReviewService } from './link-sample-review.service';
 import { PrivacyEngineService } from './privacy/privacy-engine.service';
 import { KinshipReadPort, LiveKinshipReadService } from './privacy/kinship-read';
+import { KinshipPathService } from './kinship-path.service';
 import { RelativesContextService } from './privacy/relatives-context.service';
 
 @Module({
@@ -32,6 +33,7 @@ import { RelativesContextService } from './privacy/relatives-context.service';
     LiveKinshipReadService,
     { provide: KinshipReadPort, useExisting: LiveKinshipReadService },
     RelativesContextService,
+    KinshipPathService,
     {
       provide: GENEALOGY_TEST_FIXTURE_MODE,
       useValue: false,
