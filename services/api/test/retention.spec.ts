@@ -1,5 +1,6 @@
 import { RetentionService } from '../src/modules/retention';
 import { GAP_COUNT_SQL, GAP_KEYS, REMOVED_POST_ELIGIBLE } from '../src/modules/retention/retention.gaps';
+import { EVIDENCE_COUNT_SQL, EVIDENCE_KEYS } from '../src/modules/retention/retention.evidence';
 import { RETENTION_CATEGORIES } from '../src/modules/retention/retention.categories';
 
 const make = (purgeEnabled: boolean, rowCount = 0) => {
@@ -12,7 +13,7 @@ describe('RetentionService (R1-2)', () => {
   it('dry run (default) only counts and records; never deletes or updates', async () => {
     const { svc, query } = make(false);
     const counts = await svc.tick(new Date('2026-12-01T00:00:00Z'));
-    expect(Object.keys(counts)).toEqual([...RETENTION_CATEGORIES.map((c) => c.key), ...GAP_KEYS]);
+    expect(Object.keys(counts)).toEqual([...RETENTION_CATEGORIES.map((c) => c.key), ...GAP_KEYS, ...EVIDENCE_KEYS]);
     expect(Object.values(counts).every((n) => n === 3)).toBe(true);
     const sqls = query.mock.calls.map((c) => String(c[0]));
     expect(sqls.some((s) => /^\s*(DELETE|UPDATE)\b/i.test(s))).toBe(false);
@@ -79,5 +80,19 @@ describe('RetentionService (R1-2)', () => {
       expect(q.indexOf('DELETE FROM community_moderation_decisions')).toBeLessThan(q.indexOf('DELETE FROM community_posts WHERE id'));
       expect(q.indexOf('DELETE FROM community_post_appeals')).toBeLessThan(q.indexOf('DELETE FROM community_moderation_decisions'));
     });
+  });
+});
+
+describe('R1-10 evidence retention SQL shape', () => {
+  it('counts only; keeps legal hold, open disputes and undecided requests out; purge never deletes rows', async () => {
+    expect(EVIDENCE_COUNT_SQL).toMatch(/^WITH ev AS/);
+    expect(EVIDENCE_COUNT_SQL).toMatch(/retention_status = 'ACTIVE'/);
+    expect(EVIDENCE_COUNT_SQL).toMatch(/interval '2 years'/);
+    expect(EVIDENCE_COUNT_SQL).toMatch(/claim_disputes/);
+    expect(EVIDENCE_COUNT_SQL).not.toMatch(/\b(DELETE|UPDATE)\b/);
+    const { svc, query } = make(true, 0);
+    await svc.purge(new Date('2026-12-01T00:00:00Z'));
+    const sqls = query.mock.calls.map((c) => String(c[0]));
+    expect(sqls.some((s) => /DELETE FROM (claim_evidence_attachments|change_request_evidence_attachments|media_assets)/.test(s))).toBe(false);
   });
 });
