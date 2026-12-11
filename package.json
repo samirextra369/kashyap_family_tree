@@ -23,6 +23,7 @@
     "lint": "pnpm --filter @kashyap/api run lint && echo 'NOTE: lint skipped for apps/admin (next lint has no ESLint config yet) and packages/* (no lint script)'",
     "format": "pnpm -r run format",
     "clean": "pnpm -r run clean",
+    "perf:smoke": "k6 run perf/k6/scenarios/read.js",
     "audit:production": "pnpm audit --prod --audit-level=low"
   },
   "devDependencies": {

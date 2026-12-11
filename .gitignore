@@ -154,3 +154,8 @@ docs/baseline/v1.1/*.txt
 
 # Agent hand-off reports (local only)
 *_output.md
+
+# --- k6 load tests: local token files (never commit) ---
+perf/k6/tokens*.json
+perf/k6/*.tokens.json
+perf/k6/.tokens/
