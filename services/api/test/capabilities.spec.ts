@@ -22,6 +22,8 @@ describe('Server-driven capabilities (ADR-0010, E1-4)', () => {
       chatAttachmentUploads: true,
       chatInlineAttachments: true,
       bsConversionApproved: false,
+      communityReactionType: 'like',
+      communityReactionCountsPublic: false,
       minAppVersion: '1.2.3',
       calendarDatasetVersion: BS_CALENDAR_DATASET_VERSION,
     });
@@ -64,6 +66,8 @@ describe('Server-driven capabilities (ADR-0010, E1-4)', () => {
       chatAttachmentUploads: true,
       chatInlineAttachments: true,
       bsConversionApproved: false,
+      communityReactionType: 'like',
+      communityReactionCountsPublic: false,
       minAppVersion: '2.0.0',
       calendarDatasetVersion: BS_CALENDAR_DATASET_VERSION,
     });

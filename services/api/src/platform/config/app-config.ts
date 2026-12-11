@@ -3,6 +3,7 @@ import { resolveRedisTarget } from '../../redis/redis-connection';
 import { databasePoolMax } from '../../database/pool-config';
 import { devLoginEnabled } from '../../modules/auth/dev/dev-login.policy';
 import { devHeuristicOnlyScan } from '../../modules/profile/malware-scan.policy';
+import { communityReactionConfig, COMMUNITY_REACTION_TYPES, CommunityReactionConfig } from './community-reactions';
 import { ProcessRole, processRole } from '../runtime/process-role';
 
 /**
@@ -23,6 +24,7 @@ const BOOLEAN_FLAGS = [
   'SIMULATE_SCANNER_FAILURE', 'USE_SPARROW_SMS', 'MIN_AGE_ENFORCEMENT_ENABLED',
   'AUTH_ACCESS_INVITES_ENFORCED', 'ANALYTICS_ENABLED', 'CALENDAR_REMINDER_EDGES_ENABLED', 'RETENTION_PURGE_ENABLED',
   'IMPORT_PROMOTION_ENABLED', 'BIRTHDAY_NOTIFICATIONS_ENABLED', 'CHAT_INLINE_ATTACHMENTS_ENABLED',
+  'COMMUNITY_REACTION_COUNTS_PUBLIC',
 ] as const;
 
 /** Flags that must never be on in a deployed environment. */
@@ -67,6 +69,8 @@ const schema = z.object({
   MFA_ENCRYPTION_KEY: z.string().optional(),
   ANALYTICS_HASH_KEY: z.string().optional(),
   ANALYTICS_RETENTION_DAYS: int(1, 3650).optional(),
+  COMMUNITY_REACTION_TYPE: z.string().optional().refine(v => v === undefined || v === '' || (COMMUNITY_REACTION_TYPES as readonly string[]).includes(v),
+    `must be one of ${COMMUNITY_REACTION_TYPES.join(', ')}`),
 }).passthrough();
 
 export interface AppConfig {
@@ -97,6 +101,8 @@ export interface AppConfig {
   importPromotion: { enabled: boolean };
   /** R1-8 / LIFE-01: kill switch for birthday notifications (AD dates only while D-04 is off). Default off. */
   birthdays: { enabled: boolean };
+  /** COM-03 / D-09 (pending sign-off): reaction type (default like) and whether counts are shown to every viewer (default author only). */
+  communityReactions: CommunityReactionConfig;
   devLoginEnabled: boolean;
   devHeuristicOnlyScan: boolean;
   /** api | worker | all (default). See platform/runtime/process-role.ts. */
@@ -180,6 +186,7 @@ export function loadAppConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     retention: { purgeEnabled: env.RETENTION_PURGE_ENABLED === 'true' },
     importPromotion: { enabled: env.IMPORT_PROMOTION_ENABLED === 'true' },
     birthdays: { enabled: env.BIRTHDAY_NOTIFICATIONS_ENABLED === 'true' },
+    communityReactions: communityReactionConfig(env),
     devLoginEnabled: devLogin,
     devHeuristicOnlyScan: devScan,
     role,

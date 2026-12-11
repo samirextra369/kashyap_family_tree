@@ -8,6 +8,7 @@ import { DatabaseService } from '../../database/database.service';
 import { AuditOutboxRepository } from '../../database/repositories/audit-outbox.repository';
 import { AuthenticatedUser } from '../auth/decorators/current-user.decorator';
 import { allowedFields, textField, uuid } from '../../common/validation/request-fields';
+import { canSeeReactionCount, communityReactionConfig, storedReactionType } from '../../platform/config/community-reactions';
 import { branchAccess, canModerate, globalAdmin, member } from '../auth/membership.policy';
 
 @Injectable()
@@ -234,11 +235,24 @@ export class CommunityService {
     return this.db.transaction(async client => {
       const post = await this.visiblePost(id, user, client);
       if (post.status !== 'PUBLISHED') throw new ConflictException('Only published posts accept reactions');
-      if (liked) await client.query('INSERT INTO community_reactions(post_id,user_id) VALUES($1,$2) ON CONFLICT DO NOTHING', [id, user.id]);
+      const reactionType = communityReactionConfig().type;
+      if (liked) await client.query(
+        `INSERT INTO community_reactions(post_id,user_id,reaction_type) VALUES($1,$2,$3)
+         ON CONFLICT (post_id,user_id) DO UPDATE SET reaction_type=EXCLUDED.reaction_type`, [id, user.id, storedReactionType(reactionType)]);
       else await client.query('DELETE FROM community_reactions WHERE post_id=$1 AND user_id=$2', [id, user.id]);
       const count = (await client.query('SELECT count(*)::int AS count FROM community_reactions WHERE post_id=$1', [id])).rows[0].count;
-      return { likesCount: count, isLiked: liked };
+      return { likesCount: count, isLiked: liked, reactionType };
     });
+  }
+
+  /** COM-03: the viewer's own reaction state; the count only for the author, moderators, or when counts are public. Never a list of who reacted. */
+  async reactions(id: string, user: AuthenticatedUser) {
+    const post = await this.visiblePost(id, user);
+    const { type, countsPublic } = communityReactionConfig();
+    const row = (await this.db.query(
+      `SELECT count(*)::int AS count, COALESCE(bool_or(user_id=$2),false) AS mine FROM community_reactions WHERE post_id=$1`, [post.id, user.id])).rows[0];
+    const showCount = canSeeReactionCount({ isAuthor: post.author_user_id === user.id, isModerator: canModerate(user, post.branch_id) }, countsPublic);
+    return { type, reactedByMe: !!row.mine, ...(showCount ? { count: row.count } : {}) };
   }
 
   async comments(id: string, user: AuthenticatedUser) {
