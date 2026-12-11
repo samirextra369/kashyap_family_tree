@@ -80,6 +80,8 @@ describe('E2-2 BS conversion gate (AC-BS-SWITCH-1)', () => {
         chatCalls: false,
         chatAttachmentUploads: true,
         chatInlineAttachments: true,
+        communityReactionType: 'like',
+        communityReactionCountsPublic: false,
         bsConversionApproved: false,
         minAppVersion: '1.0.0',
         calendarDatasetVersion: BS_CALENDAR_DATASET_VERSION,
