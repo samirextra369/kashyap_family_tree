@@ -1,3 +1,4 @@
+import { decodeCursor, encodeCursor, feedLimit, searchPattern } from '../../common/search/feed-search';
 import { assertReportQuota } from '../../common/abuse/report-quota';
 import type { PoolClient } from 'pg';
 import { CapabilityCohortService, communityReelsEnabled } from '../capabilities';
@@ -10,6 +11,8 @@ import { AuthenticatedUser } from '../auth/decorators/current-user.decorator';
 import { allowedFields, textField, uuid } from '../../common/validation/request-fields';
 import { canSeeReactionCount, communityReactionConfig, storedReactionType } from '../../platform/config/community-reactions';
 import { branchAccess, canModerate, globalAdmin, member } from '../auth/membership.policy';
+
+const POST_CATEGORIES = ['ANNOUNCEMENT', 'DISCUSSION', 'RITUAL', 'ACHIEVEMENT', 'MISSING_PERSON', 'PROPERTY_ROOM', 'ASSISTANCE', 'COMMUNITY_PROGRAM'];
 
 @Injectable()
 export class CommunityService {
@@ -28,13 +31,22 @@ export class CommunityService {
     return row;
   }
 
-  async listPosts(user: AuthenticatedUser, options: { branchId?: string; queue?: boolean; page?: number; reels?: boolean } = {}) {
+  async listPosts(user: AuthenticatedUser, options: Parameters<CommunityService['feedPosts']>[1] = {}) {
+    return (await this.feedPosts(user, options)).items;
+  }
+
+  /** Cursor/search-capable list: items plus an opaque nextCursor (null at the end). */
+  async feedPosts(user: AuthenticatedUser, options: { branchId?: string; queue?: boolean; page?: number; reels?: boolean; cursor?: string; category?: string; q?: string; limit?: string | number } = {}) {
     member(user);
     const reelsEnabled = this.cohorts ? await this.cohorts.communityReelsFor(user.id) : communityReelsEnabled();
     if (options.reels && !reelsEnabled) throw new NotFoundException('Reels unavailable');
     if (options.branchId) branchAccess(user, uuid(options.branchId, 'branch'));
     const page = options.page ?? 1;
     if (!Number.isSafeInteger(page) || page < 1 || page > 10000) throw new BadRequestException('Invalid page');
+    if (options.category !== undefined && !POST_CATEGORIES.includes(options.category)) throw new BadRequestException({ code: 'INVALID_CATEGORY', message: 'Invalid category' });
+    const pattern = searchPattern(options.q);
+    const limit = feedLimit(options.limit);
+    const cursor = options.cursor === undefined ? null : decodeCursor(options.cursor);
     const branches = user.branchIds;
     const modBranches = user.roleAssignments.filter(a => canModerate({ ...user, roles: [a.role], roleAssignments: [a] }, a.branchId)).map(a => a.branchId).filter(Boolean);
     const moderatorAll = canModerate(user, undefined);
@@ -63,6 +75,7 @@ export class CommunityService {
             AND a.quarantine_status='CLEAN' AND a.retention_status IN ('ACTIVE','LEGAL_HOLD')
             AND (m.reel_status <> 'READY' OR (out_a.id IS NOT NULL AND out_a.quarantine_status='CLEAN' AND out_a.retention_status IN ('ACTIVE','LEGAL_HOLD')))
           LIMIT 1) AS reel_info,
+         to_char(p.created_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US') AS cursor_ts,
          (SELECT count(*)::int FROM community_reactions r WHERE r.post_id = p.id) AS reaction_count,
          EXISTS(SELECT 1 FROM community_reactions r WHERE r.post_id = p.id AND r.user_id = $1) AS is_liked,
          (SELECT count(*)::int FROM community_comments c WHERE c.post_id = p.id AND c.deleted_at IS NULL) AS comment_count,
@@ -88,9 +101,16 @@ export class CommunityService {
              WHERE m.post_id=p.id AND m.removed_at IS NULL AND m.reel_status IS NOT NULL
                AND m.reel_status <> 'READY' AND p.author_user_id <> $1
            )) OR NOT EXISTS (SELECT 1 FROM community_post_media m WHERE m.post_id=p.id AND m.reel_status IS NOT NULL) END)
-       ORDER BY p.created_at DESC, p.id DESC LIMIT 50 OFFSET $8`,
-      [user.id, globalAdmin(user) || moderatorAll, branches, options.branchId || null, !!options.queue, moderatorAll, modBranches, (page - 1) * 50, !!options.reels, reelsEnabled]);
-    return result.rows.map(row => this.dto(row, user));
+         AND ($11::text IS NULL OR p.category = $11)
+         AND ($12::text IS NULL OR p.title ILIKE $12 ESCAPE '\\' OR p.content ILIKE $12 ESCAPE '\\')
+         AND ($13::timestamp IS NULL OR (p.created_at, p.id) < ($13::timestamp AT TIME ZONE 'UTC', $14::uuid))
+       ORDER BY p.created_at DESC, p.id DESC LIMIT $15 OFFSET $8`,
+      [user.id, globalAdmin(user) || moderatorAll, branches, options.branchId || null, !!options.queue, moderatorAll, modBranches, cursor ? 0 : (page - 1) * limit, !!options.reels, reelsEnabled,
+        options.category ?? null, pattern, cursor?.ts ?? null, cursor?.id ?? null, limit + 1]);
+    const rows = result.rows.slice(0, limit);
+    const items = rows.map(row => this.dto(row, user));
+    const last = rows[rows.length - 1];
+    return { items, nextCursor: result.rows.length > limit && last ? encodeCursor({ ts: last.cursor_ts, id: last.id }) : null };
   }
 
   private dto(row: any, user: AuthenticatedUser) {
