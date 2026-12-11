@@ -53,8 +53,13 @@ Anything outside your lane (`app.module.ts`, `package.json`, `pnpm-lock.yaml`, a
 | R1-3 import promotion, dual approval, rollback (GEN-14, RG-03) | Sonnet | Merged (`90d59ae0`) | Migration 099; IMPORT_PROMOTION_ENABLED=false |
 | R1-4 capability cohorts (ADR-0010) | Sonnet | Merged (`835ac5bb`) | Migration 100; Reels only |
 | R1-5 removal requests + privacy redaction (doc 19 §3) | Supervisor | Merged (`b5b63cc3`) | Migration 097 |
-| R1-6 kinship path explanation (KIN-04) | Sonnet | **In progress** | Neutral steps only; migration 101 if needed |
-| R1-7 account deletion flow to doc 19 §2 (PRF-09) | Sonnet | **In progress** | Migration 102 if needed |
+| R1-6 kinship path explanation (KIN-04) | Sonnet | Merged (`d24f3399`) | Neutral steps only; no migration |
+| R1-7 account deletion flow to doc 19 §2 (PRF-09) | Sonnet | Merged (`903caf01`) | 30-day grace; migration 102 |
+| R1-8 birthday notifications, AD only (LIFE-01/02) | Sonnet | Merged (`23cbd670`) | Migration 101; BIRTHDAY_NOTIFICATIONS_ENABLED=false |
+| LIFE-04 life-date sanity | Supervisor | Merged (`acf030b7`) | Migration 103 |
+| MSG-07 per-member report quota | Supervisor | Merged (`098ce4ca`) | 20/hour, per account |
+| MSG-03 chat attachments via media pipeline | Sonnet | **In progress** | Migration 104 if needed |
+| NTF-09 push delivery receipts | Sonnet | **In progress** | Migration 105 |
 
 Full test pass across everything runs once the wave is merged (owner instruction, 11 Dec 2026).
 | E4-5 default audience + both-families preset (D-03 decided) | agy #2 | Merged (`2dcc3565`) | Supervisor fix: default is a confirmed preview, never a silent invite. 094 unused |
@@ -84,7 +89,7 @@ At most **two builder agents run at once** (5.6 GB laptop), and one agy run at a
 - **Mobile:** add the RELATIVES option to the privacy screen (unknown values are not preselected today). Show `deviceLocal.label`, the BS-only labels and event-group and event-card UI. Needs a time-zone plugin.
 
 ## Migration numbers
-The supervisor reserves a number for each story in its prompt (parallel agents clashed on 080). Next free: 103 (083, 089, 094 unused; 101 R1-6, 102 R1-7 reserved).
+The supervisor reserves a number for each story in its prompt (parallel agents clashed on 080). Next free: 106 (083, 089, 094 unused; 104 MSG-03, 105 NTF-09 reserved).
 
 ## Test notes
 - Run `calendar-audience.integration.spec.ts` on its own: inside a large hosted batch it timed out (7 of 10 failed after 19 min), alone it passes 10/10.
