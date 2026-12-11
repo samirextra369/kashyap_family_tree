@@ -53,7 +53,10 @@ describe('Email challenge lifecycle with real Redis', () => {
     await expect(service.verify({ otpSessionId: c.id, code: c.code }, '127.0.0.1', 'test')).rejects.toThrow();
     const expired = await begin();
     await redis.getClient()!.pexpire('email:challenge:' + expired.id, 5);
-    await new Promise(resolve => setTimeout(resolve, 15));
+    // A hosted Redis may take a moment to report the key gone: wait until it is (max 3 s).
+    for (let i = 0; i < 30 && await redis.getClient()!.exists('email:challenge:' + expired.id); i++) {
+      await new Promise(resolve => setTimeout(resolve, 100));
+    }
     await expect(service.verify({ otpSessionId: expired.id, code: expired.code }, '127.0.0.1', 'test')).rejects.toThrow();
   });
 
