@@ -101,9 +101,10 @@ describe('NTF-09 push delivery receipts (real PostgreSQL & HTTP)', () => {
     const res = await request(app.getHttpServer()).get('/notifications/receipts/summary').set(auth(admin)).expect(200);
     expect(res.body.totals.sent).toBeGreaterThanOrEqual(4);
     expect(res.body.totals.received).toBeGreaterThanOrEqual(2);
-    const ios = res.body.groups.find((g: { kind: string; platform: string }) => g.kind === 'reminder' && g.platform === 'ios');
-    expect(ios).toMatchObject({ sent: 1, received: 1, opened: 0 });
-    expect(ios.p50Seconds).toBeGreaterThan(100);
+    // Fewer than 5 sends per kind/platform: no group may single out one member (small-cell suppression);
+    // the counts remain in the totals.
+    for (const g of res.body.groups as Array<{ sent: number }>) expect(g.sent).toBeGreaterThanOrEqual(5);
+    expect(res.body.groups.find((g: { kind: string; platform: string }) => g.kind === 'reminder' && g.platform === 'ios')).toBeUndefined();
     const text = JSON.stringify(res.body);
     for (const secret of [alice.id, bob.id, id, '+97798481']) expect(text).not.toContain(secret);
     await request(app.getHttpServer()).get('/notifications/receipts/summary?from=2026-12-31&to=2026-01-01').set(auth(admin)).expect(400);
