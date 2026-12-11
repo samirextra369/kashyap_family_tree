@@ -9,6 +9,7 @@ import {
   UnauthorizedException,
 } from '@nestjs/common';
 import { isUUID } from 'class-validator';
+import type { PoolClient } from 'pg';
 import {
   SubmitChangeRequestDto,
   ChangeRequestDetailDto,
@@ -28,6 +29,12 @@ import { DuplicateService } from '../genealogy/duplicate.service';
 import { BranchRepository } from '../../database/repositories/branch.repository';
 import { AuditOutboxRepository } from '../../database/repositories/audit-outbox.repository';
 import { DiffService } from './diff.service';
+import {
+  validateMemorialPayload,
+  assertPersonCanTakeMemorial,
+  assertMemorialDatesAgainstPerson,
+  applyApprovedMemorial,
+} from '../genealogy';
 import { canReviewEvidenceContext } from '../../media/evidence-access.policy';
 
 export interface ChangeRequestRecord {
@@ -75,11 +82,24 @@ export class ChangeRequestsService {
       });
     }
 
+    // LIFE-03: a memorial is a governed proposal; the payload is validated before anything is stored.
+    const memorialPayload = (dto.type as string) === 'MEMORIAL'
+      ? validateMemorialPayload(dto.proposedChanges, !!dto.targetPersonId)
+      : null;
+
     return this.db.transaction(async (client) => {
       await this.validateEvidenceAssets(client, requesterUserId, dto.evidenceAssetIds);
+      if (memorialPayload) {
+        if (dto.targetPersonId) {
+          const target = await assertPersonCanTakeMemorial(client, dto.targetPersonId);
+          assertMemorialDatesAgainstPerson(memorialPayload, target);
+        } else {
+          await this.assertNoLikelyDuplicate(client, memorialPayload);
+        }
+      }
       let baseVersion = 0;
       let snapshot: any = null;
-      let branchId = dto.branchId || null;
+      let branchId = memorialPayload?.newPerson?.branchId || dto.branchId || null;
 
       if (dto.targetPersonId) {
         const personRes = await client.query('SELECT * FROM persons WHERE id = $1', [dto.targetPersonId]);
@@ -128,7 +148,7 @@ export class ChangeRequestsService {
           requesterUserId,
           dto.type,
           baseVersion,
-          JSON.stringify(dto.proposedChanges || {}),
+          JSON.stringify(memorialPayload ?? dto.proposedChanges ?? {}),
           snapshot ? JSON.stringify(snapshot) : null,
           dto.reason,
         ],
@@ -170,6 +190,52 @@ export class ChangeRequestsService {
 
       return this.mapToDetailDto(req, branchId);
     });
+  }
+
+  /** LIFE-03: search first. A likely duplicate in the tree blocks a new-person memorial unless the submitter confirms. */
+  private async assertNoLikelyDuplicate(client: PoolClient, payload: ReturnType<typeof validateMemorialPayload>): Promise<void> {
+    const np = payload.newPerson!;
+    const candidates = await this.duplicateService.evaluateProposedPerson(
+      {
+        names: [
+          ...(np.primaryNameNepali ? [{ language: 'ne' as const, fullName: np.primaryNameNepali, isPrimary: true }] : []),
+          ...(np.primaryNameEnglish ? [{ language: 'en' as const, fullName: np.primaryNameEnglish, isPrimary: !np.primaryNameNepali }] : []),
+        ],
+        gender: np.gender || Gender.UNKNOWN,
+        branchId: np.branchId,
+      } as Parameters<DuplicateService['evaluateProposedPerson']>[0],
+      undefined,
+      client,
+      { scope: 'system', crossBranch: true },
+    );
+    // Same bar as admin person creation: a strong match blocks a new Person until the submitter confirms.
+    if (candidates.some((c) => c.score >= 0.7) && !payload.confirmNotDuplicate) {
+      throw new ConflictException({
+        errorCode: ErrorCode.DUPLICATE_CANDIDATE_DETECTED,
+        message: 'A matching person already exists in the tree. Search first and choose them, or confirm this is a different person.',
+      });
+    }
+  }
+
+  private async createMemorialPerson(client: PoolClient, payload: ReturnType<typeof validateMemorialPayload>): Promise<string> {
+    await this.assertNoLikelyDuplicate(client, payload);
+    const np = payload.newPerson!;
+    const created = await client.query(
+      `INSERT INTO persons (gender, living_status, branch_id, generation, version)
+       VALUES ($1, 'DECEASED', $2, $3, 1) RETURNING id`,
+      [np.gender || Gender.UNKNOWN, np.branchId, np.generation || 1],
+    );
+    const personId: string = created.rows[0].id;
+    for (const [language, fullName] of [['ne', np.primaryNameNepali], ['en', np.primaryNameEnglish]] as const) {
+      if (!fullName) continue;
+      const parts = fullName.trim().split(/\s+/);
+      await client.query(
+        `INSERT INTO person_names (person_id, language, first_name, last_name, full_name, is_primary)
+         VALUES ($1, $2, $3, $4, $5, TRUE)`,
+        [personId, language, parts[0], parts.length > 1 ? parts.slice(1).join(' ') : '', fullName],
+      );
+    }
+    return personId;
   }
 
   private assertActiveRequest(status: ChangeRequestStatus): void {
@@ -621,6 +687,37 @@ export class ChangeRequestsService {
             Object.prototype.hasOwnProperty.call(changes, 'biography'), changes.biography ?? null,
             Object.prototype.hasOwnProperty.call(changes, 'currentAddress'), changes.currentAddress ?? null,
           ],
+        );
+      } else if (requestType === 'MEMORIAL') {
+        const payload = validateMemorialPayload(changes, !!gcr.target_person_id);
+        let memorialPersonId: string = gcr.target_person_id as string;
+        if (!memorialPersonId) {
+          const destBranch = payload.newPerson!.branchId;
+          const authorised = reviewer.roles.includes(Role.SUPER_ADMIN) || (reviewer.roleAssignments || []).some(
+            (ra) => (ra.role === Role.BRANCH_ADMIN || ra.role === Role.BRANCH_VERIFIER) && ra.branchId === destBranch,
+          );
+          if (!authorised) {
+            throw new ForbiddenException({
+              errorCode: ErrorCode.BRANCH_MISMATCH,
+              message: `Branch mismatch: You do not possess administrative authority for branch ${destBranch}`,
+            });
+          }
+          memorialPersonId = await this.createMemorialPerson(client, payload);
+        }
+        const memorialPerson = await assertPersonCanTakeMemorial(client, memorialPersonId);
+        assertMemorialDatesAgainstPerson(payload, memorialPerson);
+        await applyApprovedMemorial(client, { personId: memorialPersonId, changeRequestId: id, payload });
+        await this.auditOutboxRepo.recordAuditIntent(
+          {
+            action: 'MEMORIAL_CREATED',
+            entityType: 'PERSON_MEMORIAL',
+            entityId: memorialPersonId,
+            actorId: reviewer.id,
+            actorRole: reviewer.roles[0] || 'BRANCH_ADMIN',
+            oldValue: null,
+            newValue: { personId: memorialPersonId, changeRequestId: id, hasTithi: !!payload.deathTithi, tithiVerified: false },
+          },
+          client,
         );
       } else if (requestType === 'RECORD_DEATH') {
         await client.query(

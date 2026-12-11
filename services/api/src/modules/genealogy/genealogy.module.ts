@@ -16,13 +16,16 @@ import { LinkSampleEscalationPollerService, LinkSampleReviewService } from './li
 import { PrivacyEngineService } from './privacy/privacy-engine.service';
 import { KinshipReadPort, LiveKinshipReadService } from './privacy/kinship-read';
 import { KinshipPathService } from './kinship-path.service';
+import { MemorialController } from './memorial.controller';
+import { MemorialService } from './memorial.service';
 import { RelativesContextService } from './privacy/relatives-context.service';
 
 @Module({
   imports: [ProfileModule],
-  controllers: [GenealogyController, GuardiansController, LinkRequestsController, LinkSamplesController],
+  controllers: [GenealogyController, GuardiansController, LinkRequestsController, LinkSamplesController, MemorialController],
   providers: [
     GenealogyService,
+    MemorialService,
     GuardianService,
     SearchService,
     DuplicateService,
