@@ -93,11 +93,10 @@ describe('LIFE-03 memorial profiles (PostgreSQL)', () => {
   it('refuses a duplicate memorial, at submission and for a second pending request', async () => {
     const pid = await person();
     const first = await submit(pid, { deathTithi: TITHI });
-    const second = await submit(pid, { deathTithi: TITHI });
+    // a second proposal while the first awaits review is refused at submission
+    await expect(submit(pid, { deathTithi: TITHI })).rejects.toMatchObject({ response: { errorCode: 'MEMORIAL_ALREADY_PENDING' } });
     await approve(first.id);
     await expect(submit(pid, { deathTithi: TITHI })).rejects.toMatchObject({ response: { errorCode: 'MEMORIAL_ALREADY_EXISTS' } });
-    // the first approval bumped the person version, so the second is refused as stale (409) before it can duplicate
-    await expect(approve(second.id)).rejects.toMatchObject({ status: 409 });
     expect((await db.query('SELECT 1 FROM person_memorials WHERE person_id=$1', [pid])).rowCount).toBe(1);
   });
 

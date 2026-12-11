@@ -93,6 +93,15 @@ export class ChangeRequestsService {
         if (dto.targetPersonId) {
           const target = await assertPersonCanTakeMemorial(client, dto.targetPersonId);
           assertMemorialDatesAgainstPerson(memorialPayload, target);
+          // One memorial proposal at a time per Person (serialised so two submits cannot both pass).
+          await client.query("SELECT pg_advisory_xact_lock(hashtext('memorial-submit:' || $1))", [dto.targetPersonId]);
+          const pending = await client.query(
+            "SELECT 1 FROM genealogy_change_requests WHERE target_person_id = $1 AND request_type = 'MEMORIAL' AND status = 'PENDING' LIMIT 1",
+            [dto.targetPersonId],
+          );
+          if (pending.rows.length > 0) {
+            throw new ConflictException({ errorCode: 'MEMORIAL_ALREADY_PENDING', message: 'A memorial proposal for this person is already awaiting review' });
+          }
         } else {
           await this.assertNoLikelyDuplicate(client, memorialPayload);
         }

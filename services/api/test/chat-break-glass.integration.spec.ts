@@ -147,6 +147,20 @@ describe('Chat break-glass (real PostgreSQL/HTTP)', () => {
     await http().post(`${base}/${third.body.id}/approve`).set(auth(superB)).expect(409);
   });
 
+  it('scopes a report-linked request to the messages around the reported one', async () => {
+    const conv = (await db.query("INSERT INTO chat_conversations(is_group,title,conversation_type) VALUES(true,'Fictional long thread','CUSTOM_GROUP') RETURNING id")).rows[0].id as string;
+    await db.query('INSERT INTO chat_participants(conversation_id,user_id) VALUES($1,$2)', [conv, member.id]);
+    await db.query("INSERT INTO chat_messages(conversation_id,sender_id,message_text) SELECT $1,$2,'Fictional line '||g FROM generate_series(1,300) g", [conv, member.id]);
+    const seqs = (await db.query('SELECT id, sequence::int AS s FROM chat_messages WHERE conversation_id=$1 ORDER BY sequence', [conv])).rows as Array<{ id: string; s: number }>;
+    const target = seqs[149];
+    const reportId = (await db.query("INSERT INTO chat_message_reports(message_id,reporter_id,reason) VALUES($1,$2,'Fictional report') RETURNING id", [target.id, member.id])).rows[0].id as string;
+    const made = await http().post(base).set(auth(central)).send({ conversationId: conv, reasonCode: 'REPORTED_ABUSE', reason, messageReportId: reportId }).expect(201);
+    expect(made.body).toMatchObject({ messageReportId: reportId, fromSequence: seqs[49].s, toSequence: seqs[249].s });
+    // Without a report the scope is the latest 200 messages.
+    const latest = await http().post(base).set(auth(central)).send({ conversationId: conv, reasonCode: 'LEGAL_REQUEST', reason }).expect(201);
+    expect(latest.body).toMatchObject({ fromSequence: seqs[100].s, toSequence: seqs[299].s });
+  });
+
   it('an admin who is in the conversation cannot request access to it', async () => {
     await db.query('INSERT INTO chat_participants(conversation_id,user_id) VALUES($1,$2)', [conversationId, superA.id]);
     await create(superA).expect(403);
