@@ -1,3 +1,4 @@
+import { searchPattern } from '../../common/search/feed-search';
 import type { PoolClient } from 'pg';
 import { createHash } from 'crypto';
 import { ApplicationSettingsService } from '../application-settings/application-settings.service';
@@ -491,8 +492,9 @@ export class CalendarService {
       [actor.id,options?.yearBs??null,options?.monthBs??null,options?.branchId??null,options?.audienceScope??null])).rows;
     return Promise.all(rows.map(async e=>withDeviceLocal(await this.detail(e,actor.id),viewerTz)));
   }
-  async browseEvents(actor:AuthenticatedUser,options?:{yearBs?:number;monthBs?:number;branchId?:string;audienceScope?:EventAudienceScope;before?:string}){
+  async browseEvents(actor:AuthenticatedUser,options?:{yearBs?:number;monthBs?:number;branchId?:string;audienceScope?:EventAudienceScope;before?:string;q?:string}){
     const before=options?.before;
+    const pattern=searchPattern(options?.q);
     if(before!==undefined&&(!/^[1-9][0-9]{0,18}$/.test(before)||BigInt(before)>9223372036854775807n))throw new BadRequestException('Invalid calendar cursor');
     this.validateBsYear(options?.yearBs);
     if(options?.monthBs!==undefined&&(!Number.isInteger(options.monthBs)||options.monthBs<1||options.monthBs>12))throw new BadRequestException('monthBs must be 1..12');
@@ -507,8 +509,9 @@ export class CalendarService {
       AND ($4::uuid IS NULL OR e.branch_id=$4)
       AND ($5::text IS NULL OR e.audience_scope=$5)
       AND ($6::bigint IS NULL OR e.browse_sequence<$6)
+      AND ($7::text IS NULL OR e.title ILIKE $7 ESCAPE '\\' OR e.description ILIKE $7 ESCAPE '\\')
       ORDER BY e.browse_sequence DESC LIMIT 51`,
-      [actor.id,options?.yearBs??null,options?.monthBs??null,options?.branchId??null,options?.audienceScope??null,before??null])).rows;
+      [actor.id,options?.yearBs??null,options?.monthBs??null,options?.branchId??null,options?.audienceScope??null,before??null,pattern])).rows;
     return {items:await Promise.all(rows.slice(0,50).map(e=>this.detail(e,actor.id))),nextBefore:rows.length>50?String(rows[49].browse_sequence):null};
   }
   async periodEvents(actor:AuthenticatedUser,options:{source?:string;view?:string;date?:string;before?:string}){

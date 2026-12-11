@@ -50,8 +50,11 @@ export class CommunityController {
     const file=await this.media.download(id,asset,u,variant);res.setHeader('Content-Type',file.mimeType);res.setHeader('Cache-Control','no-store');res.setHeader('X-Content-Type-Options','nosniff');res.setHeader('Content-Disposition',`attachment; filename="${file.fileName}"`);res.send(file.buffer);
   }
   @Get('posts')
-  list(@CurrentUser() user: AuthenticatedUser, @Query('branchId') branchId?: string, @Query('queue') queue?: string, @Query('page') page?: string) {
-    return this.service.listPosts(user,{branchId,queue:queue==='true',page:page===undefined?1:Number(page)});
+  list(@CurrentUser() user: AuthenticatedUser, @Query('branchId') branchId?: string, @Query('queue') queue?: string, @Query('page') page?: string,
+    @Query('cursor') cursor?: string, @Query('category') category?: string, @Query('q') q?: string, @Query('limit') limit?: string) {
+    const options={branchId,queue:queue==='true',page:page===undefined?1:Number(page),cursor,category,q,limit};
+    // Legacy callers keep the bare array; any new feed parameter opts in to {items,nextCursor}.
+    return [cursor,category,q,limit].some(v=>v!==undefined)?this.service.feedPosts(user,options):this.service.listPosts(user,options);
   }
   @Post('posts')
   create(@CurrentUser() user: AuthenticatedUser,@Body() body:any) { return this.service.createPost(user,body); }
