@@ -72,7 +72,7 @@ export async function countGaps(db: DatabaseService, now: Date): Promise<Record<
 }
 
 /** Marks assets DELETED and queues their bytes (once). A trigger queues derivatives. Returns assets queued. */
-async function queueAssets(client: PoolClient, assetIds: string[]): Promise<number> {
+export async function queueAssets(client: PoolClient, assetIds: string[]): Promise<number> {
   if (!assetIds.length) return 0;
   const marked = await client.query<{ id: string; storage_path: string | null }>(
     `UPDATE media_assets SET retention_status = 'DELETED'

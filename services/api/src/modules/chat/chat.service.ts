@@ -57,7 +57,7 @@ export class ChatService {
    p.left_at IS NULL AND p.id IS NOT NULL AS "isParticipant",
    (SELECT count(*)::int FROM chat_messages m WHERE m.conversation_id=c.id AND m.deleted_at IS NULL AND m.sender_id<>$1 AND m.sequence>greatest(coalesce(p.last_read_sequence,0),coalesce(p.history_from_sequence,0))) AS "unreadCount"
    FROM chat_conversations c LEFT JOIN chat_participants p ON p.conversation_id=c.id AND p.user_id=$1
-   WHERE (p.id IS NOT NULL AND p.left_at IS NULL AND p.removed_at IS NULL OR c.conversation_type='FAMILY_BRANCH' AND c.branch_id=ANY($2::uuid[]) AND p.removed_at IS NULL)
+   WHERE p.conversation_deleted_at IS NULL AND (p.id IS NOT NULL AND p.left_at IS NULL AND p.removed_at IS NULL OR c.conversation_type='FAMILY_BRANCH' AND c.branch_id=ANY($2::uuid[]) AND p.removed_at IS NULL)
      AND ($3 OR c.branch_id IS NULL OR c.branch_id=ANY($2::uuid[])) ORDER BY c.updated_at DESC,c.id LIMIT 100`,[user.id,user.branchIds,globalAdmin(user)])).rows;
   const eligibleDirectIds=new Set(await eligibleDirectConversationIds(this.db,user.id,rows.filter(row=>row.type==='DIRECT').map(row=>row.id)));
   return rows.filter(row=>row.type!=='DIRECT'||eligibleDirectIds.has(row.id));
@@ -136,7 +136,8 @@ export class ChatService {
   for (const participant of pair) {
    await client.query(`INSERT INTO chat_participants(conversation_id,user_id) VALUES($1,$2)
      ON CONFLICT(conversation_id,user_id) DO UPDATE SET left_at=CASE WHEN chat_participants.user_id=$3
-       THEN NULL ELSE chat_participants.left_at END`, [conversation.id, participant, userId]);
+       THEN NULL ELSE chat_participants.left_at END,
+       conversation_deleted_at=CASE WHEN chat_participants.user_id=$3 THEN NULL ELSE chat_participants.conversation_deleted_at END`, [conversation.id, participant, userId]);
   }
   if (created) {
    await this.audit.recordAuditIntent({ action: 'CHAT_CONVERSATION_CREATED', entityType: 'chat_conversation',
@@ -457,6 +458,7 @@ export class ChatService {
  /** Same gate as sending: current participant, eligible direct pair and no block. */
  async assertCanPost(id:string,user:AuthenticatedUser,client:PoolClient){
   const conv=await this.access(id,user,client);
+  if(conv.closed_at)throw new ConflictException('Conversation is closed');
   if(conv.conversation_type==='DIRECT'&&await this.directBlocked(id,user.id,client))throw new ForbiddenException('Direct messaging is blocked');
   return conv;
  }
@@ -475,6 +477,8 @@ export class ChatService {
    }
    const row=(await client.query(`INSERT INTO chat_messages(conversation_id,sender_id,message_text,client_message_id,event_id) VALUES($1,$2,$3,$4,$5) RETURNING id,sequence::float8 AS sequence`,[id,user.id,content,retry,eventId])).rows[0];
    await client.query('UPDATE chat_conversations SET updated_at=now() WHERE id=$1',[id]);
+   // New activity brings back a conversation a member deleted for themselves; they only see messages after their cut-off.
+   await client.query('UPDATE chat_participants SET conversation_deleted_at=NULL WHERE conversation_id=$1 AND conversation_deleted_at IS NOT NULL',[id]);
    await client.query('UPDATE chat_participants SET last_read_sequence=greatest(last_read_sequence,$3),last_read_at=now() WHERE conversation_id=$1 AND user_id=$2',[id,user.id,row.sequence]);
    const recipients=(await client.query('SELECT user_id FROM chat_participants WHERE conversation_id=$1 AND user_id<>$2 AND left_at IS NULL',[id,user.id])).rows.map(r=>r.user_id);
    await this.audit.recordAuditIntent({action:'CHAT_MESSAGE_CREATED',entityType:'chat_message',entityId:row.id,actorId:user.id,newValue:{conversationId:id,recipientUserIds:recipients}},client);
@@ -530,6 +534,32 @@ export class ChatService {
    const row=(await client.query('UPDATE chat_messages SET deleted_at=coalesce(deleted_at,now()) WHERE conversation_id=$1 AND id=$2 AND sender_id=$3 RETURNING id',[id,messageId,user.id])).rows[0];
    if(!row)throw new NotFoundException('Own message not found');
    await this.audit.recordAuditIntent({action:'CHAT_MESSAGE_DELETED',entityType:'chat_message',entityId:messageId,actorId:user.id},client);return {success:true};
+  });
+ }
+ /** MSG-08: delete a direct conversation for the caller only. Their history is cut off at the latest message; the
+  * other side keeps everything. Retention hard-deletes it once both sides have deleted it. */
+ async deleteConversation(id:string,user:AuthenticatedUser){
+  return this.tx(id,'membership',async client=>{
+   const row=await this.participantAccess(id,user,client);
+   if(row.conversation_type!=='DIRECT')throw new BadRequestException('Only direct conversations can be deleted; leave a group instead');
+   await client.query(`UPDATE chat_participants SET conversation_deleted_at=COALESCE(conversation_deleted_at,now()),
+     history_from_sequence=greatest(history_from_sequence,(SELECT COALESCE(max(sequence),0) FROM chat_messages WHERE conversation_id=$1)),
+     last_read_sequence=greatest(last_read_sequence,(SELECT COALESCE(max(sequence),0) FROM chat_messages WHERE conversation_id=$1))
+     WHERE conversation_id=$1 AND user_id=$2`,[id,user.id]);
+   await this.audit.recordAuditIntent({action:'CHAT_CONVERSATION_DELETED_FOR_MEMBER',entityType:'chat_conversation',entityId:id,actorId:user.id},client);
+   return {success:true};
+  });
+ }
+ /** MSG-08: the owner closes a group. It stops accepting messages; retention deletes it 90 days later. */
+ async closeGroup(id:string,user:AuthenticatedUser,body:unknown){
+  allowedFields(body,['version']);
+  const version=(body as {version?:number}).version;
+  return this.tx(id,'conversation',async client=>{
+   const row=await this.groupAuthority(id,user,client,version,true);
+   if(row.conversation_type==='FAMILY_BRANCH')throw new BadRequestException('A branch group cannot be closed');
+   if(row.closed_at)throw new ConflictException('Group is already closed');
+   await client.query('UPDATE chat_conversations SET closed_at=now() WHERE id=$1',[id]);
+   return this.groupChange(row,user,'CHAT_GROUP_CLOSED',{},client);
   });
  }
  async leave(id:string,user:AuthenticatedUser){

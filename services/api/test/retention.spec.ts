@@ -1,5 +1,6 @@
 import { RetentionService } from '../src/modules/retention';
 import { GAP_COUNT_SQL, GAP_KEYS, REMOVED_POST_ELIGIBLE } from '../src/modules/retention/retention.gaps';
+import { CHAT_DELETION_KEYS } from '../src/modules/retention/retention.chat-deletion';
 import { RETENTION_CATEGORIES } from '../src/modules/retention/retention.categories';
 
 const make = (purgeEnabled: boolean, rowCount = 0) => {
@@ -12,7 +13,7 @@ describe('RetentionService (R1-2)', () => {
   it('dry run (default) only counts and records; never deletes or updates', async () => {
     const { svc, query } = make(false);
     const counts = await svc.tick(new Date('2026-12-01T00:00:00Z'));
-    expect(Object.keys(counts)).toEqual([...RETENTION_CATEGORIES.map((c) => c.key), ...GAP_KEYS]);
+    expect(Object.keys(counts)).toEqual([...RETENTION_CATEGORIES.map((c) => c.key), ...GAP_KEYS, ...CHAT_DELETION_KEYS]);
     expect(Object.values(counts).every((n) => n === 3)).toBe(true);
     const sqls = query.mock.calls.map((c) => String(c[0]));
     expect(sqls.some((s) => /^\s*(DELETE|UPDATE)\b/i.test(s))).toBe(false);
