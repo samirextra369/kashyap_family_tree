@@ -1,7 +1,6 @@
 import { ImageDerivativesService } from '../../media/image-derivatives.service';
 import { ImageProcessorService } from '../../media/image-processor.service';
 import { chatInlineAttachmentsEnabled } from '../../platform/config/chat-attachments';
-import { ChatAttachmentUploadsService } from './chat-attachment-uploads.service';
 import { GoneException, Optional, Injectable, BadRequestException, ConflictException, ForbiddenException, NotFoundException, ServiceUnavailableException } from '@nestjs/common';
 import { createHash, randomUUID } from 'crypto';
 import { MediaStorageService } from '../../media/media-storage.service';
@@ -15,6 +14,8 @@ import { canModerate, member } from '../auth/membership.policy';
 
 import { CHAT_ATTACHMENT_MAX_BYTES, matchesMagicBytes } from './chat-attachment-rules';
 const MAX_BYTES=CHAT_ATTACHMENT_MAX_BYTES;
+// Re-exported so the MSG-03 upload service reaches the scanner through this already-baselined edge.
+export { MalwareScannerService, ScanResultStatus };
 export function decodeChatAttachment(body:any){
  allowedFields(body,['content','clientMessageId','mimeType','dataBase64']);
  const content=textField(body.content,'Message',4000),clientMessageId=uuid(body.clientMessageId,'client message');
@@ -28,7 +29,7 @@ export function decodeChatAttachment(body:any){
 
 @Injectable()
 export class ChatAttachmentsService {
- constructor(private readonly db:DatabaseService,private readonly chat:ChatService,private readonly scanner:MalwareScannerService,@Optional() private readonly storage:MediaStorageService=new MediaStorageService(),@Optional() private readonly images?:ImageDerivativesService,@Optional() private readonly processor:ImageProcessorService=new ImageProcessorService(),@Optional() private readonly uploads?:ChatAttachmentUploadsService){}
+ constructor(private readonly db:DatabaseService,private readonly chat:ChatService,private readonly scanner:MalwareScannerService,@Optional() private readonly storage:MediaStorageService=new MediaStorageService(),@Optional() private readonly images?:ImageDerivativesService,@Optional() private readonly processor:ImageProcessorService=new ImageProcessorService()){}
  private async retry(id:string,user:AuthenticatedUser,input:ReturnType<typeof decodeChatAttachment>,client:PoolClient){
   const row=(await client.query(`SELECT m.id,m.message_text,a.sha256_checksum,a.mime_type FROM chat_messages m
    LEFT JOIN chat_message_attachments link ON link.message_id=m.id LEFT JOIN media_assets a ON a.id=link.asset_id
@@ -39,11 +40,6 @@ export class ChatAttachmentsService {
   return {id:row.id,alreadySent:true};
  }
  async send(id:string,user:AuthenticatedUser,body:any){
-  // MSG-03: a body naming an upload intent uses the quarantine pipeline; anything else is the legacy inline path.
-  if(body&&typeof body==='object'&&body.intentId!==undefined){
-   if(!this.uploads)throw new ServiceUnavailableException('Attachment uploads unavailable');
-   return this.uploads.attach(id,user,body);
-  }
   if(!chatInlineAttachmentsEnabled())throw new GoneException('Inline attachments are no longer accepted; update the app to attach files');
   const input=decodeChatAttachment(body);
   const previous=await this.db.transaction(async client=>{await this.chat.access(id,user,client);return this.retry(id,user,input,client);});

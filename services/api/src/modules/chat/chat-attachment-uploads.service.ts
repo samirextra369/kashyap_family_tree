@@ -8,9 +8,9 @@ import { ImageProcessorService } from '../../media/image-processor.service';
 import { MediaStorageService } from '../../media/media-storage.service';
 import { getMediaHmacSecret } from '../../common/utils/media-hmac.config';
 import { allowedFields, textField, uuid } from '../../common/validation/request-fields';
-import { AuthenticatedUser } from '../auth/decorators/current-user.decorator';
-import { MalwareScannerService, ScanResultStatus } from '../profile/malware-scanner.service';
+import { AuthenticatedUser } from '../auth';
 import { ChatService } from './chat.service';
+import { MalwareScannerService, ScanResultStatus } from './chat-attachments.service';
 import { CHAT_ATTACHMENT_MAX_BYTES, CHAT_ATTACHMENT_MIME_TYPES, matchesMagicBytes } from './chat-attachment-rules';
 
 const UPLOAD_TTL_SECONDS = 900;

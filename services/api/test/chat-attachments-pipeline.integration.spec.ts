@@ -1,4 +1,3 @@
-import { ChatAttachmentsService } from '../src/modules/chat/chat-attachments.service';
 import { promises as files, mkdtempSync } from 'fs';
 import * as os from 'os';
 import * as path from 'path';
