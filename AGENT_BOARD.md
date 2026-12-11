@@ -104,3 +104,9 @@ The supervisor reserves a number for each story in its prompt (parallel agents c
 - Run `calendar-audience.integration.spec.ts` on its own: inside a large hosted batch it timed out (7 of 10 failed after 19 min), alone it passes 10/10.
 
 **Full pass on the final R1 code (11 Dec 2026, laptop, disposable hosted Postgres, template DB, 2 lanes):** 100 integration suites ran on `1bad2de5` (code = `f38a1b7b`) in 29 min, 914 tests passing; `audit-chain` failed only under two-lane load and passed 6/6 alone; `email-redis` had the hosted-Redis expiry timing, fixed in the test and passing 5/5 twice. Then `9e45c63f` (+ email-redis test fix, H-2 websocket cap, architecture ratchet): typecheck clean, chat-socket-cap + architecture 10/10, chat-http 23/23, chat-groups 19/19. Unit suite last full run 1202/1202 on `f38a1b7b`.
+
+| PRF-10 guardians for under-16 Persons | Sonnet | Merged (`4c6c0172`) | Migration 108 |
+| COM-03 reactions (D-09 default behind config, off) | Sonnet | Merged (`e116673c`) | Migration 109 |
+| COM-02/SRCH-02 feed cursor, category, search; event search | Sonnet | Merged (`56619dc2`) | No migration; 110 free |
+
+Verification on `56619dc2`: typecheck clean; unit 119 suites 1230/1230; feed-search 5/5, community-http 36/36, calendar-delivery 35/35; guardians 8/8, genealogy-http 36/36, community-reactions 5/5 (on their merge commits).
