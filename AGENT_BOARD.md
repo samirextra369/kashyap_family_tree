@@ -110,3 +110,7 @@ The supervisor reserves a number for each story in its prompt (parallel agents c
 | COM-02/SRCH-02 feed cursor, category, search; event search | Sonnet | Merged (`56619dc2`) | No migration; 110 free |
 
 Verification on `56619dc2`: typecheck clean; unit 119 suites 1230/1230; feed-search 5/5, community-http 36/36, calendar-delivery 35/35; guardians 8/8, genealogy-http 36/36, community-reactions 5/5 (on their merge commits).
+| MSG-08 break-glass (off: CHAT_BREAK_GLASS_ENABLED=false) | Sonnet | Merged (`1ced63f7`) | Migration 110 |
+| LIFE-03 memorial profiles (Tithi as entered, unverified) | Sonnet | Merged (`1ae17658`) | Migration 111; next free 112 |
+
+**Full pass on `1ae17658` (11 Dec 2026, laptop, disposable hosted Postgres, template DB, 2 lanes):** typecheck (normal + strict) clean; unit 121 suites 1242/1242; integration 105/105 suites, 948 tests, 0 failures, 29.5 min.
