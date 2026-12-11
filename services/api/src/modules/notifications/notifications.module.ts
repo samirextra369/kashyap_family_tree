@@ -13,13 +13,15 @@ import { PushTokensService } from './push-tokens.service';
 import { PushDeliveryService } from './push-delivery.service';
 import { PushBatchService } from './push-batch.service';
 import { FcmPushProvider } from './fcm-push.provider';
+import { PushReceiptReportController } from './push-receipt-report.controller';
+import { PushReceiptReportService } from './push-receipt-report.service';
 import { PUSH_NOTIFICATION_PROVIDER } from './push-provider.interface';
 
 @Module({
   imports: [DatabaseModule, GenealogyModule, forwardRef(() => AuthModule)],
-  controllers: [NotificationsController, NotificationBroadcastsController, PushTokensController],
+  controllers: [NotificationsController, NotificationBroadcastsController, PushTokensController, PushReceiptReportController],
   providers: [NotificationDispatcherService, NotificationInboxService, NotificationFollowsService, NotificationBroadcastsService, PushTokensService,
-    PushDeliveryService, PushBatchService, {provide:PUSH_NOTIFICATION_PROVIDER,useClass:FcmPushProvider}],
+    PushDeliveryService, PushBatchService, PushReceiptReportService, {provide:PUSH_NOTIFICATION_PROVIDER,useClass:FcmPushProvider}],
   exports: [NotificationDispatcherService, NotificationInboxService, NotificationFollowsService],
 })
 export class NotificationsModule {}
