@@ -74,5 +74,10 @@ export interface DeleteAccountResponseDto {
   success: boolean;
   message: string;
   genealogyPreserved: boolean;
+  /** ISO time the deletion was recorded (request time). The account is removed when the grace period ends. */
   deletedAt: string;
+  /** True while the account is in the grace period. Signing in again cancels. */
+  scheduled?: boolean;
+  /** ISO time the worker may complete the deletion (30 days after the request). */
+  deletionEffectiveAt?: string;
 }

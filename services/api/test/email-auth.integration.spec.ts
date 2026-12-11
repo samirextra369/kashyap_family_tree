@@ -2,6 +2,7 @@ import { INestApplication, ValidationPipe } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import { AppModule } from '../src/app.module';
 import { EmailProvider, CaptureEmailProvider } from '../src/modules/auth/email/email-provider';
+import { AccountDeletionService } from '../src/modules/profile/account-deletion.service';
 import { ProfileService } from '../src/modules/profile/profile.service';
 import { RedisService } from '../src/redis/redis.service';
 import { createDisposableDatabase, DisposableDatabase } from './helpers/disposable-db';
@@ -153,6 +154,8 @@ describe('Email OTP with PostgreSQL, Redis and the existing session pipeline', (
       challengeId: deletion.body.challengeId, otp: deletionCode,
     }, signed.body.accessToken);
     expect(deleted.status).toBe(201);
+    expect(deleted.body.scheduled).toBe(true);
+    await app.get(AccountDeletionService).runDue(new Date(Date.now()+31*86400000));
     expect((await db.client.query('SELECT * FROM account_email_identities WHERE user_id=$1', [signed.body.user.id])).rows).toHaveLength(0);
     const retained = await db.client.query('SELECT consumed_at,email_destination FROM auth_challenges WHERE challenge_id=$1', [deletion.body.challengeId]);
     expect(retained.rows[0].consumed_at).not.toBeNull();

@@ -22,6 +22,8 @@ export interface UserAccountRecord {
   created_at: Date;
   updated_at: Date;
   deleted_at: Date | null;
+  deletion_requested_at?: Date | null;
+  deletion_effective_at?: Date | null;
 }
 
 export interface UserRoleRecord {
