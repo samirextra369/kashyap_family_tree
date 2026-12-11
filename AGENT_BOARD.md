@@ -58,10 +58,12 @@ Anything outside your lane (`app.module.ts`, `package.json`, `pnpm-lock.yaml`, a
 | R1-8 birthday notifications, AD only (LIFE-01/02) | Sonnet | Merged (`23cbd670`) | Migration 101; BIRTHDAY_NOTIFICATIONS_ENABLED=false |
 | LIFE-04 life-date sanity | Supervisor | Merged (`acf030b7`) | Migration 103 |
 | MSG-07 per-member report quota | Supervisor | Merged (`098ce4ca`) | 20/hour, per account |
-| MSG-03 chat attachments via media pipeline | Sonnet | **In progress** | Migration 104 if needed |
-| NTF-09 push delivery receipts | Sonnet | **In progress** | Migration 105 |
+| MSG-03 chat attachments via media pipeline | Sonnet | Merged (`5eeb14a3`) | Migration 104; legacy inline path kept |
+| NTF-09 push delivery receipts | Sonnet | Merged (`990c12eb`) | Migration 105 |
+| H-1 k6 load-test scripts | Sonnet | Merged (`b20ee10f`) | Not yet run (k6 not installed) |
+| T-1 integration template database | Supervisor | Merged (`5c70030d`) | Small suite 31 s -> 6 s |
 
-Full test pass across everything runs once the wave is merged (owner instruction, 11 Dec 2026).
+**Full pass (11 Dec 2026), laptop against disposable hosted Postgres:** typecheck clean (normal and strict); unit 114 suites, 1193/1193; architecture 8/8; all 96 integration suites pass. Four needed fixes in `97c1c144` (report quota hit by community-http; three hosted-environment timing issues in tests). Reels deferred (DL-20261211-001).
 | E4-5 default audience + both-families preset (D-03 decided) | agy #2 | Merged (`2dcc3565`) | Supervisor fix: default is a confirmed preview, never a silent invite. 094 unused |
 | F-2 analytics opt-out | agy #3 | Merged (`df79eb6b`) | Backend only; the branch's mobile toggle was not merged. Opt-out deletes rows immediately (doc 19) |
 | E4-7 reminder edge cases | agy #1 | Merged (`59dbb803`) | D-12 parts behind CALENDAR_REMINDER_EDGES_ENABLED=false. AC-REV-3 race timed out once under load (853 s), passed alone (115/115 held) |
