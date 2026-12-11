@@ -7,7 +7,7 @@ import { NotificationFollowsService } from './notification-follows.service';
 import { broadcastEligibility } from './broadcast-eligibility';
 import { calendarNoticeEligibility } from '../calendar/calendar-eligibility';
 import { calendarPushResumeAt } from '../calendar/calendar-notification-time';
-import { CALENDAR_CLOCK } from '../calendar';
+import { BIRTHDAY_ACTION, BIRTHDAY_MESSAGE, CALENDAR_CLOCK, birthdayNoticeStillValid, birthdaySendWindow } from '../calendar';
 import { communityNoticeEligibility } from '../community/community-notice-eligibility';
 import { claimDisputeNotice, notificationCategoryEnabled } from './notification-policy';
 import { notificationGatewayUrl } from './notification-gateway.policy';
@@ -317,6 +317,13 @@ export class NotificationDispatcherService implements OnModuleInit, OnModuleDest
           AND NOT EXISTS(SELECT 1 FROM chat_blocks b WHERE (b.blocker_id=p.user_id AND b.blocked_id=m.sender_id)
             OR (b.blocker_id=m.sender_id AND b.blocked_id=p.user_id))`, [record.entity_id]);
       if(recipients.rows[0]?.conversation_type!=='DIRECT'||await directParticipantsEligible(this.db,recipients.rows[0].conversation_id))recipientUserIds.push(...recipients.rows.map(r => r.user_id));
+    } else if (action === BIRTHDAY_ACTION) {
+      // R1-8: the roster was fixed at emission; revalidate living status, redaction and blocks at dispatch.
+      const recipients = await this.db.query(`SELECT u.id FROM birthday_notification_recipients bnr
+        JOIN user_accounts u ON u.id=bnr.user_id
+        WHERE bnr.outbox_id=$1 AND u.is_active=TRUE AND u.is_suspended=FALSE AND u.deleted_at IS NULL
+          AND ${birthdayNoticeStillValid('bnr.outbox_id', 'u.id')}`, [record.id]);
+      recipientUserIds.push(...recipients.rows.map(r => r.id));
     } else if (action === 'USER_ACCOUNT_DELETED_GENEALOGY_PRESERVED') {
       return [];
     } else if (record.actor_id) {
@@ -534,7 +541,7 @@ export class NotificationDispatcherService implements OnModuleInit, OnModuleDest
     // Recheck at the last delivery boundary, including retries and stranded jobs.
     // A saved job is not continuing permission to contact a former participant.
     const current = (await this.db.query(`SELECT u.id,p.push_enabled,p.sms_enabled,p.email_enabled,
-      p.workflow_enabled,p.chat_enabled,p.family_events_enabled,p.community_posts_enabled,
+      p.workflow_enabled,p.chat_enabled,p.family_events_enabled,p.community_posts_enabled,p.birthdays_enabled,
       p.quiet_hours_use_device_tz,p.quiet_hours_timezone
       FROM user_accounts u LEFT JOIN notification_preferences p ON p.user_id=u.id
       WHERE u.id=$1 AND u.is_active=TRUE AND u.is_suspended=FALSE AND u.deleted_at IS NULL`, [userId])).rows[0];
@@ -601,6 +608,16 @@ export class NotificationDispatcherService implements OnModuleInit, OnModuleDest
         const quietTz=edges&&current.quiet_hours_use_device_tz?current.quiet_hours_timezone:null;
         const resume=eligibilityOnly?null:calendarPushResumeAt(this.currentClock(explicitNow),{useDeviceTimeZone:edges,timeZone:quietTz});
         if(resume)throw new CalendarPushDeferred(resume);
+      }
+    }
+    if (payload.action === BIRTHDAY_ACTION) {
+      // NTF-04 / LIFE-01: still on the roster, Person still living and unredacted, no block, same Nepal day, outside quiet hours.
+      const valid = await this.db.query(`SELECT bo.celebrate_on::text AS celebrate_on FROM audit_outbox o
+        JOIN birthday_occurrences bo ON bo.id::text=o.entity_id
+        WHERE o.id=$1 AND ${birthdayNoticeStillValid('o.id', '$2::uuid')}`, [payload.outboxId, userId]);
+      if (!valid.rows.length) return { status: 'SKIPPED', reason: 'Birthday access changed' };
+      if (birthdaySendWindow(valid.rows[0].celebrate_on, this.currentClock(explicitNow)) === 'EXPIRED') {
+        return { status: 'SKIPPED', reason: 'Birthday window has passed' };
       }
     }
     if (payload.action === 'CHAT_MESSAGE_CREATED') {
@@ -814,6 +831,8 @@ export class NotificationDispatcherService implements OnModuleInit, OnModuleDest
         return 'वंशवृक्ष संशोधन अनुरोध अस्वीकृत भएको छ। (Change request rejected)';
       case 'CHAT_MESSAGE_CREATED':
         return 'नयाँ निजी सन्देश आएको छ। (You have a new private message)';
+      case BIRTHDAY_ACTION:
+        return BIRTHDAY_MESSAGE;
       case 'CALENDAR_EVENT_UPDATED':
         return 'कार्यक्रम अपडेट उपलब्ध छ। (An event update is available)';
       case 'CALENDAR_EVENT_CANCELLED':

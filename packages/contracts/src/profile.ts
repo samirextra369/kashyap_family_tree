@@ -39,6 +39,8 @@ export interface NotificationPreferencesDto {
   familyEventsEnabled: boolean;
   juthoAlertsEnabled: boolean;
   communityPostsEnabled: boolean;
+  /** R1-8 / LIFE-01: birthday notifications (default true). Served by GET/PATCH /notifications/preferences. */
+  birthdaysEnabled?: boolean;
 }
 
 export interface UserSessionDto {

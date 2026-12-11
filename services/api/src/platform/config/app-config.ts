@@ -22,7 +22,7 @@ const BOOLEAN_FLAGS = [
   'ALLOW_IN_MEMORY_AUTH_FALLBACK', 'MEDIA_S3_FORCE_PATH_STYLE', 'MEDIA_REQUIRE_BUCKET_VERSIONING',
   'SIMULATE_SCANNER_FAILURE', 'USE_SPARROW_SMS', 'MIN_AGE_ENFORCEMENT_ENABLED',
   'AUTH_ACCESS_INVITES_ENFORCED', 'ANALYTICS_ENABLED', 'CALENDAR_REMINDER_EDGES_ENABLED', 'RETENTION_PURGE_ENABLED',
-  'IMPORT_PROMOTION_ENABLED',
+  'IMPORT_PROMOTION_ENABLED', 'BIRTHDAY_NOTIFICATIONS_ENABLED',
 ] as const;
 
 /** Flags that must never be on in a deployed environment. */
@@ -95,6 +95,8 @@ export interface AppConfig {
   retention: { purgeEnabled: boolean };
   /** R1-3 / GEN-14: kill switch for the genealogy import promotion workflow. Default off. */
   importPromotion: { enabled: boolean };
+  /** R1-8 / LIFE-01: kill switch for birthday notifications (AD dates only while D-04 is off). Default off. */
+  birthdays: { enabled: boolean };
   devLoginEnabled: boolean;
   devHeuristicOnlyScan: boolean;
   /** api | worker | all (default). See platform/runtime/process-role.ts. */
@@ -177,6 +179,7 @@ export function loadAppConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     calendar: { reminderEdgesEnabled: env.CALENDAR_REMINDER_EDGES_ENABLED === 'true' },
     retention: { purgeEnabled: env.RETENTION_PURGE_ENABLED === 'true' },
     importPromotion: { enabled: env.IMPORT_PROMOTION_ENABLED === 'true' },
+    birthdays: { enabled: env.BIRTHDAY_NOTIFICATIONS_ENABLED === 'true' },
     devLoginEnabled: devLogin,
     devHeuristicOnlyScan: devScan,
     role,
