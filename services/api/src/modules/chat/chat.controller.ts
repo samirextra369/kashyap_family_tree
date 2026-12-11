@@ -40,6 +40,8 @@ export class ChatController {
  @Post('conversations/:id/delivered') delivered(@Param('id') id:string,@CurrentUser() u:AuthenticatedUser,@Body() b:any){return this.chat.delivered(id,u,b);}
  @Post('conversations/:id/read') read(@Param('id') id:string,@CurrentUser() u:AuthenticatedUser,@Body() b:any){allowedFields(b,['sequence']);return this.chat.read(id,u,b.sequence);}
  @Delete('conversations/:id/messages/:messageId') remove(@Param('id') id:string,@Param('messageId') msg:string,@CurrentUser() u:AuthenticatedUser){return this.chat.removeMessage(id,msg,u);}
+ @Delete('conversations/:id') deleteConversation(@Param('id') id:string,@CurrentUser() u:AuthenticatedUser){return this.chat.deleteConversation(id,u);}
+ @Post('conversations/:id/close') close(@Param('id') id:string,@CurrentUser() u:AuthenticatedUser,@Body() b:unknown){return this.chat.closeGroup(id,u,b);}
  @Post('conversations/:id/leave') leave(@Param('id') id:string,@CurrentUser() u:AuthenticatedUser){return this.chat.leave(id,u);}
  @Post('conversations/:id/block') block(@Param('id') id:string,@CurrentUser() u:AuthenticatedUser){return this.chat.block(id,u);}
  @Get('conversations/:id') info(@Param('id') id:string,@CurrentUser() u:AuthenticatedUser){return this.chat.info(id,u);}
