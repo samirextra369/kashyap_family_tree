@@ -19,6 +19,8 @@ describe('Server-driven capabilities (ADR-0010, E1-4)', () => {
     expect(capabilities({}, '1.2.3')).toEqual({
       communityReels: false,
       chatCalls: false,
+      chatAttachmentUploads: true,
+      chatInlineAttachments: true,
       bsConversionApproved: false,
       minAppVersion: '1.2.3',
       calendarDatasetVersion: BS_CALENDAR_DATASET_VERSION,
@@ -59,6 +61,8 @@ describe('Server-driven capabilities (ADR-0010, E1-4)', () => {
     expect(first.body).toEqual({
       communityReels: true,
       chatCalls: false,
+      chatAttachmentUploads: true,
+      chatInlineAttachments: true,
       bsConversionApproved: false,
       minAppVersion: '2.0.0',
       calendarDatasetVersion: BS_CALENDAR_DATASET_VERSION,

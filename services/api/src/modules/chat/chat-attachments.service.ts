@@ -1,6 +1,7 @@
 import { ImageDerivativesService } from '../../media/image-derivatives.service';
 import { ImageProcessorService } from '../../media/image-processor.service';
-import { Optional, Injectable, BadRequestException, ConflictException, ForbiddenException, NotFoundException, ServiceUnavailableException } from '@nestjs/common';
+import { chatInlineAttachmentsEnabled } from '../../platform/config/chat-attachments';
+import { GoneException, Optional, Injectable, BadRequestException, ConflictException, ForbiddenException, NotFoundException, ServiceUnavailableException } from '@nestjs/common';
 import { createHash, randomUUID } from 'crypto';
 import { MediaStorageService } from '../../media/media-storage.service';
 import { PoolClient } from 'pg';
@@ -11,7 +12,10 @@ import { AuthenticatedUser } from '../auth/decorators/current-user.decorator';
 import { allowedFields, textField, uuid } from '../../common/validation/request-fields';
 import { canModerate, member } from '../auth/membership.policy';
 
-const MAX_BYTES=5*1024*1024;
+import { CHAT_ATTACHMENT_MAX_BYTES, matchesMagicBytes } from './chat-attachment-rules';
+const MAX_BYTES=CHAT_ATTACHMENT_MAX_BYTES;
+// Re-exported so the MSG-03 upload service reaches the scanner through this already-baselined edge.
+export { MalwareScannerService, ScanResultStatus };
 export function decodeChatAttachment(body:any){
  allowedFields(body,['content','clientMessageId','mimeType','dataBase64']);
  const content=textField(body.content,'Message',4000),clientMessageId=uuid(body.clientMessageId,'client message');
@@ -19,13 +23,7 @@ export function decodeChatAttachment(body:any){
  if(typeof body.dataBase64!=='string'||body.dataBase64.length>Math.ceil(MAX_BYTES/3)*4||!body.dataBase64.length||body.dataBase64.length%4!==0||!/^[A-Za-z0-9+/]*={0,2}$/.test(body.dataBase64))throw new BadRequestException('Invalid or oversized attachment data');
  const buffer=Buffer.from(body.dataBase64,'base64');
  if(!buffer.length||buffer.length>MAX_BYTES||buffer.toString('base64')!==body.dataBase64)throw new BadRequestException('Invalid or oversized attachment data');
- const signatures:{[key:string]:boolean}={
-  'image/png':buffer.subarray(0,8).equals(Buffer.from([137,80,78,71,13,10,26,10])),
-  'image/jpeg':buffer[0]===255&&buffer[1]===216&&buffer[2]===255,
-  'image/webp':buffer.toString('ascii',0,4)==='RIFF'&&buffer.toString('ascii',8,12)==='WEBP',
-  'application/pdf':buffer.toString('ascii',0,5)==='%PDF-',
- };
- if(!signatures[body.mimeType])throw new BadRequestException('Attachment header does not match its declared format');
+ if(!matchesMagicBytes(body.mimeType,buffer))throw new BadRequestException('Attachment header does not match its declared format');
  return {content,clientMessageId,buffer,mimeType:body.mimeType as string,checksum:createHash('sha256').update(buffer).digest('hex')};
 }
 
@@ -42,6 +40,7 @@ export class ChatAttachmentsService {
   return {id:row.id,alreadySent:true};
  }
  async send(id:string,user:AuthenticatedUser,body:any){
+  if(!chatInlineAttachmentsEnabled())throw new GoneException('Inline attachments are no longer accepted; update the app to attach files');
   const input=decodeChatAttachment(body);
   const previous=await this.db.transaction(async client=>{await this.chat.access(id,user,client);return this.retry(id,user,input,client);});
   if(previous)return previous;
@@ -88,7 +87,8 @@ export class ChatAttachmentsService {
  async download(id:string,messageId:string,user:AuthenticatedUser,variant='original'){
   uuid(messageId,'message');
   return this.db.transaction(async client=>{
-   await this.chat.access(id,user,client);
+   const conv=await this.chat.access(id,user,client);
+   if(conv.conversation_type==='DIRECT'&&await this.chat.directBlocked(id,user.id,client))throw new NotFoundException('Attachment not available');
    const row=(await client.query(`SELECT a.* FROM chat_messages m JOIN chat_participants p ON p.conversation_id=m.conversation_id AND p.user_id=$3
     JOIN chat_message_attachments link ON link.message_id=m.id JOIN media_assets a ON a.id=link.asset_id
     WHERE m.conversation_id=$1 AND m.id=$2 AND m.deleted_at IS NULL AND m.sequence>p.history_from_sequence

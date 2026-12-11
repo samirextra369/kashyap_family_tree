@@ -3,11 +3,16 @@
  * authority; client build defines only permit a feature, they never enable it.
  */
 import { createHash } from 'crypto';
+import { chatInlineAttachmentsEnabled } from '../../platform/config/chat-attachments';
 import { BS_CALENDAR_DATASET_VERSION } from '@kashyap/localization';
 
 export interface Capabilities {
   communityReels: boolean;
   chatCalls: boolean;
+  /** MSG-03: chat attachments go through signed upload intents (ADR-0011). */
+  chatAttachmentUploads: boolean;
+  /** MSG-03: the legacy inline base64 attachment path is still accepted (older app builds). */
+  chatInlineAttachments: boolean;
   bsConversionApproved: boolean;
   minAppVersion: string;
   calendarDatasetVersion: string;
@@ -36,6 +41,8 @@ export function capabilities(
   return {
     communityReels: communityReelsEnabled(env) && reelsCohortAllows,
     chatCalls: chatCallsEnabled(env),
+    chatAttachmentUploads: true,
+    chatInlineAttachments: chatInlineAttachmentsEnabled(env),
     bsConversionApproved,
     minAppVersion,
     calendarDatasetVersion: BS_CALENDAR_DATASET_VERSION,
