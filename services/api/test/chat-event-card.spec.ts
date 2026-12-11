@@ -183,6 +183,7 @@ describe('ChatService event card send and per-viewer read rules (unit)', () => {
       .mockResolvedValueOnce({ rows: [{ id: eventId }] })
       .mockResolvedValueOnce({ rows: [{ id: 'msg-1', sequence: 42 }] })
       .mockResolvedValueOnce({ rows: [] })
+      .mockResolvedValueOnce({ rows: [] }) // R1-11: bring a deleted conversation back for everyone
       .mockResolvedValueOnce({ rows: [] })
       .mockResolvedValueOnce({ rows: [{ user_id: randomUUID() }] });
 
