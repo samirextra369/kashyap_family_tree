@@ -448,16 +448,25 @@ export class ChatService {
   return ordered.map(({_eventId,...message}):ChatMessageRecord=>
    typeof _eventId==='string'?{...message,eventCard:renderEventCard(_eventId,visibleEvents.get(_eventId)??null)}:message);
  }
+ /** True when either side of a direct conversation has blocked the other. */
+ async directBlocked(id:string,userId:string,client:PoolClient){
+  return (await client.query(`SELECT 1 FROM chat_blocks b WHERE
+   (b.blocker_id=$2 AND b.blocked_id IN (SELECT user_id FROM chat_participants WHERE conversation_id=$1)) OR
+   (b.blocked_id=$2 AND b.blocker_id IN (SELECT user_id FROM chat_participants WHERE conversation_id=$1))`,[id,userId])).rows.length>0;
+ }
+ /** Same gate as sending: current participant, eligible direct pair and no block. */
+ async assertCanPost(id:string,user:AuthenticatedUser,client:PoolClient){
+  const conv=await this.access(id,user,client);
+  if(conv.conversation_type==='DIRECT'&&await this.directBlocked(id,user.id,client))throw new ForbiddenException('Direct messaging is blocked');
+  return conv;
+ }
  async send(id:string,user:AuthenticatedUser,body:any,transactionClient?:PoolClient) {
   allowedFields(body,['content','clientMessageId','eventId']);
   const eventId=body.eventId===undefined?null:uuid(body.eventId,'event');
   const content=eventId===null?textField(body.content,'Message',4000):body.content===undefined?'':textField(body.content,'Message',4000,0);
   const retry=uuid(body.clientMessageId,'client message');
   const work=async (client:PoolClient)=>{
-   const conv=await this.access(id,user,client);
-   if(conv.conversation_type==='DIRECT'&&(await client.query(`SELECT 1 FROM chat_blocks b WHERE
-    (b.blocker_id=$2 AND b.blocked_id IN (SELECT user_id FROM chat_participants WHERE conversation_id=$1)) OR
-    (b.blocked_id=$2 AND b.blocker_id IN (SELECT user_id FROM chat_participants WHERE conversation_id=$1))`,[id,user.id])).rows.length)throw new ForbiddenException('Direct messaging is blocked');
+   await this.assertCanPost(id,user,client);
    const existing=(await client.query('SELECT id,message_text,event_id FROM chat_messages WHERE conversation_id=$1 AND sender_id=$2 AND client_message_id=$3',[id,user.id,retry])).rows[0];
    if(existing){if(existing.message_text!==content||(existing.event_id??null)!==eventId)throw new ConflictException('A message retry must keep the original content');return {id:existing.id,alreadySent:true};}
    if(eventId!==null){

@@ -1,7 +1,10 @@
+import { ChatAttachmentUploadsService } from './chat-attachment-uploads.service';
 import { ChatCallsService } from './chat-calls.service';
 import { Response } from 'express';
 import { ChatAttachmentsService } from './chat-attachments.service';
-import { Body, Controller, Delete, Get, Header, Param, Patch, Post, Query, Res, UseGuards } from '@nestjs/common';
+import { Req } from '@nestjs/common';
+import { Request } from 'express';
+import { Body, Controller, Put, Delete, Get, Header, Param, Patch, Post, Query, Res, UseGuards } from '@nestjs/common';
 import { ChatService } from './chat.service';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { CurrentUser, AuthenticatedUser } from '../auth/decorators/current-user.decorator';
@@ -9,9 +12,13 @@ import { allowedFields } from '../../common/validation/request-fields';
 @Controller('chat')
 @UseGuards(JwtAuthGuard)
 export class ChatController {
- constructor(private readonly chat:ChatService,private readonly attachments:ChatAttachmentsService,private readonly calls:ChatCallsService){}
+ constructor(private readonly chat:ChatService,private readonly attachments:ChatAttachmentsService,private readonly calls:ChatCallsService,private readonly uploads:ChatAttachmentUploadsService){}
  @Get('conversations/:id/call') currentCall(@Param('id') id:string,@CurrentUser() user:AuthenticatedUser){return this.calls.manage(id,user);}
  @Post('conversations/:id/call') @Header('Cache-Control','no-store') updateCall(@Param('id') id:string,@CurrentUser() user:AuthenticatedUser,@Body() body:unknown){return this.calls.manage(id,user,body);}
+ @Post('conversations/:id/attachment-intents') @Header('Cache-Control','private, no-store') attachmentIntent(@Param('id') id:string,@CurrentUser() u:AuthenticatedUser,@Body() b:unknown){return this.uploads.createIntent(id,u,b);}
+ @Put('attachment-uploads/:intentId') @Header('Cache-Control','private, no-store') upload(@Param('intentId') intent:string,@CurrentUser() u:AuthenticatedUser,@Query('expires') expires:string,@Query('sig') sig:string,@Req() req:Request){return this.uploads.receive(intent,u,{expires,sig},req.headers['content-type'],req);}
+ @Get('conversations/:id/messages/:messageId/attachment-url') @Header('Cache-Control','private, no-store') attachmentUrl(@Param('id') id:string,@Param('messageId') msg:string,@CurrentUser() u:AuthenticatedUser,@Query('variant') variant:string){return this.uploads.downloadUrl(id,msg,u,variant||'original');}
+ @Get('conversations/:id/messages/:messageId/attachment-signed') async signedDownload(@Param('id') id:string,@Param('messageId') msg:string,@CurrentUser() u:AuthenticatedUser,@Query('variant') variant:string,@Query('expires') expires:string,@Query('sig') sig:string,@Res() res:Response){await this.uploads.verifyDownload(id,msg,u,variant||'original',expires,sig);const file=await this.attachments.download(id,msg,u,variant||'original');res.setHeader('Content-Type',file.mimeType);res.setHeader('Cache-Control','private, no-store');res.setHeader('X-Content-Type-Options','nosniff');res.setHeader('Content-Disposition',`attachment; filename="${file.fileName}"`);res.send(file.buffer);}
  @Post('conversations/:id/attachments') attachment(@Param('id') id:string,@CurrentUser() u:AuthenticatedUser,@Body() b:any){return this.attachments.send(id,u,b);}
  @Get('conversations/:id/messages/:messageId/attachment') async download(@Param('id') id:string,@Param('messageId') msg:string,@CurrentUser() u:AuthenticatedUser,@Query('variant') variant:string,@Res() res:Response){const file=await this.attachments.download(id,msg,u,variant);res.setHeader('Content-Type',file.mimeType);res.setHeader('Cache-Control','no-store');res.setHeader('X-Content-Type-Options','nosniff');res.setHeader('Content-Disposition',`attachment; filename="${file.fileName}"`);res.send(file.buffer);}
  @Get('reports/:reportId/attachment') async reportedFile(@Param('reportId') id:string,@CurrentUser() u:AuthenticatedUser,@Query('variant') variant:string,@Res() res:Response){const file=await this.attachments.downloadReported(id,u,variant);res.setHeader('Content-Type',file.mimeType);res.setHeader('Cache-Control','no-store');res.setHeader('X-Content-Type-Options','nosniff');res.setHeader('Content-Disposition',`attachment; filename="${file.fileName}"`);res.send(file.buffer);}
