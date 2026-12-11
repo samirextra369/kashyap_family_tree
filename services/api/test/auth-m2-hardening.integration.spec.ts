@@ -1089,7 +1089,8 @@ describe('Milestone 2 Acceptance Hardening & Security Regressions', () => {
       ).rows[0];
       expect(updatedEntry.status).toBe('PROCESSED');
       expect(updatedEntry.processed_at).not.toBeNull();
-    });
+    // Two full outbox drains: each row is several round trips, slow on a hosted database.
+    }, 180000);
 
     it('should roll back session revocation if outbox insertion fails', async () => {
       const user = await loginUser(`+9779884${Math.floor(100000 + Math.random() * 900000)}`);

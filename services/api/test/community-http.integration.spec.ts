@@ -25,6 +25,8 @@ describe('Community persistent HTTP workflows and isolation',()=>{
  let branch:string,otherBranch:string,author:any,reader:any,moderator:any,secondModerator:any,outsider:any,post:any;
  const token=(user:any)=>`Bearer ${user.token}`;
  beforeAll(async()=>{
+  // This suite files more than the default 20 reports an hour from one account (MSG-07 quota).
+  process.env.REPORT_QUOTA_PER_HOUR='1000';
   iso=await createDisposableDatabase('community');await assertDatabaseIsolation(iso.client,iso.dbName);
   const module=await Test.createTestingModule({imports:[AppModule]}).compile();app=module.createNestApplication();await app.init();
   dispatcher=module.get(NotificationDispatcherService);inbox=module.get(NotificationInboxService);db=module.get(DatabaseService);audit=module.get(AuditOutboxRepository);await assertDatabaseIsolation(db,iso.dbName);

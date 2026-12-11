@@ -22,9 +22,14 @@ describe('Concurrent Migration Initialization Regression (Real PostgreSQL)', () 
   }, 30000);
 
   it('1. Deliberately overlapping migration initializers succeed cleanly on an empty database without DDL conflicts', async () => {
-    // 1. Connect to the empty disposable database
+    // 1. Connect to the empty disposable database. Five runners each hold a pool connection while
+    // they wait for the migration lock, so the pool must be larger than the hosted script's
+    // DB_POOL_MAX=4 or the fifth times out while the first applies every migration over the network.
+    const previousPoolMax = process.env.DB_POOL_MAX;
+    process.env.DB_POOL_MAX = '12';
     const dbService = new DatabaseService();
     await dbService.onModuleInit();
+    if (previousPoolMax === undefined) delete process.env.DB_POOL_MAX; else process.env.DB_POOL_MAX = previousPoolMax;
 
     // Assert initial database is empty: schema_migrations table does NOT exist yet
     const initCheck = await dbService.query("SELECT to_regclass('public.schema_migrations') as tbl;");

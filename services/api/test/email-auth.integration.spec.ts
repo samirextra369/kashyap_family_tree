@@ -78,7 +78,10 @@ describe('Email OTP with PostgreSQL, Redis and the existing session pipeline', (
   it('expires codes and removes a challenge after five wrong attempts', async () => {
     const expired = await begin();
     await redis.getClient()!.pexpire('email:challenge:' + expired.id, 1);
-    await new Promise(resolve => setTimeout(resolve, 10));
+    // A hosted Redis may take a moment to report the key gone: wait until it is (max 3 s).
+    for (let i = 0; i < 30 && await redis.getClient()!.exists('email:challenge:' + expired.id); i++) {
+      await new Promise(resolve => setTimeout(resolve, 100));
+    }
     expect((await verify(expired.id, expired.code)).status).toBe(401);
     const wrong = await begin();
     const badCode = wrong.code === '000000' ? '000001' : '000000';
