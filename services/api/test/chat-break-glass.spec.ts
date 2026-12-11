@@ -1,5 +1,5 @@
 import {
-  BREAK_GLASS_ACCESS_HOURS, BREAK_GLASS_MAX_MESSAGES, accessExpiry, assertDifferentPerson, canTransition, clampLimit, effectiveStatus, mayRead,
+  BREAK_GLASS_ACCESS_HOURS, BREAK_GLASS_MAX_MESSAGES, accessExpiry, assertDifferentPerson, canTransition, clampLimit, effectiveStatus, mayRead, mayViewReason,
 } from '../src/modules/chat/chat-break-glass-state';
 
 describe('chat break-glass state rules', () => {
@@ -40,5 +40,10 @@ describe('chat break-glass state rules', () => {
     expect(clampLimit(5000)).toBe(200);
     expect(clampLimit(0)).toBe(1);
     expect(clampLimit(10.9)).toBe(10);
+  });
+  it('shows the reason to Super Admins and the requester only', () => {
+    expect(mayViewReason('x', true, 'a')).toBe(true);
+    expect(mayViewReason('a', false, 'a')).toBe(true);
+    expect(mayViewReason('c', false, 'a')).toBe(false);
   });
 });

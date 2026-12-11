@@ -57,3 +57,8 @@ export function clampLimit(limit: number | undefined): number {
   if (limit === undefined || !Number.isFinite(limit)) return BREAK_GLASS_MAX_MESSAGES;
   return Math.min(BREAK_GLASS_MAX_MESSAGES, Math.max(1, Math.floor(limit)));
 }
+
+/** The reason text is shown to Super Admins and to the requester; never to other Central Admins. */
+export function mayViewReason(userId: string, isSuperAdmin: boolean, requestedBy: string): boolean {
+  return isSuperAdmin || userId === requestedBy;
+}

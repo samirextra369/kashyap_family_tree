@@ -6,7 +6,7 @@ import { allowedFields, textField } from '../../common/validation/request-fields
 import type { AuthenticatedUser } from '../auth';
 import {
   BREAK_GLASS_REASON_CODES, BREAK_GLASS_REPORT_RADIUS, BreakGlassReasonCode, BreakGlassStatus,
-  accessExpiry, assertDifferentPerson, canTransition, clampLimit, effectiveStatus, mayRead,
+  accessExpiry, assertDifferentPerson, canTransition, clampLimit, effectiveStatus, mayRead, mayViewReason,
 } from './chat-break-glass-state';
 
 /**
@@ -75,6 +75,18 @@ export class ChatBreakGlassService {
     const now = new Date();
     const items = rows.map((r) => this.toDto(r, now)).filter((d) => status === undefined || d.status === status);
     return { items };
+  }
+
+  /** Detail including the reason text. Not audited and never logged; the audit rule (ids only) is unchanged. */
+  async detail(actor: AuthenticatedUser, id: string) {
+    if (!UUID.test(id)) throw new NotFoundException('Request not found');
+    const req = (await this.db.query<Row>('SELECT * FROM chat_break_glass_requests WHERE id=$1', [id])).rows[0];
+    if (!req) throw new NotFoundException('Request not found');
+    if (!mayViewReason(actor.id, actor.roles.includes(Role.SUPER_ADMIN), req.requested_by)) {
+      throw new ForbiddenException({ code: 'BREAK_GLASS_REASON_RESTRICTED', message: 'Only a Super Admin or the requester can view this request' });
+    }
+    await this.assertNotParticipant(this.db, req.conversation_id, actor.id);
+    return { ...this.toDto(req), reason: req.reason };
   }
 
   async approve(actor: AuthenticatedUser, id: string) { return this.decide(actor, id, 'approve'); }

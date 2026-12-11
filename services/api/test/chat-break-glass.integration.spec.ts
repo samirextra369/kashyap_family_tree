@@ -16,7 +16,7 @@ import { createDisposableDatabase, DisposableDatabase, assertDatabaseIsolation }
 describe('Chat break-glass (real PostgreSQL/HTTP)', () => {
   interface Fx { id: string; token: string }
   let iso: DisposableDatabase, app: INestApplication, db: DatabaseService, config: AppConfig;
-  let central: Fx, superA: Fx, superB: Fx, member: Fx;
+  let central: Fx, centralOther: Fx, superA: Fx, superB: Fx, member: Fx;
   let conversationId: string;
   const base = '/admin/chat/break-glass';
   const auth = (u: Fx) => ({ Authorization: `Bearer ${u.token}` });
@@ -44,6 +44,7 @@ describe('Chat break-glass (real PostgreSQL/HTTP)', () => {
       return { id: u.id, token };
     };
     central = await fixture('+9779847557701', Role.CENTRAL_ADMIN);
+    centralOther = await fixture('+9779847557706', Role.CENTRAL_ADMIN);
     superA = await fixture('+9779847557702', Role.SUPER_ADMIN);
     superB = await fixture('+9779847557703', Role.SUPER_ADMIN);
     member = await fixture('+9779847557704', Role.VERIFIED_MEMBER);
@@ -114,6 +115,14 @@ describe('Chat break-glass (real PostgreSQL/HTTP)', () => {
       expect(JSON.stringify(a)).not.toContain(reason);
     }
     expect((await audits('CHAT_BREAK_GLASS_APPROVED')).length).toBeGreaterThanOrEqual(1);
+
+    // Detail with reason: approver (Super Admin) and requester see it; a different Central Admin does not.
+    const detail = await http().get(`${base}/${id}`).set(auth(superB)).expect(200);
+    expect(detail.body).toMatchObject({ id, reason, status: 'approved' });
+    await http().get(`${base}/${id}`).set(auth(central)).expect(200);
+    await http().get(`${base}/${id}`).set(auth(centralOther)).expect(403);
+    await http().get(`${base}/${id}`).set(auth(member)).expect(403);
+    expect(JSON.stringify((await http().get(base).set(auth(superB)).expect(200)).body)).not.toContain(reason);
 
     // Expiry
     await db.query("UPDATE chat_break_glass_requests SET expires_at=now()-interval '1 minute' WHERE id=$1", [id]);

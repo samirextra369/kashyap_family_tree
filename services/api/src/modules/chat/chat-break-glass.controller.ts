@@ -16,6 +16,9 @@ export class ChatBreakGlassController {
   @Get() @Header('Cache-Control', 'private, no-store') @Header('Cache-Control', 'private, no-store') @Roles(Role.SUPER_ADMIN, Role.CENTRAL_ADMIN)
   list(@Query('status') status?: string) { return this.breakGlass.list(status); }
 
+  @Get(':id') @Header('Cache-Control', 'private, no-store') @Roles(Role.SUPER_ADMIN, Role.CENTRAL_ADMIN)
+  detail(@CurrentUser() user: AuthenticatedUser, @Param('id') id: string) { return this.breakGlass.detail(user, id); }
+
   @Post(':id/approve') @HttpCode(200) @Header('Cache-Control', 'private, no-store') @Roles(Role.SUPER_ADMIN)
   approve(@CurrentUser() user: AuthenticatedUser, @Param('id') id: string) { return this.breakGlass.approve(user, id); }
 
