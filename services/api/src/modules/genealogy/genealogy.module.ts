@@ -3,6 +3,8 @@ import { Module } from '@nestjs/common';
 import { ProfileModule } from '../profile/profile.module';
 import { GenealogyController } from './genealogy.controller';
 import { GenealogyService, GENEALOGY_TEST_FIXTURE_MODE } from './genealogy.service';
+import { GuardiansController } from './guardians.controller';
+import { GuardianService } from './guardian.service';
 import { SearchService } from './search.service';
 import { DuplicateService } from './duplicate.service';
 import { FamilySuggestionsService } from './family-suggestions.service';
@@ -18,9 +20,10 @@ import { RelativesContextService } from './privacy/relatives-context.service';
 
 @Module({
   imports: [ProfileModule],
-  controllers: [GenealogyController, LinkRequestsController, LinkSamplesController],
+  controllers: [GenealogyController, GuardiansController, LinkRequestsController, LinkSamplesController],
   providers: [
     GenealogyService,
+    GuardianService,
     SearchService,
     DuplicateService,
     FamilySuggestionsService,
