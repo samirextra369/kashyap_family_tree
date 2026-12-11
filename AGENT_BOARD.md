@@ -62,6 +62,13 @@ Anything outside your lane (`app.module.ts`, `package.json`, `pnpm-lock.yaml`, a
 | NTF-09 push delivery receipts | Sonnet | Merged (`990c12eb`) | Migration 105 |
 | H-1 k6 load-test scripts | Sonnet | Merged (`b20ee10f`) | Not yet run (k6 not installed) |
 | T-1 integration template database | Supervisor | Merged (`5c70030d`) | Small suite 31 s -> 6 s |
+| NTF-09b small-cell suppression in delivery report | Supervisor | Merged (`31a6ac69`) | Groups < 5 sends merged |
+| R1-9 retention gaps: removed posts, abandoned chat uploads | Sonnet | Merged (`0c05e2d4`~) | No migration |
+| D-1 migration upgrade/rollback proof r0-rc1 -> current | Sonnet | Merged (`0c05e2d4`) | Test only; only 098 down is lossy |
+| R1-10 evidence documents retention | Sonnet | Merged (`f4163ecc`) | No migration |
+| R1-11 chat deletion (MSG-08 deletion half) | Sonnet | Merged (`224137c3`) | Migration 107; break-glass not built (decision) |
+
+**Remaining work needs owner decisions:** staging deploy go-ahead; D-04 BS dates; D-01 phone sign-in; MSG-08 break-glass; PRF-10 guardians; LIFE-03 memorials (death Tithi); D-09 reactions; group-close authority (R1-11 Q2).
 
 **Full pass (11 Dec 2026), laptop against disposable hosted Postgres:** typecheck clean (normal and strict); unit 114 suites, 1193/1193; architecture 8/8; all 96 integration suites pass. Four needed fixes in `97c1c144` (report quota hit by community-http; three hosted-environment timing issues in tests). Reels deferred (DL-20261211-001).
 | E4-5 default audience + both-families preset (D-03 decided) | agy #2 | Merged (`2dcc3565`) | Supervisor fix: default is a confirmed preview, never a silent invite. 094 unused |
@@ -91,7 +98,7 @@ At most **two builder agents run at once** (5.6 GB laptop), and one agy run at a
 - **Mobile:** add the RELATIVES option to the privacy screen (unknown values are not preselected today). Show `deviceLocal.label`, the BS-only labels and event-group and event-card UI. Needs a time-zone plugin.
 
 ## Migration numbers
-The supervisor reserves a number for each story in its prompt (parallel agents clashed on 080). Next free: 106 (083, 089, 094 unused; 104 MSG-03, 105 NTF-09 reserved).
+The supervisor reserves a number for each story in its prompt (parallel agents clashed on 080). Next free: 108 (083, 089, 094, 106 unused).
 
 ## Test notes
 - Run `calendar-audience.integration.spec.ts` on its own: inside a large hosted batch it timed out (7 of 10 failed after 19 min), alone it passes 10/10.
