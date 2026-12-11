@@ -9,7 +9,7 @@ const ROW_CAP = 100_000;
 
 export interface PushReceiptGroup {
   kind: string;
-  platform: 'android' | 'ios' | 'unknown';
+  platform: 'android' | 'ios' | 'unknown' | 'all';
   sent: number;
   received: number;
   opened: number;
@@ -73,11 +73,34 @@ export class PushReceiptReportService {
       }
       if (r.opened) b.g.opened++;
     }
-    const groups = [...buckets.values()].map(({ g, lat }) => {
-      lat.sort((x, y) => x - y);
-      return { ...g, p50Seconds: percentile(lat, 0.5), p90Seconds: percentile(lat, 0.9), p95Seconds: percentile(lat, 0.95) };
-    }).sort((a, b) => (a.kind + a.platform).localeCompare(b.kind + b.platform));
-    const totals = groups.reduce((t, g) => ({ sent: t.sent + g.sent, received: t.received + g.received, opened: t.opened + g.opened }), { sent: 0, received: 0, opened: 0 });
-    return { from: start, to: end, totals, groups };
+    const all = [...buckets.values()];
+    const totals = all.reduce((t, { g }) => ({ sent: t.sent + g.sent, received: t.received + g.received, opened: t.opened + g.opened }), { sent: 0, received: 0, opened: 0 });
+    return { from: start, to: end, totals, groups: suppressSmallCells(all) };
   }
+}
+
+/** Groups with fewer sends than this are merged so a small cell cannot point at one family member. */
+export const MIN_REPORT_CELL = 5;
+
+/**
+ * Builds the report rows. Groups below MIN_REPORT_CELL sends are merged into one
+ * { kind: 'other', platform: 'all' } row; if even that merged row is below the threshold it is
+ * left out (its counts stay in the totals).
+ */
+export function suppressSmallCells(buckets: Array<{ g: PushReceiptGroup; lat: number[] }>, minCell = MIN_REPORT_CELL): PushReceiptGroup[] {
+  const finish = ({ g, lat }: { g: PushReceiptGroup; lat: number[] }): PushReceiptGroup => {
+    const sorted = [...lat].sort((x, y) => x - y);
+    return { ...g, p50Seconds: percentile(sorted, 0.5), p90Seconds: percentile(sorted, 0.9), p95Seconds: percentile(sorted, 0.95) };
+  };
+  const big = buckets.filter((b) => b.g.sent >= minCell);
+  const small = buckets.filter((b) => b.g.sent < minCell);
+  const rows = big.map(finish).sort((a, b) => (a.kind + a.platform).localeCompare(b.kind + b.platform));
+  if (small.length) {
+    const merged = small.reduce(
+      (m, { g, lat }) => ({ g: { ...m.g, sent: m.g.sent + g.sent, received: m.g.received + g.received, opened: m.g.opened + g.opened }, lat: m.lat.concat(lat) }),
+      { g: { kind: 'other', platform: 'all', sent: 0, received: 0, opened: 0, p50Seconds: null, p90Seconds: null, p95Seconds: null } as PushReceiptGroup, lat: [] as number[] },
+    );
+    if (merged.g.sent >= minCell) rows.push(finish(merged));
+  }
+  return rows;
 }
