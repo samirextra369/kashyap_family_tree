@@ -24,7 +24,7 @@ const BOOLEAN_FLAGS = [
   'SIMULATE_SCANNER_FAILURE', 'USE_SPARROW_SMS', 'MIN_AGE_ENFORCEMENT_ENABLED',
   'AUTH_ACCESS_INVITES_ENFORCED', 'ANALYTICS_ENABLED', 'CALENDAR_REMINDER_EDGES_ENABLED', 'RETENTION_PURGE_ENABLED',
   'IMPORT_PROMOTION_ENABLED', 'BIRTHDAY_NOTIFICATIONS_ENABLED', 'CHAT_INLINE_ATTACHMENTS_ENABLED',
-  'COMMUNITY_REACTION_COUNTS_PUBLIC',
+  'COMMUNITY_REACTION_COUNTS_PUBLIC', 'CHAT_BREAK_GLASS_ENABLED',
 ] as const;
 
 /** Flags that must never be on in a deployed environment. */
@@ -99,6 +99,8 @@ export interface AppConfig {
   retention: { purgeEnabled: boolean };
   /** R1-3 / GEN-14: kill switch for the genealogy import promotion workflow. Default off. */
   importPromotion: { enabled: boolean };
+  /** MSG-08 (pending owner sign-off): dual-approved admin break-glass reading of chat content. Default off (endpoints 404). */
+  chatBreakGlass: { enabled: boolean };
   /** R1-8 / LIFE-01: kill switch for birthday notifications (AD dates only while D-04 is off). Default off. */
   birthdays: { enabled: boolean };
   /** COM-03 / D-09 (pending sign-off): reaction type (default like) and whether counts are shown to every viewer (default author only). */
@@ -185,6 +187,7 @@ export function loadAppConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     calendar: { reminderEdgesEnabled: env.CALENDAR_REMINDER_EDGES_ENABLED === 'true' },
     retention: { purgeEnabled: env.RETENTION_PURGE_ENABLED === 'true' },
     importPromotion: { enabled: env.IMPORT_PROMOTION_ENABLED === 'true' },
+    chatBreakGlass: { enabled: env.CHAT_BREAK_GLASS_ENABLED === 'true' },
     birthdays: { enabled: env.BIRTHDAY_NOTIFICATIONS_ENABLED === 'true' },
     communityReactions: communityReactionConfig(env),
     devLoginEnabled: devLogin,
