@@ -1,3 +1,4 @@
+import { chatSocketCap } from './chat-socket-cap';
 import { Inject, Injectable, OnApplicationBootstrap, OnModuleDestroy, Optional } from '@nestjs/common';
 import { HttpAdapterHost } from '@nestjs/core';
 import { JwtService } from '@nestjs/jwt';
@@ -40,7 +41,7 @@ export class ChatGateway implements OnApplicationBootstrap, OnModuleDestroy {
    // Browser clients must come from an approved origin. Native clients omit Origin.
    if(req.headers.origin&&!allowed.includes(req.headers.origin)){socket.write('HTTP/1.1 403 Forbidden\r\n\r\n');socket.destroy();return;}
    if(req.url.includes('?')){socket.write('HTTP/1.1 400 Bad Request\r\n\r\n');socket.destroy();return;}
-   if(this.server.clients.size>=500){socket.write('HTTP/1.1 503 Service Unavailable\r\n\r\n');socket.destroy();return;}
+   if(this.server.clients.size>=chatSocketCap()){socket.write('HTTP/1.1 503 Service Unavailable\r\n\r\n');socket.destroy();return;}
    this.server.handleUpgrade(req,socket,head,ws=>this.connect(ws));
   };
   this.httpServer.on('upgrade',this.upgrade);
