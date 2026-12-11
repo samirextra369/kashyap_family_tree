@@ -37,6 +37,8 @@ function linkRequestInboxMessage(action: string): string {
   }
 }
 
+export type ReceiptAppState='foreground'|'background'|'opened';
+
 @Injectable()
 export class NotificationInboxService {
   constructor(
@@ -184,7 +186,7 @@ export class NotificationInboxService {
     return {id:row.id,readAt:row.read_at};
   }
 
-  async recordDeviceReceipt(userId:string,intentId:string) {
+  async recordDeviceReceipt(userId:string,intentId:string,appState?:ReceiptAppState) {
     if (!/^[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}$/i.test(intentId)) throw new NotFoundException();
     const updated=await this.db.query(`WITH target AS (
       SELECT id,event_type,dispatched_at,created_at,device_received_at
@@ -193,11 +195,13 @@ export class NotificationInboxService {
       ORDER BY (id=$1) DESC LIMIT 1 FOR UPDATE
     ), saved AS (
       UPDATE notification_dispatches d
-      SET device_received_at=COALESCE(d.device_received_at,NOW())
+      SET device_received_at=COALESCE(d.device_received_at,NOW()),
+        device_app_state=CASE WHEN d.device_app_state IS NULL OR ($3::text='opened' AND d.device_app_state<>'opened') THEN COALESCE($3::text,d.device_app_state) ELSE d.device_app_state END,
+        device_opened_at=CASE WHEN $3::text='opened' THEN COALESCE(d.device_opened_at,NOW()) ELSE d.device_opened_at END
       FROM target t WHERE d.id=t.id
-      RETURNING d.id,d.device_received_at,t.device_received_at AS prev_device_received_at,
+      RETURNING d.id,d.device_received_at,d.device_opened_at,t.device_received_at AS prev_device_received_at,
         t.event_type,t.dispatched_at,t.created_at
-    ) SELECT * FROM saved`,[intentId,userId]);
+    ) SELECT * FROM saved`,[intentId,userId,appState??null]);
     if(!updated.rows.length)throw new NotFoundException();
     const row=updated.rows[0];
     if(row.prev_device_received_at===null){
@@ -206,7 +210,7 @@ export class NotificationInboxService {
         lag_bucket:lagBucket(row.dispatched_at??row.created_at,row.device_received_at),
       });
     }
-    return {id:row.id,receivedAt:row.device_received_at};
+    return {id:row.id,receivedAt:row.device_received_at,openedAt:row.device_opened_at};
   }
 
   async markUnread(userId:string,id:string) {
