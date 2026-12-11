@@ -4,15 +4,15 @@ import { AnalyticsService, classifyPushKind, lagBucket } from '../analytics';
 import { DatabaseService } from '../../database/database.service';
 import { broadcastEligibility } from './broadcast-eligibility';
 import { calendarNoticeEligibility, syncLateClaimerCalendarInbox } from '../calendar/calendar-eligibility';
-import { validateViewerTimeZone } from '../calendar';
+import { BIRTHDAY_ACTION, BIRTHDAY_MESSAGE, birthdayNoticePersonId, birthdayNoticeStillValid, validateViewerTimeZone } from '../calendar';
 import { claimDisputeNotice, notificationCategoryEnabled } from './notification-policy';
 
 import { communityNoticeEligibility } from '../community/community-notice-eligibility';
 import { eligibleDirectConversationIds } from '../chat/direct-chat-safety';
 
-type Category = 'WORKFLOW' | 'CHAT' | 'EVENT' | 'BROADCAST';
+type Category = 'WORKFLOW' | 'CHAT' | 'EVENT' | 'BROADCAST' | 'BIRTHDAY';
 type Preference = 'inAppEnabled' | 'workflowEnabled' | 'chatEnabled' | 'familyEventsEnabled';
-const destinations: Record<Category, string> = { WORKFLOW: '/claims', CHAT: '/chat', EVENT: '/calendar', BROADCAST: '/broadcasts' };
+const destinations: Record<Category, string> = { WORKFLOW: '/claims', CHAT: '/chat', EVENT: '/calendar', BROADCAST: '/broadcasts', BIRTHDAY: '/calendar' };
 
 function linkRequestInboxMessage(action: string): string {
   switch (action) {
@@ -50,6 +50,7 @@ export class NotificationInboxService {
       message: 'प्रशासनिक सूचना उपलब्ध छ। (An official notice is available)',
     };
     if (action === 'COMMUNITY_POST_MODERATED') return {category:'WORKFLOW',destination:'/community',message:'समुदाय पोस्टको समीक्षा अपडेट उपलब्ध छ। (A community post review update is available)'};
+    if (action === BIRTHDAY_ACTION) return { category: 'BIRTHDAY', destination: destinations.BIRTHDAY, message: BIRTHDAY_MESSAGE };
     if (action === 'CHAT_MESSAGE_CREATED') return {
       category: 'CHAT', destination: destinations.CHAT,
       message: 'नयाँ निजी सन्देश आएको छ। (You have a new private message)',
@@ -96,6 +97,7 @@ export class NotificationInboxService {
     (n.action <> 'COMMUNITY_POST_MODERATED' OR EXISTS(SELECT 1 FROM audit_outbox o
       JOIN community_posts p ON p.id::text=o.entity_id JOIN user_accounts u ON u.id=n.recipient_user_id
       WHERE o.id=n.outbox_id AND ${communityNoticeEligibility()})) AND
+    (n.category <> 'BIRTHDAY' OR ${birthdayNoticeStillValid('n.outbox_id', 'n.recipient_user_id')}) AND
     (n.category <> 'EVENT' OR EXISTS(
       SELECT 1 FROM calendar_notification_recipients nr JOIN audit_outbox o ON o.id=nr.outbox_id
       JOIN calendar_events e ON e.id=nr.event_id JOIN user_accounts u ON u.id=nr.user_id
@@ -140,6 +142,7 @@ export class NotificationInboxService {
         WHERE o.id=n.outbox_id AND o.action='NOTIFICATION_BROADCAST_CREATED' AND o.entity_type='NOTIFICATION_BROADCAST'
           AND ${broadcastEligibility()}
       ) END AS broadcast_id,
+      CASE WHEN n.category='BIRTHDAY' THEN ${birthdayNoticePersonId('n.outbox_id', 'n.recipient_user_id')} END AS birthday_person_id,
       CASE WHEN n.category='EVENT' THEN (
         SELECT e.id FROM calendar_notification_recipients nr JOIN audit_outbox o ON o.id=nr.outbox_id
         JOIN calendar_events e ON e.id=nr.event_id JOIN user_accounts u ON u.id=nr.user_id
@@ -152,7 +155,9 @@ export class NotificationInboxService {
     const items = rows.rows.slice(0,number).map(r=>({id:r.id,category:r.category,action:r.action,
       message:r.message,destination:r.destination,createdAt:r.created_at,readAt:r.read_at,
       ...(r.category==='BROADCAST'&&r.broadcast_id ? {broadcastId:r.broadcast_id} : {}),
-      ...(r.category==='EVENT'&&r.calendar_event_id ? {calendarEventId:r.calendar_event_id} : {})}));
+      ...(r.category==='EVENT'&&r.calendar_event_id ? {calendarEventId:r.calendar_event_id} : {}),
+      // The deep link is rechecked on every list/open (NTF-04): the id disappears once access is gone.
+      ...(r.category==='BIRTHDAY'&&r.birthday_person_id ? {personId:r.birthday_person_id} : {})}));
     const last = rows.rows[number-1];
     const count = await this.db.query(`SELECT count(*)::int AS count FROM notification_inbox n
       JOIN user_accounts u ON u.id=n.recipient_user_id WHERE n.recipient_user_id=$1
@@ -222,21 +227,22 @@ export class NotificationInboxService {
   }
 
   async preferences(userId:string) {
-    const rows=await this.db.query(`SELECT in_app_enabled,workflow_enabled,chat_enabled,family_events_enabled,
+    const rows=await this.db.query(`SELECT in_app_enabled,workflow_enabled,chat_enabled,family_events_enabled,birthdays_enabled,
       quiet_hours_use_device_tz,quiet_hours_timezone
       FROM notification_preferences WHERE user_id=$1`,[userId]);
     const p=rows.rows[0];return {inAppEnabled:p?.in_app_enabled??true,workflowEnabled:p?.workflow_enabled??true,
       chatEnabled:p?.chat_enabled??true,familyEventsEnabled:p?.family_events_enabled??true,
+      birthdaysEnabled:p?.birthdays_enabled??true,
       quietHoursUseDeviceTz:p?.quiet_hours_use_device_tz??false,quietHoursTimezone:p?.quiet_hours_timezone??null};
   }
 
   async updatePreferences(userId:string,body:Record<string,unknown>) {
     const boolKeys:Preference[]=['inAppEnabled','workflowEnabled','chatEnabled','familyEventsEnabled'];
-    const allowed=[...boolKeys,'quietHoursUseDeviceTz','quietHoursTimezone'];
+    const allowed=[...boolKeys,'birthdaysEnabled','quietHoursUseDeviceTz','quietHoursTimezone'];
     if(!body || Array.isArray(body) || typeof body!=='object' || !Object.keys(body).length ||
       Object.keys(body).some(key=>!allowed.includes(key)))
       throw new BadRequestException('Expected valid notification preferences');
-    for (const key of [...boolKeys,'quietHoursUseDeviceTz']) {
+    for (const key of [...boolKeys,'birthdaysEnabled','quietHoursUseDeviceTz']) {
       if (key in body && typeof body[key] !== 'boolean') {
         throw new BadRequestException('Expected one or more boolean notification preferences');
       }
@@ -260,8 +266,9 @@ export class NotificationInboxService {
       family_events_enabled=COALESCE($5::boolean,family_events_enabled),
       quiet_hours_use_device_tz=COALESCE($6::boolean,quiet_hours_use_device_tz),
       quiet_hours_timezone=CASE WHEN $7::boolean THEN $8::varchar ELSE quiet_hours_timezone END,
+      birthdays_enabled=COALESCE($9::boolean,birthdays_enabled),
       updated_at=NOW()
-      WHERE user_id=$1`,[userId,...boolKeys.map(k=>body[k]??null),body.quietHoursUseDeviceTz??null,hasTz,tz]);
+      WHERE user_id=$1`,[userId,...boolKeys.map(k=>body[k]??null),body.quietHoursUseDeviceTz??null,hasTz,tz,body.birthdaysEnabled??null]);
     return this.preferences(userId);
   }
 }
