@@ -127,6 +127,7 @@ describe('R1-2 retention jobs (real PostgreSQL)', () => {
       sessions: 2, push_tokens: 1, device_push_tokens: 1, access_invite_destinations: 2, notification_dispatches: 1,
       inbox_items: 1, community_post_report_reporters: 1, community_comment_report_reporters: 1, chat_report_reporters: 1,
       removed_community_comments: 1, closed_claim_payloads: 1, closed_change_request_payloads: 1, closed_link_request_payloads: 1,
+      removed_community_posts: 0, removed_community_posts_held: 0, chat_upload_intents_expired: 0, chat_uploaded_never_attached: 0, chat_assets_quarantined_stale: 0,
     });
     for (const t of tables) expect(await count(t)).toBe(before[t]);
     expect(await count('access_invites', 'destination_hash IS NOT NULL')).toBe(4);
