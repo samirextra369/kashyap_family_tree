@@ -20,7 +20,7 @@ describe('Chat report disclosure and independent review',()=>{
   expect(audit.recordAuditIntent).not.toHaveBeenCalled();
  });
  it('does not reopen a duplicate report',async()=>{
-  jest.spyOn(service,'access').mockResolvedValue({});client.query.mockResolvedValueOnce({rows:[{id:randomUUID()}]}).mockResolvedValueOnce({rows:[]});
+  jest.spyOn(service,'access').mockResolvedValue({});client.query.mockResolvedValueOnce({rows:[{id:randomUUID()}]}).mockResolvedValueOnce({rows:[]}).mockResolvedValueOnce({rows:[{n:'0'}]}).mockResolvedValueOnce({rows:[]});
   await expect(service.reportMessage(randomUUID(),randomUUID(),user,{reason:'Spam'})).resolves.toEqual({alreadyReported:true});
   expect(audit.recordAuditIntent).not.toHaveBeenCalled();
  });

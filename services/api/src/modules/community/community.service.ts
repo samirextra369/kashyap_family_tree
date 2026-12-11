@@ -1,3 +1,4 @@
+import { assertReportQuota } from '../../common/abuse/report-quota';
 import type { PoolClient } from 'pg';
 import { CapabilityCohortService, communityReelsEnabled } from '../capabilities';
 import { communitySharing } from './community-privacy';
@@ -304,6 +305,7 @@ export class CommunityService {
       const post=await this.visiblePost(id,user,client);
       if(post.status!=='PUBLISHED')throw new ConflictException('Only published conversations accept reports');
       if(!(await client.query('SELECT id FROM community_comments WHERE id=$1 AND post_id=$2 AND deleted_at IS NULL',[commentId,id])).rows.length)throw new NotFoundException('Comment not found');
+      await assertReportQuota(client,user.id);
       const result=await client.query(`INSERT INTO community_comment_reports(comment_id,reporter_user_id,category,reason) VALUES($1,$2,$3,$4)
         ON CONFLICT(comment_id,reporter_user_id) WHERE status='OPEN' DO NOTHING`,[commentId,user.id,body.category,reason]);
       if(result.rowCount)await this.audit.recordAuditIntent({action:'COMMUNITY_COMMENT_REPORTED',entityType:'community_comment',entityId:commentId,actorId:user.id,newValue:{postId:id,category:body.category}},client);
@@ -373,6 +375,7 @@ export class CommunityService {
     reason = textField(reason, 'Reason', 1000, 5);
     return this.db.transaction(async client => {
       const post=await this.visiblePost(id, user, client);
+      await assertReportQuota(client, user.id);
       const inserted=await client.query(`INSERT INTO community_reports(post_id,reporter_user_id,reason,reported_version) VALUES($1,$2,$3,$4)
         ON CONFLICT(post_id,reporter_user_id) WHERE status='OPEN' DO NOTHING`, [id,user.id,reason,post.version]);
       if(!inserted.rowCount) return {success:true};

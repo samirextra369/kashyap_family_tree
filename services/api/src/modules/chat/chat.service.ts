@@ -1,3 +1,4 @@
+import { assertReportQuota } from '../../common/abuse/report-quota';
 import { ChatMediaService } from './chat-media.service';
 import { Injectable, Optional, NotFoundException, BadRequestException, ForbiddenException, ConflictException } from '@nestjs/common';
 import { DatabaseService } from '../../database/database.service';
@@ -689,6 +690,7 @@ export class ChatService {
    const message=(await client.query(`SELECT m.id FROM chat_messages m JOIN chat_participants p ON p.conversation_id=m.conversation_id AND p.user_id=$3
     WHERE m.conversation_id=$1 AND m.id=$2 AND m.deleted_at IS NULL AND m.sequence>p.history_from_sequence`,[id,messageId,user.id])).rows[0];
    if(!message)throw new NotFoundException('Visible message not found');
+   await assertReportQuota(client,user.id);
    const report=(await client.query(`INSERT INTO chat_message_reports(message_id,reporter_id,reason) VALUES($1,$2,$3)
     ON CONFLICT(message_id,reporter_id) DO NOTHING RETURNING id,status`,[messageId,user.id,reason])).rows[0];
    if(!report)return {alreadyReported:true};
