@@ -4,6 +4,7 @@
  */
 import { createHash } from 'crypto';
 import { chatInlineAttachmentsEnabled } from '../../platform/config/chat-attachments';
+import { communityReactionConfig, CommunityReactionType } from '../../platform/config/community-reactions';
 import { BS_CALENDAR_DATASET_VERSION } from '@kashyap/localization';
 
 export interface Capabilities {
@@ -14,6 +15,9 @@ export interface Capabilities {
   /** MSG-03: the legacy inline base64 attachment path is still accepted (older app builds). */
   chatInlineAttachments: boolean;
   bsConversionApproved: boolean;
+  /** COM-03 / D-09: which reaction the like toggle stores, and whether every viewer may see counts. */
+  communityReactionType: CommunityReactionType;
+  communityReactionCountsPublic: boolean;
   minAppVersion: string;
   calendarDatasetVersion: string;
 }
@@ -44,6 +48,8 @@ export function capabilities(
     chatAttachmentUploads: true,
     chatInlineAttachments: chatInlineAttachmentsEnabled(env),
     bsConversionApproved,
+    communityReactionType: communityReactionConfig(env).type,
+    communityReactionCountsPublic: communityReactionConfig(env).countsPublic,
     minAppVersion,
     calendarDatasetVersion: BS_CALENDAR_DATASET_VERSION,
   };
