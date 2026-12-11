@@ -4,6 +4,7 @@ import { APP_CONFIG, AppConfig } from '../../platform/config/app-config';
 import { runsBackgroundJobs } from '../../platform/runtime/process-role';
 import { countGaps, purgeGaps } from './retention.gaps';
 import { countChatDeletion, purgeChatDeletion } from './retention.chat-deletion';
+import { countEvidence, purgeEvidence } from './retention.evidence';
 import { RETENTION_CATEGORIES, RetentionCategory } from './retention.categories';
 
 const BATCH_SIZE = 500;
@@ -57,6 +58,7 @@ export class RetentionService implements OnModuleInit, OnModuleDestroy {
     for (const cat of RETENTION_CATEGORIES) counts[cat.key] = await this.count(cat, now);
     Object.assign(counts, await countGaps(this.db, now));
     Object.assign(counts, await countChatDeletion(this.db, now));
+    Object.assign(counts, await countEvidence(this.db, now));
     await this.record('dry_run', counts);
     this.logger.log(`Retention dry run: ${this.summary(counts)}`);
     return counts;
@@ -67,6 +69,7 @@ export class RetentionService implements OnModuleInit, OnModuleDestroy {
     for (const cat of RETENTION_CATEGORIES) counts[cat.key] = await this.purgeCategory(cat, now);
     Object.assign(counts, await purgeGaps(this.db, now));
     Object.assign(counts, await purgeChatDeletion(this.db, now));
+    Object.assign(counts, await purgeEvidence(this.db, now));
     await this.record('purge', counts);
     this.logger.log(`Retention purge: ${this.summary(counts)}`);
     return counts;
