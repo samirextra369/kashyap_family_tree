@@ -1,4 +1,4 @@
-import { MediaStorageService } from '../src/media/media-storage.service';
+import { s3VersionParam, MediaStorageService } from '../src/media/media-storage.service';
 import { S3Client, PutObjectCommand, GetObjectCommand, DeleteObjectCommand } from '@aws-sdk/client-s3';
 import { createHash, randomUUID } from 'crypto';
 import { promises as fs } from 'fs';
@@ -37,6 +37,15 @@ describe('Private media storage boundaries', () => {
     process.env.MEDIA_STORAGE_BACKEND='s3';delete process.env.MEDIA_S3_BUCKET;expect(()=>new MediaStorageService()).toThrow('MEDIA_S3_BUCKET');
     process.env.MEDIA_S3_BUCKET='fictional-private';process.env.MEDIA_S3_ENDPOINT='http://localhost:9000';expect(()=>new MediaStorageService()).toThrow('HTTPS');
     process.env.MEDIA_STORAGE_BACKEND='typo';expect(()=>new MediaStorageService()).toThrow('Unsupported');
+  });
+  it('accepts an S3 endpoint with a plain path (Supabase Storage) and rejects credentials, query, fragment or odd paths', () => {
+    process.env.NODE_ENV='production';process.env.MEDIA_STORAGE_BACKEND='s3';process.env.MEDIA_S3_BUCKET='fictional-private';
+    for (const ok of ['https://s3.example.invalid','https://s3.example.invalid/','https://fictional.storage.supabase.co/storage/v1/s3']) {
+      process.env.MEDIA_S3_ENDPOINT=ok;expect(()=>new MediaStorageService()).not.toThrow();
+    }
+    for (const bad of ['https://u:p@s3.example.invalid','https://s3.example.invalid/?x=1','https://s3.example.invalid/#f','https://s3.example.invalid/a//b','https://s3.example.invalid/a%20b']) {
+      process.env.MEDIA_S3_ENDPOINT=bad;expect(()=>new MediaStorageService()).toThrow('Invalid MEDIA_S3_ENDPOINT');
+    }
   });
   it('stores independent evidence only in private profiles and retains integrity/location checks', async () => {
     const store=new MediaStorageService(),name=`evidence_${randomUUID()}.png`;
@@ -138,4 +147,11 @@ describe('Private media storage boundaries', () => {
     const send=jest.spyOn(S3Client.prototype,'send') as jest.SpyInstance;send.mockResolvedValue({});const store=new MediaStorageService();expect(await store.checkHealth()).toBe('down');expect(send).not.toHaveBeenCalled();await fs.mkdir(process.env.MEDIA_LEGACY_STORAGE_PATH);expect(await store.checkHealth()).toBe('up');
   });
 
+});
+
+describe('s3VersionParam', () => {
+  it('omits VersionId for unversioned objects and keeps real versions', () => {
+    expect(s3VersionParam('s3://b/private-chat/attachment_x.png?versionId=null')).toEqual({});
+    expect(s3VersionParam('s3://b/private-chat/attachment_x.png?versionId=3HL4kqtJ%2Blcp')).toEqual({ VersionId: '3HL4kqtJ+lcp' });
+  });
 });

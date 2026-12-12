@@ -67,8 +67,8 @@ services:
         sync: false
 
       # Media: production mode requires private S3 storage (the app refuses to start
-      # without it). Use a free S3-compatible bucket whose endpoint has no path, e.g.
-      # Backblaze B2 or Cloudflare R2 (NOT Supabase Storage). Without ClamAV every
+      # without it). Staging uses Supabase Storage's S3 endpoint
+      # (https://<project>.storage.supabase.co/storage/v1/s3, path-style). Without ClamAV every
       # upload is held back (fail-closed), so photos/attachments are not testable here.
       - key: MEDIA_STORAGE_BACKEND
         value: s3

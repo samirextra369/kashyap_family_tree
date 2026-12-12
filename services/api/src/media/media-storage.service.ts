@@ -54,7 +54,7 @@ export class MediaStorageService implements OnModuleDestroy {
       const endpoint = process.env.MEDIA_S3_ENDPOINT;
       if (endpoint) {
         const url = new URL(endpoint);
-        if (url.username || url.password || url.search || url.hash || url.pathname !== '/' || !['https:', 'http:'].includes(url.protocol)) throw new Error('Invalid MEDIA_S3_ENDPOINT');
+        if (url.username || url.password || url.search || url.hash || !/^(\/|(\/[A-Za-z0-9._~-]+)+\/?)$/.test(url.pathname) || !['https:', 'http:'].includes(url.protocol)) throw new Error('Invalid MEDIA_S3_ENDPOINT');
         if (url.protocol !== 'https:' && ['production', 'staging'].includes(process.env.NODE_ENV || '')) throw new Error('S3 requires HTTPS in production and staging');
       }
       this.s3 = new S3Client({ region: process.env.MEDIA_S3_REGION || 'us-east-1', endpoint,
@@ -167,7 +167,7 @@ export class MediaStorageService implements OnModuleDestroy {
     let buffer: Buffer;
     try {
       if (this.s3&&!legacy) {
-        const result = await this.s3.send(new GetObjectCommand({ Bucket: this.bucket, Key: this.key(row.bucket, row.file_name), VersionId: decodeURIComponent(location.split('?versionId=')[1]) }), { abortSignal: AbortSignal.timeout(30000) });
+        const result = await this.s3.send(new GetObjectCommand({ Bucket: this.bucket, Key: this.key(row.bucket, row.file_name), ...s3VersionParam(location) }), { abortSignal: AbortSignal.timeout(30000) });
         if (!result.Body || result.ContentLength !== size) { (result.Body as any)?.destroy?.(); throw new Error('Size mismatch'); }
         const chunks: Buffer[] = []; let total = 0;
         try { for await (const chunk of result.Body as any) { const bytes = Buffer.from(chunk); total += bytes.length; if (total > size) throw new Error('Size mismatch'); chunks.push(bytes); } }
@@ -194,7 +194,7 @@ export class MediaStorageService implements OnModuleDestroy {
     if(this.isLegacyLocation(row))throw new ServiceUnavailableException('Legacy source files are retained; migrate the asset before object cleanup');
     const location = this.validateLocation(row);
     if (this.s3) {
-      await this.s3.send(new DeleteObjectCommand({ Bucket: this.bucket, Key: this.key(row.bucket, row.file_name), VersionId: decodeURIComponent(location.split('?versionId=')[1]) }), { abortSignal: AbortSignal.timeout(30000) });
+      await this.s3.send(new DeleteObjectCommand({ Bucket: this.bucket, Key: this.key(row.bucket, row.file_name), ...s3VersionParam(location) }), { abortSignal: AbortSignal.timeout(30000) });
     } else {
       try {
         const real = await fs.realpath(location), root = await fs.realpath(this.root);
@@ -204,4 +204,14 @@ export class MediaStorageService implements OnModuleDestroy {
       } catch (error) { if (error.code !== 'ENOENT') throw error; }
     }
   }
+}
+
+/**
+ * Objects written to an unversioned bucket are recorded with versionId=null. Omit VersionId for them:
+ * identical on AWS (keys are unique per asset) and required by S3-compatible stores without versioning
+ * (e.g. Supabase Storage).
+ */
+export function s3VersionParam(location: string): { VersionId?: string } {
+  const version = decodeURIComponent(location.split('?versionId=')[1] ?? 'null');
+  return version === 'null' ? {} : { VersionId: version };
 }
