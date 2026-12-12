@@ -114,3 +114,5 @@ Verification on `56619dc2`: typecheck clean; unit 119 suites 1230/1230; feed-sea
 | LIFE-03 memorial profiles (Tithi as entered, unverified) | Sonnet | Merged (`1ae17658`) | Migration 111; next free 112 |
 
 **Full pass on `1ae17658` (11 Dec 2026, laptop, disposable hosted Postgres, template DB, 2 lanes):** typecheck (normal + strict) clean; unit 121 suites 1242/1242; integration 105/105 suites, 948 tests, 0 failures, 29.5 min.
+
+**Staging live (12 Dec 2026):** Render free web service `kashyap-api-staging` (Singapore, Docker, ROLE=all) deployed from `251be7c1`. `GET /health/ready` = 200 with database up (Supabase session pooler, TLS option B: encrypted, unverified), media storage up (Supabase Storage S3), latency 85 ms. `GET /capabilities` without auth = 401 as expected. Not yet done: first Super Admin, BS setting on, phone (physical-device) journeys, keep-alive pinger, virus scanner (uploads held back).
