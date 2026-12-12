@@ -1,0 +1,106 @@
+# Render Blueprint: free-tier STAGING for the Kashyap Bansawali API.
+# Setup guide: infra/render/README.md
+#
+# - Fictional data only. This is not the pilot server.
+# - One web service runs the HTTP API, chat sockets and background jobs together
+#   (ROLE unset = "all"), because the free plan has no background workers or cron.
+# - Postgres = Supabase (session pooler), Redis = Upstash, media = private S3 bucket. Render's own free
+#   Postgres/Key Value are NOT used (they expire / don't persist).
+# - Secrets marked `sync: false` are typed into the Render dashboard by the owner.
+#   `generateValue: true` makes Render create a random 256-bit secret.
+# - autoDeploy is off: nothing deploys on push; deploy by hand from the dashboard.
+
+services:
+  - type: web
+    name: kashyap-api-staging
+    runtime: docker
+    plan: free
+    region: singapore
+    branch: feat/application-completion
+    dockerfilePath: ./infra/docker/api.Dockerfile
+    dockerContext: .
+    healthCheckPath: /health/ready
+    autoDeploy: false
+    envVars:
+      # Runtime
+      - key: NODE_ENV
+        value: production
+      - key: TRUST_PROXY
+        value: "1"
+      - key: DB_POOL_MAX
+        value: "4"
+      - key: SEED_ADMINS
+        value: "false"
+
+      # Database and cache (owner pastes these; never commit them)
+      - key: DATABASE_URL
+        sync: false
+      - key: REDIS_URL
+        sync: false
+
+      # Secrets Render generates (32+ characters each)
+      - key: JWT_SECRET
+        generateValue: true
+      - key: EMAIL_OTP_HASH_KEY
+        generateValue: true
+      - key: ACCESS_INVITE_HASH_KEY
+        generateValue: true
+      - key: MEDIA_HMAC_SECRET
+        generateValue: true
+      - key: MFA_ENCRYPTION_KEY
+        generateValue: true
+
+      # Email sign-in (invite-only email pilot)
+      - key: AUTH_EMAIL_PILOT_ENABLED
+        value: "true"
+      - key: AUTH_EMAIL_PILOT_ALLOWLIST
+        sync: false
+      - key: AUTH_ACCESS_INVITES_ENFORCED
+        value: "true"
+      - key: AUTH_DEV_LOGIN_ENABLED
+        value: "false"
+      - key: EMAIL_PROVIDER
+        value: resend
+      - key: RESEND_API_KEY
+        sync: false
+      - key: EMAIL_SENDER
+        sync: false
+
+      # Media: production mode requires private S3 storage (the app refuses to start
+      # without it). Use a free S3-compatible bucket whose endpoint has no path, e.g.
+      # Backblaze B2 or Cloudflare R2 (NOT Supabase Storage). Without ClamAV every
+      # upload is held back (fail-closed), so photos/attachments are not testable here.
+      - key: MEDIA_STORAGE_BACKEND
+        value: s3
+      - key: MEDIA_S3_ENDPOINT
+        sync: false
+      - key: MEDIA_S3_BUCKET
+        sync: false
+      - key: MEDIA_S3_REGION
+        sync: false
+      - key: MEDIA_S3_FORCE_PATH_STYLE
+        value: "true"
+      - key: AWS_ACCESS_KEY_ID
+        sync: false
+      - key: AWS_SECRET_ACCESS_KEY
+        sync: false
+
+      # Pilot switches: settled behaviour on, everything awaiting a decision off
+      - key: CALENDAR_REMINDER_EDGES_ENABLED
+        value: "true"
+      - key: BIRTHDAY_NOTIFICATIONS_ENABLED
+        value: "false"
+      - key: RETENTION_PURGE_ENABLED
+        value: "false"
+      - key: IMPORT_PROMOTION_ENABLED
+        value: "false"
+      - key: CHAT_BREAK_GLASS_ENABLED
+        value: "false"
+      - key: COMMUNITY_REELS_ENABLED
+        value: "false"
+      - key: COMMUNITY_REACTION_TYPE
+        value: like
+      - key: COMMUNITY_REACTION_COUNTS_PUBLIC
+        value: "false"
+      - key: MIN_AGE_ENFORCEMENT_ENABLED
+        value: "false"
