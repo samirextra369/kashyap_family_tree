@@ -176,7 +176,7 @@ describe('BS conversion gate (E2-2, AC-BS-SWITCH-1, PostgreSQL/HTTP)', () => {
     await request(app.getHttpServer())
       .post('/profile/onboarding')
       .set(auth(unlinked))
-      .send({ fullName: 'Fictional Unlinked', nameLanguage: 'en', birthDate: { calendar: 'BS', value: '2056-01-01' } })
+      .send({ fullName: 'Fictional Unlinked', nameLanguage: 'en', birthDate: { calendar: 'BS', value: '2062-01-01' } })
       .expect(503);
     await request(app.getHttpServer())
       .post('/calendar/events')

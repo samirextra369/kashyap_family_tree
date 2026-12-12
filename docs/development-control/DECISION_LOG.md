@@ -18,3 +18,11 @@ DL-20261014-008: Automatic approval review rejected publishing the detailed oper
 
 | DL-20261209-001 | 2026-12-09 | Project owner (user) in session, finalising redesign decisions in docs/redesign/00 §3 | D-02 accepted as proposed; D-03 grandparents' descendants + spouses; D-12 (a)(b)(c) accepted; D-07 age enforcement stays off for the pilot; D-01 deferred until after the pilot; D-04 pending a Jyphra check of the BS table and a named maintainer; staging email via Resend free tier (E5-1) | D-04 conversion stays off and all years `unverified` until Jyphra's check; no cultural/ritual guidance flags change (D-08); deployment config changes are made by the owner |
 | DL-20261211-001 | 2026-12-11 | Project owner (user) in session | **Community Reels is out of scope for this version** and moves to a future release. The code stays but is off: `COMMUNITY_REELS_ENABLED` unset/false (staging example sets false); no Reels cohort rollout. Focus is the essential features: sign-in, profile, family tree and linking, events/RSVP/reminders, notifications, chat, community posts. | Reels endpoints return 404 and capabilities report it off; mobile hides it via the capability. |
+
+## DL-20261212-001 — D-04: use the current BS dataset for the initial release
+
+- **Date:** 12 Dec 2026. **Decided by:** project owner.
+- **Decision:** the cross-checked BS 2000–2090 dataset is acceptable for the initial release and will be updated later if needed. Cross-checked years are `verified`; 2062 and 2084–2090 stay `provisional` (still blocked for BS birth dates and BS-dated reminders).
+- **How it is switched on:** the runtime setting `calendar.bsConversionApproved` per environment (audited, can be turned off without a release). The generated Dart copy matches `packages/localization/src/calendar.ts`.
+- **Follow-up:** a named maintainer and a later comparison against an official patro remain open.
+

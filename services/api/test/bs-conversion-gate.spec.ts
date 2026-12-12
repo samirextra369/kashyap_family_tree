@@ -28,7 +28,7 @@ describe('E2-2 BS conversion gate (AC-BS-SWITCH-1)', () => {
   };
 
   describe('localization per-year confidence helpers', () => {
-    it('blocks conversion on the default unverified dataset and outside BS 2000-2090', () => {
+    it('blocks conversion for provisional years and outside BS 2000-2090', () => {
       const loc = localization as unknown as {
         getBsYearConfidence?: (y: number, years?: Record<number, BsCalendarYear>) => string | null;
         isBsYearApprovedForConversion?: (y: number, years?: Record<number, BsCalendarYear>) => boolean;
@@ -38,10 +38,12 @@ describe('E2-2 BS conversion gate (AC-BS-SWITCH-1)', () => {
       expect(typeof loc.isBsYearApprovedForConversion).toBe('function');
       expect(typeof loc.bsToAdApproved).toBe('function');
 
-      expect(loc.getBsYearConfidence!(2056)).toBe('unverified');
+      // D-04 (12 Dec 2026): cross-checked years are verified; 2062 and 2084-2090 stay provisional.
+      expect(loc.getBsYearConfidence!(2056)).toBe('verified');
+      expect(loc.getBsYearConfidence!(2062)).toBe('provisional');
       expect(loc.getBsYearConfidence!(1999)).toBeNull();
-      expect(loc.isBsYearApprovedForConversion!(2056)).toBe(false);
-      expect(loc.bsToAdApproved!(2056, 1, 1)).toBeNull();
+      expect(loc.isBsYearApprovedForConversion!(2062)).toBe(false);
+      expect(loc.bsToAdApproved!(2062, 1, 1)).toBeNull();
 
       const testYears = makeTestYears({
         2056: { confidence: 'verified', source: 'test-fixture' },
@@ -49,10 +51,10 @@ describe('E2-2 BS conversion gate (AC-BS-SWITCH-1)', () => {
       });
       expect(loc.isBsYearApprovedForConversion!(2056, testYears)).toBe(true);
       expect(loc.isBsYearApprovedForConversion!(2085, testYears)).toBe(false);
-      expect(loc.isBsYearApprovedForConversion!(2050, testYears)).toBe(false);
+      expect(loc.isBsYearApprovedForConversion!(2062, testYears)).toBe(false);
       expect(loc.bsToAdApproved!(2056, 1, 1, testYears)).toEqual(bsToAd(2056, 1, 1));
       expect(loc.bsToAdApproved!(2085, 1, 1, testYears)).toBeNull();
-      expect(loc.bsToAdApproved!(2050, 1, 1, testYears)).toBeNull();
+      expect(loc.bsToAdApproved!(2062, 1, 1, testYears)).toBeNull();
       expect(loc.bsToAdApproved!(1999, 1, 1, testYears)).toBeNull();
       expect(loc.bsToAdApproved!(2091, 1, 1, testYears)).toBeNull();
     });
@@ -121,7 +123,7 @@ describe('E2-2 BS conversion gate (AC-BS-SWITCH-1)', () => {
         minAgeYears?: number,
         opts?: { bsConversionApproved?: boolean; bsYears?: Record<number, BsCalendarYear> },
       ) => unknown;
-      for (const year of ['2050-01-01', '2085-01-01']) {
+      for (const year of ['2062-01-01', '2085-01-01']) {
         expect(() =>
           validate({ ...validBase, birthDate: { calendar: 'BS', value: year } }, now, 16, {
             bsConversionApproved: true,
