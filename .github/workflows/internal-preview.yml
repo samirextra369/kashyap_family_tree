@@ -51,8 +51,27 @@ jobs:
           signing_dir=$(mktemp -d)
           trap 'rm -rf "$signing_dir"' EXIT
           export KASHYAP_ANDROID_STORE_FILE="$signing_dir/preview.jks"
-          printf '%s' "$PREVIEW_KEYSTORE_BASE64" | base64 --decode > "$KASHYAP_ANDROID_STORE_FILE"
+          if [ -z "${PREVIEW_KEYSTORE_BASE64:-}" ]; then echo "::error::Secret PREVIEW_KEYSTORE_BASE64 is empty or missing in the internal-preview environment"; exit 1; fi
+          if ! printf '%s' "$PREVIEW_KEYSTORE_BASE64" | tr -d '[:space:]' | base64 --decode > "$KASHYAP_ANDROID_STORE_FILE" 2>/dev/null; then
+            echo "::error::Secret PREVIEW_KEYSTORE_BASE64 is not valid base64 (paste the whole preview.jks.base64.txt)"; exit 1
+          fi
           unset PREVIEW_KEYSTORE_BASE64
+          echo "Decoded keystore: $(wc -c < "$KASHYAP_ANDROID_STORE_FILE") bytes"
+          # Fail fast with a clear reason instead of Gradle's 'Failed to read key ... : null'.
+          if ! keytool -list -keystore "$KASHYAP_ANDROID_STORE_FILE" -storepass:env KASHYAP_ANDROID_STORE_PASSWORD >/dev/null 2>&1; then
+            echo "::error::Keystore could not be opened: PREVIEW_KEYSTORE_BASE64 is truncated/garbled or PREVIEW_STORE_PASSWORD is wrong"; exit 1
+          fi
+          if ! keytool -list -keystore "$KASHYAP_ANDROID_STORE_FILE" -storepass:env KASHYAP_ANDROID_STORE_PASSWORD -alias "$KASHYAP_ANDROID_KEY_ALIAS" >/dev/null 2>&1; then
+            echo "::error::Alias from PREVIEW_KEY_ALIAS not found in the keystore"; exit 1
+          fi
+          cert=$(keytool -list -v -keystore "$KASHYAP_ANDROID_STORE_FILE" -storepass:env KASHYAP_ANDROID_STORE_PASSWORD -alias "$KASHYAP_ANDROID_KEY_ALIAS" 2>/dev/null | sed -n 's/.*SHA256: //p' | head -1 | tr -d ':' | tr 'A-F' 'a-f')
+          if [ "$cert" != "$(printf '%s' "$KASHYAP_PREVIEW_CERT_SHA256" | tr 'A-F' 'a-f')" ]; then
+            echo "::error::Keystore certificate does not match KASHYAP_PREVIEW_CERT_SHA256 (keystore has $cert)"; exit 1
+          fi
+          if [ "$KASHYAP_ANDROID_KEY_PASSWORD" != "$KASHYAP_ANDROID_STORE_PASSWORD" ]; then
+            echo "::error::PREVIEW_KEY_PASSWORD differs from PREVIEW_STORE_PASSWORD; this PKCS12 keystore uses one password for both"; exit 1
+          fi
+          echo "Keystore, alias, password and certificate verified"
           python3 scripts/build_internal_preview.py
       - uses: actions/upload-artifact@v4
         with:
