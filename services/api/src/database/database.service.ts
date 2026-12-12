@@ -64,6 +64,14 @@ export class DatabaseService implements OnModuleInit, OnModuleDestroy {
     const dbPassword = process.env.DB_PASSWORD || 'kashyap_secure_dev_password';
     const dbName = process.env.DB_NAME || 'kashyap_db';
 
+    let ssl: ReturnType<typeof databaseSsl>;
+    try {
+      ssl = databaseSsl();
+    } catch (err) {
+      // Names the TLS setting at fault (never a secret): sslmode clash, unreadable or non-PEM CA file.
+      this.logger.error(`DATABASE_SSL_CONFIG_INVALID ${(err as NodeJS.ErrnoException).code === 'ENOENT' ? 'DB_SSL_CA_FILE not found' : (err as Error).message}`);
+      throw new Error('DATABASE_SSL_CONFIG_INVALID');
+    }
     this.logger.log('DATABASE_CONNECTING');
     this.pool = new Pool({
       connectionString: dbUrl,
@@ -73,7 +81,7 @@ export class DatabaseService implements OnModuleInit, OnModuleDestroy {
       password: dbPassword,
       database: dbName,
       max: databasePoolMax(),
-      ssl: databaseSsl(),
+      ssl,
       idleTimeoutMillis: 30000,
       connectionTimeoutMillis: 5000,
     });
