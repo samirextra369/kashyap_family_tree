@@ -324,8 +324,9 @@ class OemBatteryService {
 
   Future<bool> hasShownChecklist() async {
     if (_sessionShown) return true;
-    if (_hasShownOverride != null) {
-      final shown = await _hasShownOverride();
+    final hasShownOverride = _hasShownOverride;
+    if (hasShownOverride != null) {
+      final shown = await hasShownOverride();
       if (shown) _sessionShown = true;
       return shown;
     }
@@ -343,8 +344,9 @@ class OemBatteryService {
 
   Future<void> markChecklistShown() async {
     _sessionShown = true;
-    if (_markShownOverride != null) {
-      await _markShownOverride();
+    final markShownOverride = _markShownOverride;
+    if (markShownOverride != null) {
+      await markShownOverride();
       return;
     }
     try {
