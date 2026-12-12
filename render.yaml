@@ -35,6 +35,10 @@ services:
       # Database and cache (owner pastes these; never commit them)
       - key: DATABASE_URL
         sync: false
+      # Verified TLS to Supabase: upload Supabase's root CA as a Render Secret File named
+      # supabase-root-2021.crt (mounted under /etc/secrets). DATABASE_URL must then have NO sslmode.
+      - key: DB_SSL_CA_FILE
+        value: /etc/secrets/supabase-root-2021.crt
       - key: REDIS_URL
         sync: false
 

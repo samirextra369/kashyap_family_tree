@@ -23,7 +23,7 @@ function blueprintEnv(): Record<string, string> {
 }
 
 const OWNER_VALUES: Record<string, string> = {
-  DATABASE_URL: 'postgresql://fictional:fictional@pooler.example.invalid:5432/postgres?sslmode=require',
+  DATABASE_URL: 'postgresql://fictional:fictional@pooler.example.invalid:5432/postgres',
   REDIS_URL: 'rediss://default:fictional@redis.example.invalid:6379',
   RESEND_API_KEY: 'fictional-key',
   EMAIL_SENDER: 'Fictional <no-reply@example.invalid>',
@@ -43,7 +43,7 @@ describe('Render free staging Blueprint', () => {
     const ownerKeys = Object.entries(raw).filter(([, v]) => v.startsWith('__owner_')).map(([k]) => k).sort();
     expect(ownerKeys).toEqual(Object.keys(OWNER_VALUES).sort());
     expect(env).toMatchObject({
-      NODE_ENV: 'production', AUTH_DEV_LOGIN_ENABLED: 'false', SEED_ADMINS: 'false', MEDIA_STORAGE_BACKEND: 's3',
+      DB_SSL_CA_FILE: '/etc/secrets/supabase-root-2021.crt', NODE_ENV: 'production', AUTH_DEV_LOGIN_ENABLED: 'false', SEED_ADMINS: 'false', MEDIA_STORAGE_BACKEND: 's3',
       CHAT_BREAK_GLASS_ENABLED: 'false', RETENTION_PURGE_ENABLED: 'false', COMMUNITY_REELS_ENABLED: 'false',
       IMPORT_PROMOTION_ENABLED: 'false', COMMUNITY_REACTION_TYPE: 'like', COMMUNITY_REACTION_COUNTS_PUBLIC: 'false',
     });
