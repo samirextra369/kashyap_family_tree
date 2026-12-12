@@ -22,8 +22,8 @@ Use a **separate, empty** Supabase database for staging. Don't point staging at 
 1. **Supabase.** Open Project, then **Connect**, then **Session pooler**, and copy the URI. It uses port **5432** and a host like `aws-0-…pooler.supabase.com`.
    - Use the *session* pooler. The direct connection is IPv6-only, and Render can't reach it.
    - Don't use the *transaction* pooler (port 6543). Migrations and job locks need session mode.
-   - Put your database password into the URI. Don't add `sslmode`: the app verifies the connection with Supabase's certificate instead (step 2), and it refuses to start if both are set.
-   - Download Supabase's root certificate from **Project Settings → Database → SSL Configuration → Download certificate**. It's public, not a secret. The developer laptop already has it at `.dev-certs/supabase-root-2021.crt`.
+   - Put your database password into the URI and add **`?uselibpqcompat=true&sslmode=require`** at the end. This encrypts the connection without checking Supabase's certificate, which is fine for fictional staging data.
+   - Don't set `DB_SSL_CA_FILE` as well: the app refuses to start if both are set.
 2. **Upstash.** Open the database and copy the `rediss://…` URL (TLS).
 3. **Supabase Storage.**
    - In the same Supabase project, open **Storage**, choose **New bucket**, name it `kashyap-staging-media` and keep it **private**. Never make it public.
@@ -54,9 +54,7 @@ Use a **separate, empty** Supabase database for staging. Don't point staging at 
 
 Render generates `JWT_SECRET`, `EMAIL_OTP_HASH_KEY`, `ACCESS_INVITE_HASH_KEY`, `MEDIA_HMAC_SECRET` and `MFA_ENCRYPTION_KEY` for you. Don't change them later, or every sign-in, code and signed link becomes invalid.
 
-4. In the service, open **Environment → Secret Files → Add Secret File**. Name it exactly `supabase-root-2021.crt` and paste the certificate's contents, starting with `-----BEGIN CERTIFICATE-----`. Render mounts it at `/etc/secrets/supabase-root-2021.crt`, which is where `DB_SSL_CA_FILE` points.
-   - If the database connection fails with `DATABASE_CONNECTION_UNAVAILABLE`, the usual causes are a missing or misnamed file, or `sslmode` left in `DATABASE_URL`.
-5. Click **Apply**. The first build takes about 5–10 minutes. Auto-deploy is off, so later pushes don't deploy on their own. Use **Manual Deploy**, then **Deploy latest commit**, when you want to update.
+4. Click **Apply**. The first build takes about 5–10 minutes. Auto-deploy is off, so later pushes don't deploy on their own. Use **Manual Deploy**, then **Deploy latest commit**, when you want to update.
 
 ## Step 3: check it started
 
@@ -127,6 +125,16 @@ The change is audited. To turn it off, send the same request with `false`. Verif
 - Move to an always-on paid plan (Render Starter, about $7/month).
 - Add a host for the virus scanner (ClamAV), as in `infra/staging/compose.yml`, and move media to a versioned private bucket (`MEDIA_REQUIRE_BUCKET_VERSIONING=true`).
 - Get owner approval for the cost.
+
+## Before real data: verified TLS
+
+Staging encrypts the database connection but doesn't verify Supabase's certificate. Before any real family data, switch to verified TLS:
+
+1. Remove `uselibpqcompat=true&sslmode=require` from `DATABASE_URL`.
+2. Add a Render Secret File named `supabase-root-2021.crt`. Its contents are Supabase's root certificate, from **Project Settings → Database → SSL Configuration**. It's public, not a secret.
+3. Set `DB_SSL_CA_FILE=/etc/secrets/supabase-root-2021.crt`.
+
+If startup logs `DATABASE_SSL_CONFIG_INVALID`, the message says which part is wrong.
 
 ## Rollback
 
