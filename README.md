@@ -65,7 +65,7 @@ See [Developer Setup Guide](docs/guides/DEVELOPER_SETUP.md) for detailed instruc
 
 ```bash
 # Clone the repository
-git clone https://github.com/rahulgupta32/kashyap_family_tree.git D:\Jyphra\kashyap_family_tree
+git clone https://github.com/samirextra369/kashyap_family_tree.git D:\Jyphra\kashyap_family_tree
 ```
 
 ## Documentation
@@ -88,4 +88,4 @@ Copyright 2026 **Jyphra Technology Pvt. Ltd.** See [NOTICE](NOTICE).
 ## Contact
 
 **Jyphra Technology Pvt. Ltd.**  
-Repository: [github.com/rahulgupta32/kashyap_family_tree](https://github.com/rahulgupta32/kashyap_family_tree)
+Repository: [github.com/samirextra369/kashyap_family_tree](https://github.com/samirextra369/kashyap_family_tree)

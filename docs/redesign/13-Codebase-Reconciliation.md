@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Repo | `rahulgupta32/kashyap_family_tree`, branch `feat/application-completion` |
+| Repo | `samirextra369/kashyap_family_tree`, branch `feat/application-completion` |
 | Inspected HEAD | `d564769` (2 Dec 2026, 416 commits). This is newer than the `9309262` cited in the handbook. |
 | Method | Static reading of code, migrations, workflows and `docs/development-control/*`. Nothing was built or run in this pass. |
 | Inspected | 8 December 2026 |

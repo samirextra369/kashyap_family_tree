@@ -17,7 +17,7 @@ This project is owned and managed by **Jyphra Technology Pvt. Ltd.** All contrib
 
 ```bash
 # Clone the repository
-git clone https://github.com/rahulgupta32/kashyap_family_tree.git D:\Jyphra\kashyap_family_tree
+git clone https://github.com/samirextra369/kashyap_family_tree.git D:\Jyphra\kashyap_family_tree
 
 # Follow the developer setup guide
 # See docs/guides/DEVELOPER_SETUP.md

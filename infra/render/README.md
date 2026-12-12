@@ -34,7 +34,7 @@ Use a **separate, empty** Supabase database for staging. Don't point staging at 
 
 ## Step 2: create the service from the Blueprint
 
-1. In Render, choose **New**, then **Blueprint**, then the repo `rahulgupta32/kashyap_family_tree`.
+1. In Render, choose **New**, then **Blueprint**, then the repo `samirextra369/kashyap_family_tree`.
 2. Pick the branch `feat/application-completion`. Render reads `render.yaml` and shows one service, `kashyap-api-staging` (free, Singapore).
 3. Render asks for the values marked *sync: false*. Enter:
 
